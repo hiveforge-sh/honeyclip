@@ -1,6 +1,8 @@
-import std/[strformat, strutils, os]
+import std/[strformat, strutils, os, times]
 import ../log
+import ../http_client
 import ../batch/[templates, discover, runner, checkpoint]
+import ../social/[types, runner as postrunner, batchpost, probe]
 
 proc main*(cArgs: seq[string]) =
   var inputPath: string = ""
@@ -9,6 +11,10 @@ proc main*(cArgs: seq[string]) =
   var jobs: int = 0              # 0 = auto (CPU core count)
   var resume: bool = false       # --resume flag
   var dryRun: bool = false       # --dry-run flag
+  var postFlag = false
+  var postDryRun = false
+  var yes = false
+  var postTo: seq[Platform] = @[]
 
   # Parse arguments
   var i = 0
@@ -31,6 +37,23 @@ proc main*(cArgs: seq[string]) =
       resume = true
     of "--dry-run":
       dryRun = true
+    of "--post":
+      postFlag = true
+    of "--post-dry-run":
+      postFlag = true
+      postDryRun = true
+    of "--yes":
+      yes = true
+    of "--post-to":
+      inc i
+      if i < cArgs.len:
+        try:
+          postTo = parsePlatformList(cArgs[i])
+        except ValueError as e:
+          error &"Invalid --post-to: {e.msg}"
+        postFlag = true
+      else:
+        error "--post-to requires a platform list"
     else:
       if inputPath == "":
         inputPath = arg
@@ -46,7 +69,11 @@ proc main*(cArgs: seq[string]) =
           "  -o, --output DIR       Output directory (default: same as input)\n" &
           "  -j, --jobs N           Number of parallel workers (default: CPU cores)\n" &
           "  --resume               Resume from previous checkpoint\n" &
-          "  --dry-run              Show what would be processed without doing it"
+          "  --dry-run              Show what would be processed without doing it\n" &
+          "  --post                 Post each output afterwards (metadata from the template [post] section)\n" &
+          "  --post-to LIST         Platforms to post to (youtube,tiktok,instagram); implies --post\n" &
+          "  --post-dry-run         Show what would be posted without uploading; implies --post\n" &
+          "  --yes                  Skip the posting confirmation (required when not interactive)"
 
   if templatePath == "":
     error "Template file required. Use --template <file.toml>"
@@ -98,4 +125,24 @@ proc main*(cArgs: seq[string]) =
     jobs: jobs,
     resume: resume
   )
-  runBatch(config)
+  let results = runBatch(config)
+
+  if postFlag or tmpl.post.enabled:
+    var outputs: seq[BatchOutput]
+    for r in results:
+      if r.success and r.outputPath != "":
+        outputs.add (input: r.path, output: r.outputPath)
+    if outputs.len == 0:
+      echo "[batch] Nothing to post."
+      return
+    let planned = planBatchPosts(outputs, tmpl.post, postTo, now())
+    if planned.err != "":
+      echo &"Error! {planned.err}"
+      quit 2
+    for w in planned.warnings:
+      echo &"[batch] Warning: {w}"
+    let code = runBatchPosts(planned.opts,
+      defaultDeps(newRealHttpClient(timeoutMs = 300_000), factsFromMedia),
+      postDryRun, yes)
+    if code != 0:
+      quit code

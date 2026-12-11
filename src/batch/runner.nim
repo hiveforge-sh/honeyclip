@@ -20,6 +20,7 @@ type
     success*: bool
     error*: string
     durationMs*: int64
+    outputPath*: string
 
 proc findFFmpegPath(): string =
   ## FFmpeg executable via util/exe (never the current directory).
@@ -161,14 +162,16 @@ proc processOneFile(inputFile: string, tmpl: BatchTemplate, inputRoot: string, o
         path: inputFile,
         success: true,
         error: "",
-        durationMs: duration
+        durationMs: duration,
+        outputPath: outputPath
       )
     else:
       result = BatchResult(
         path: inputFile,
         success: false,
         error: &"Exit code {exitCode}: {output}",
-        durationMs: duration
+        durationMs: duration,
+        outputPath: outputPath
       )
   except CatchableError as e:
     let duration = int64((cpuTime() - startTime) * 1000)
@@ -176,11 +179,12 @@ proc processOneFile(inputFile: string, tmpl: BatchTemplate, inputRoot: string, o
       path: inputFile,
       success: false,
       error: e.msg,
-      durationMs: duration
+      durationMs: duration,
+      outputPath: outputPath
     )
 
-proc runBatch*(config: BatchConfig) =
-  ## Main batch orchestrator
+proc runBatch*(config: BatchConfig): seq[BatchResult] {.discardable.} =
+  ## Main batch orchestrator; returns this run's results in processing order
   # Discover files
   let allFiles = findVideoFiles(config.inputPath)
 
@@ -212,7 +216,7 @@ proc runBatch*(config: BatchConfig) =
   if filesToProcess.len == 0:
     echo "[batch] No files to process."
     state.printSummary()
-    return
+    return @[]
 
   # Determine worker count
   let workers = if config.jobs == 0: cpuinfo.countProcessors() else: config.jobs
@@ -250,6 +254,7 @@ proc runBatch*(config: BatchConfig) =
       processedCount += 1
 
     state.saveCheckpoint(cpPath)
+    result.add results
 
   # Print summary
   state.printSummary()
