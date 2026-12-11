@@ -486,6 +486,280 @@ apiKey = "your-key-here"
 
 If `config.toml` holds a key, restrict it: `chmod 600 config.toml`.
 
+## Social posting
+
+`honeyclip post` uploads a finished clip to YouTube, TikTok and Instagram
+Reels. Posts are private by default, and nothing is uploaded until you confirm
+the plan (or pass `--yes`). honeyclip ships no developer credentials: you
+register your own app on each platform and give honeyclip its client ID and
+secret. Secrets are read from the environment or `config.toml`, never from
+command-line flags.
+
+### Requirements
+
+Builds use `-d:ssl`, so honeyclip loads OpenSSL 3 at startup. This also makes
+HTTPS work for ElevenLabs, Gemini/Veo and Piper voice downloads.
+
+- Windows: `nimble make` copies `libssl-3-x64.dll` and `libcrypto-3-x64.dll`
+  next to `honeyclip.exe`. It looks in `HONEYCLIP_OPENSSL_DIR`, then Git for
+  Windows' `mingw64/bin`, then `PATH`. Keep both DLLs beside the exe.
+- Linux/macOS: install OpenSSL 3 with your package manager.
+
+### Register your own apps
+
+Use placeholders like `your-client-id` below; never paste real secrets into
+documents, shell history or version control.
+
+**YouTube (Google Cloud)**
+
+1. Create a project at the Google Cloud console and enable **YouTube Data API v3**.
+2. Configure the OAuth consent screen and set its publishing status to
+   **In production**. In "Testing" mode, refresh tokens expire after 7 days.
+3. Create an OAuth client of type **Desktop app**. The scope used is
+   `youtube.upload`.
+4. Put the client ID and secret in the config (below). Uploads are limited to
+   about 100 per day per project.
+
+**TikTok (TikTok for Developers)**
+
+1. Create an app and add **Login Kit** and the **Content Posting API** with
+   **Direct Post**. Request the `video.publish` scope.
+2. Register the redirect URI `http://127.0.0.1:8976/callback/` (the default).
+3. Copy the client key and secret.
+4. An unaudited app can only post as private (`SELF_ONLY`), to a private
+   account, for at most 5 users per 24 hours. honeyclip tells you when it
+   posts as private for this reason.
+
+**Instagram (Meta, Facebook Login)**
+
+1. Create a Meta app with **Facebook Login for Business**.
+2. The Instagram account must be a Business or Creator account linked to a
+   Facebook Page.
+3. Request the permissions `instagram_basic`, `instagram_content_publish`,
+   `pages_show_list` and `pages_read_engagement`.
+4. Register the redirect URI `http://127.0.0.1:8976/callback/` (the default).
+5. In development mode the app works for accounts that have a role on it.
+6. Reels posted through the API are always public.
+
+### Configuration
+
+Add what you need to `config.toml` (same location as the other settings:
+`~/.config/honeyclip/config.toml` on Linux/macOS, `%APPDATA%\honeyclip\config.toml`
+on Windows):
+
+```toml
+[youtube]
+clientId = "your-client-id"
+clientSecret = "your-client-secret"
+categoryId = "22"            # optional, default 22
+redirectPort = 0             # optional, default: a random loopback port
+
+[tiktok]
+clientKey = "your-client-key"
+clientSecret = "your-client-secret"
+redirectPort = 8976          # optional
+redirectUri = "http://127.0.0.1:8976/callback/"   # optional
+
+[instagram]
+appId = "your-app-id"
+appSecret = "your-app-secret"
+apiVersion = "v23.0"         # optional
+redirectPort = 8976          # optional
+redirectUri = "http://127.0.0.1:8976/callback/"   # optional
+
+[post]
+dataDir = "/path/to/post-data"   # optional
+```
+
+Environment variables override or replace the file:
+
+| Variable | Purpose |
+|----------|---------|
+| `HONEYCLIP_YOUTUBE_CLIENT_ID`, `HONEYCLIP_YOUTUBE_CLIENT_SECRET` | YouTube app credentials |
+| `HONEYCLIP_TIKTOK_CLIENT_KEY`, `HONEYCLIP_TIKTOK_CLIENT_SECRET` | TikTok app credentials |
+| `HONEYCLIP_INSTAGRAM_APP_ID`, `HONEYCLIP_INSTAGRAM_APP_SECRET` | Instagram app credentials |
+| `HONEYCLIP_YOUTUBE_TOKEN`, `HONEYCLIP_TIKTOK_TOKEN`, `HONEYCLIP_INSTAGRAM_TOKEN` | Use a ready-made access token instead of a stored login |
+| `HONEYCLIP_POST_DIR` | Folder for `post-log.json` and `post-queue.json` |
+| `HONEYCLIP_NO_BROWSER` | Set to `1` to behave as if `--no-browser` was given |
+
+Restrict a config file that holds secrets: `chmod 600 config.toml`.
+
+### Login and accounts
+
+```bash
+honeyclip post login youtube
+honeyclip post login tiktok --account brand
+honeyclip post login instagram --no-browser   # print the URL instead of opening a browser
+honeyclip post login youtube --paste          # paste the redirect URL back (headless machines)
+honeyclip post accounts                       # signed-in accounts and token expiry, no tokens shown
+honeyclip post logout youtube --account brand # forget the account and revoke its token
+```
+
+Login opens your browser and listens on a loopback address for the redirect.
+On a machine without a browser, use `--no-browser`, open the printed URL
+elsewhere, and use `--paste` to paste the final redirect URL (the page that
+fails to load is fine; copy its address). Accounts are named with `--account`.
+
+Tokens are stored in `social-tokens.json` beside `config.toml`, with
+owner-only permissions (`icacls` on Windows, `0600` elsewhere). If a token
+expires or is revoked, `post accounts` says so; run `honeyclip post login
+<platform>` again.
+
+### Posting a clip
+
+```bash
+honeyclip post clip.mp4 --to youtube,tiktok --title "My clip" --tags a,b
+honeyclip post clip.mp4 --to youtube --title "My clip" --dry-run   # plan only
+honeyclip post clip.mp4 --to youtube --yes                         # no prompt (scripts)
+honeyclip post clip.mp4 --to youtube --force                       # post again
+honeyclip post clip.mp4 --to tiktok --account brand
+```
+
+honeyclip checks the clip against each platform's limits, prints the plan and
+asks for confirmation. A non-interactive run without `--yes` refuses to post.
+A clip already posted to the same account is skipped unless you pass
+`--force`. Each platform reports its own result, and the exit code is non-zero
+if any platform fails.
+
+### Privacy
+
+- The default is `private`. Choose `--privacy private|unlisted|public`.
+- Scheduling never makes a post public on its own. A YouTube `--at` post needs
+  `--privacy public` (or `[post.youtube] privacy = "public"`, or a shared
+  public setting); otherwise it is skipped with a reason. A scheduled public
+  YouTube post is uploaded as private and YouTube makes it public at the time.
+- A queued TikTok post keeps the privacy it was given.
+- Unaudited TikTok apps always post as private (`SELF_ONLY`); you get a notice.
+- Instagram has no private Reels, so it is skipped unless you pass
+  `--privacy public` or set `[post.instagram] privacy = "public"`.
+
+### Metadata templates
+
+`--template t.toml` reads the `[post]` section of a batch template:
+
+```toml
+[post]
+enabled = true
+to = ["youtube", "tiktok"]
+title = "${VIDEO_TITLE} - part ${CLIP_INDEX}"
+description = "${HOOK}"
+tags = ["shorts", "clips"]
+privacy = "private"
+tagsMode = "hashtags"        # hashtags | none; omit for native YouTube tags
+
+[post.youtube]
+privacy = "public"
+
+[post.tiktok]
+title = "${HOOK}"
+
+[post.instagram]
+privacy = "public"
+```
+
+Precedence is command line, then the platform block, then the shared `[post]`
+values. On YouTube, tags are sent as native tags by default; `hashtags` appends
+them to the description and `none` drops them. TikTok and Instagram append
+hashtags to the caption unless `tagsMode = "none"`.
+
+| Placeholder | Filled from |
+|-------------|-------------|
+| `${VIDEO_TITLE}` | `--video-title`, or the source video title |
+| `${FILENAME}` | The clip's file name |
+| `${CLIP_INDEX}` | `--clip-index` (1-based) |
+| `${DATE}` | Today's date |
+| `${HOOK}` | `--clips-json` (output of `honeyclip clips`) with `--clip-index` |
+| `${CHAPTER}` | `--chapters-json` (output of `honeyclip chapters`) or the sidecar `<clip>_chapters.json` |
+| `${TRANSCRIPT}` | `--clips-json`, or the sidecar `<clip>.srt` |
+
+A placeholder with no data is left empty and honeyclip warns. Titles and
+captions are trimmed to each platform's limits (YouTube title 100, description
+5000, tags 500 characters; TikTok and Instagram captions 2200, Instagram at
+most 30 hashtags), with a warning.
+
+### Scheduling
+
+```bash
+honeyclip post clip.mp4 --to youtube --privacy public --at "2026-12-25 18:30"
+honeyclip post clip.mp4 --to tiktok,instagram --privacy public --at "2026-12-25T18:30:00-05:00"
+honeyclip post list                # queued and recent posts
+honeyclip post queue cancel ID     # cancel a queued post
+honeyclip post queue run           # publish everything that is due
+```
+
+`--at` takes a local `"YYYY-MM-DD HH:MM"` or an RFC 3339 time with an
+offset. YouTube uses its native scheduled publishing, which requires an
+explicit public setting (see Privacy). TikTok and Instagram posts are queued
+locally and published by `honeyclip post queue run`, so something has to run
+that command regularly, as the same user who logged in. If a post is
+published after its due time, honeyclip says how late it was.
+
+Windows Task Scheduler (every 15 minutes):
+
+```
+schtasks /Create /SC MINUTE /MO 15 /TN "honeyclip post queue" /TR "\"C:\path\honeyclip.exe\" post queue run"
+```
+
+cron:
+
+```
+*/15 * * * * /path/honeyclip post queue run
+```
+
+### Batch posting
+
+```bash
+honeyclip batch input.mp4 --template t.toml --post
+honeyclip batch input.mp4 --template t.toml --post-to youtube,tiktok --yes
+honeyclip batch input.mp4 --template t.toml --post-dry-run
+```
+
+Or set `enabled = true` and `to = [...]` in the template's `[post]` section.
+You confirm once for the whole batch (`--yes` skips it, and is required when
+not interactive). Each output gets its own clip index, video title and sidecar
+data.
+
+### Platform limits
+
+honeyclip checks these before uploading and never re-encodes. A clip that
+breaks a limit is skipped for that platform with a hint (for example
+`honeyclip reframe` for vertical video or `honeyclip clips` for shorter clips).
+
+| | YouTube | TikTok | Instagram Reels |
+|--|---------|--------|-----------------|
+| Duration | Shorts: 3 min or less (warning only) | Up to 10 min (the account's own limit is only known when posting) | 3 s to 15 min |
+| Size | 256 GiB | 4 GB | 300 MB |
+| Container | any video | MP4, MOV, WebM | MP4, MOV |
+| Video codec | any | H.264, H.265, VP8, VP9 | H.264, HEVC |
+| Frame rate | any | 23-60 | 23-60 |
+| Resolution / aspect | Shorts: square or vertical | 360-4096 px per side | width up to 1920, aspect 0.01:1 to 10:1 |
+| Audio | any | any | AAC, up to 48 kHz |
+| Daily cap | about 100 uploads | about 15 API posts per creator; 5 users unaudited | 100 API posts per 24 h |
+
+Instagram's duration limit is checked before the "public only" skip.
+Checks that cannot be verified from the file produce a warning instead.
+
+### Troubleshooting
+
+- **401 or `invalid_grant`**: the token expired or was revoked. Run
+  `honeyclip post login <platform>` again. With a Google app in "Testing"
+  mode, tokens expire after 7 days; set it to "In production".
+- **YouTube quota errors**: the project allows about 100 uploads a day; try
+  again after the quota resets.
+- **TikTok daily cap or "unaudited" errors**: unaudited apps post privately to
+  a private account, for at most 5 users a day. Passing TikTok's audit lifts this.
+- **Instagram account not found**: the Instagram account must be a Business
+  or Creator account linked to a Facebook Page, and you must have granted the
+  Page permissions at login. Reels are limited to 100 API posts per 24 hours.
+- **`could not load: libcrypto...` or "OpenSSL runtime not found"**:
+  honeyclip cannot start without OpenSSL 3. Keep `libssl-3-x64.dll` and
+  `libcrypto-3-x64.dll` beside `honeyclip.exe`, or set `HONEYCLIP_OPENSSL_DIR`
+  to a folder containing them and rebuild with `nimble make`.
+- **Unconfirmed details**: the TikTok video link format and some Instagram
+  response field names have not been verified against live accounts, so a
+  missing or odd link in the output does not necessarily mean the post
+  failed. Check the platform itself.
+
 ## License
 
 [Public Domain (Unlicense)](LICENSE)
