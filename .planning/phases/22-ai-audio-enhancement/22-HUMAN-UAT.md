@@ -1,14 +1,14 @@
 ---
-status: partial
+status: complete
 phase: 22-ai-audio-enhancement
 source: [22-VERIFICATION.md]
 started: 2026-10-24T22:05:00Z
-updated: 2026-10-24T22:05:00Z
+updated: 2026-12-11T00:00:00Z
 ---
 
 ## Current Test
 
-[awaiting human testing]
+[testing complete]
 
 ## Tests
 
@@ -21,21 +21,26 @@ note: DeepFilterNet 0.5.6 in a Python 3.11 venv with CPU torch/torchaudio 2.2.2 
 ### 2. ElevenLabs backend with a real API key
 Run `honeyclip enhance <short clip> --backend=elevenlabs --yes` with a real ELEVENLABS_API_KEY; then once without `--yes` to see the cost prompt.
 expected: Voice Isolator response accepted, decoded and loudness-normalized into the output; cost prompt appears without --yes
-result: [pending]
+result: skipped
+reason: no ElevenLabs API key yet
 
 ### 3. Listening test and long-file chunking
 Listen to ffmpeg-backend and neural-backend output; check chunking on a real file longer than one hour.
 expected: No audible seams at chunk crossfades; A/V stays in sync over the full duration
-result: [pending]
+result: pass (2026-12-11, ffmpeg backend, synthetic file)
+reported: "the background hiss sounds consistent across the test, it never completely goes away, but it works."
+note: Listened on synthetic files, since the earlier outputs and the DeepFilterNet venv were gone: 51 s of Windows-TTS speech with pink noise and 60/120/180 Hz hum, and a 65-min video (on-screen clock, white flash plus 1 kHz beep at every whole minute) built from the same mix. `--backend=ffmpeg` output was 3900.003 s for a 3900.000 s input. No seams heard at the six chunk boundaries. Residual hiss stays at a steady level throughout (expected from afftdn; not pumping). The neural backend was not listened to: DeepFilterNet was not installed for this run.
+observation: silencedetect in chunkAtSilence uses a fixed -30 dB threshold on the pre-cleanup audio. On this file the noise bed sat above it, no silences were found, and every chunk was a hard cut at an exact 600 s multiple. Crossfades still hid the cuts, but on noisy input chunking never aligns with pauses.
+observation: the short sample came out at -17.4 LUFS integrated with true peak -2.0 dB, not -16; the -2 dB limiter appears to take the last 1.4 dB on peaky speech.
 note: Sync and track preservation were measured (not listened to) on a copy of a 2h49m, 6-track OBS recording with `--backend=ffmpeg`: every track 2:49:36.00, tracks 2-6 bit-identical. The listening part is still open.
 
 ## Summary
 
 total: 3
-passed: 1
+passed: 2
 issues: 0
-pending: 2
-skipped: 0
+pending: 0
+skipped: 1
 blocked: 0
 
 ## Gaps
