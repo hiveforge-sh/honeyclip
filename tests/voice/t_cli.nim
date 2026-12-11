@@ -129,3 +129,10 @@ suite "output guard paths (WR-03)":
     defer: removeDir(d)
     writeFile(d / "a.txt", "x")
     check isSamePath(d / "a.txt", d / "." / "a.txt")
+
+suite "numeric flag validation (WR-04)":
+  test "nan and inf rejected":
+    for v in ["nan", "NaN", "inf", "-inf", "Infinity"]:
+      check parseArgs(@["s.srt", "--speed=" & v]).code == 2
+      check parseArgs(@["s.srt", "--stability", v]).code == 2
+    check parseArgs(@["s.srt", "--speed", "1.2"]).code == 0

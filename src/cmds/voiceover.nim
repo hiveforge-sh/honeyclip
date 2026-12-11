@@ -4,7 +4,7 @@
 ## .json) into narration audio with Piper (local) or ElevenLabs (cloud), and
 ## optionally mixes it into a video.
 
-import std/[parseopt, strutils, os, terminal, unicode]
+import std/[math, parseopt, strutils, os, terminal, unicode]
 import ../voice/[script, provider, elevenlabs_tts, catalog, paths, pipeline, mix]
 import ../analyze/audio_enhance
 import ../util/exe
@@ -96,6 +96,8 @@ proc parseFloatFlag(name, v: string): float =
   try:
     result = parseFloat(v)
   except ValueError:
+    raise newException(ValueError, "invalid value for --" & name & ": " & v)
+  if result.classify in {fcNan, fcInf, fcNegInf}:  # WR-04: NaN passes every range check
     raise newException(ValueError, "invalid value for --" & name & ": " & v)
 
 proc isSamePath*(a, b: string): bool =
