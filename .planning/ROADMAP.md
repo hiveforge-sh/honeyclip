@@ -264,12 +264,12 @@ Plans:
 
 **Requirements:** VOICE-01, VOICE-02, VOICE-03
 
-**Plans:** 12 plans
+**Plans:** 1/12 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 23-01-PLAN.md -- Wave 1: HTTP header seam on get/post, exported helpers, [voiceover] config, voice paths
+- [x] 23-01-PLAN.md -- Wave 1: HTTP header seam on get/post, exported helpers, [voiceover] config, voice paths
 - [ ] 23-02-PLAN.md -- Wave 1: Script parsers (txt/SRT/VTT/transcript JSON), media-file rejection, unit splitting
 - [ ] 23-03-PLAN.md -- Wave 1: Pure placement planner (1.25x cap, push-back warning, silence fill) + PCM assembly
 - [ ] 23-04-PLAN.md -- Wave 1: Narration loudness + duck/replace/track video mixing
