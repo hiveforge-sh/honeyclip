@@ -114,3 +114,18 @@ suite "voiceover run":
     if not haveFfmpeg: skip()
     else:
       check run(@[dir / "s.srt", "--video", dir / "clip.mp4", "-o", dir / "clip.mp4"]) == 1
+
+suite "output guard paths (WR-03)":
+  test "same path":
+    check isSamePath("clip.mp4", "clip.mp4")
+    check not isSamePath("clip.mp4", "other.mp4")
+    check not isSamePath("", "clip.mp4")
+  when defined(windows):
+    test "case-insensitive on Windows":
+      check isSamePath("C:\\v\\Clip.MP4", "c:\\v\\clip.mp4")
+  test "same existing file via different spelling":
+    let d = getTempDir() / "hc_wr03"
+    createDir(d)
+    defer: removeDir(d)
+    writeFile(d / "a.txt", "x")
+    check isSamePath(d / "a.txt", d / "." / "a.txt")

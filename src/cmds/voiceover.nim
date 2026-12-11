@@ -98,6 +98,16 @@ proc parseFloatFlag(name, v: string): float =
   except ValueError:
     raise newException(ValueError, "invalid value for --" & name & ": " & v)
 
+proc isSamePath*(a, b: string): bool =
+  ## Same file, ignoring case on Windows (WR-03), or the same existing file
+  ## reached through different paths (links, 8.3 names).
+  if a == "" or b == "": return false
+  if cmpPaths(absolutePath(a), absolutePath(b)) == 0: return true
+  try:
+    fileExists(a) and fileExists(b) and sameFile(a, b)
+  except OSError:
+    false
+
 proc parseArgs*(args: seq[string]): tuple[opts: VoiceoverOptions, code: int] =
   ## Pure argument parsing: exit code 0 to continue (or after --help), 2 on
   ## usage errors.
@@ -269,9 +279,8 @@ proc run*(args: seq[string]): int =
   let finalOut =
     if opts.outputPath != "": opts.outputPath
     else: defaultOutputPath(opts.scriptPath, opts.video)
-  let absOut = absolutePath(finalOut)
-  if absOut == absolutePath(opts.scriptPath) or
-     (opts.video != "" and absOut == absolutePath(opts.video)):
+  if isSamePath(finalOut, opts.scriptPath) or
+     (opts.video != "" and isSamePath(finalOut, opts.video)):
     stderr.writeLine "Error! output would overwrite the input: " & finalOut
     return 1
 
