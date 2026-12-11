@@ -1,0 +1,12 @@
+1
+00:00:00,000 --> 00:00:02,500
+- Speaker 1: Hello and welcome[?]
+
+2
+00:00:03,000 --> 00:00:05,000
+This is the <i>second</i> cue.
+
+3
+00:00:06,000 --> 00:00:08,000
+Third cue, over two
+lines.
