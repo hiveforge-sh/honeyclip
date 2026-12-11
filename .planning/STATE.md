@@ -148,9 +148,9 @@ None — all tech debt items from v1.0 addressed in v1.1.
 ## Session Continuity
 
 Last session: 2026-12-11T15:35:34.707Z
-Stopped at: Phase 23 context gathered
-Resume file: .planning/phases/23-ai-voice-over/23-CONTEXT.md
-Next: /gsd-plan-phase 23
+Stopped at: Phase 23 planned (12 plans, 6 waves)
+Resume file: .planning/phases/23-ai-voice-over/23-01-PLAN.md
+Next: /gsd-execute-phase 23
 
 **Project Status: v2.0 IN PROGRESS**
 
