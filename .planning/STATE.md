@@ -150,7 +150,7 @@ None — all tech debt items from v1.0 addressed in v1.1.
 Last session: 2026-12-11T15:35:34.707Z
 Stopped at: Phase 23 context gathered
 Resume file: .planning/phases/23-ai-voice-over/23-CONTEXT.md
-Next: /gsd-discuss-phase 23
+Next: /gsd-plan-phase 23
 
 **Project Status: v2.0 IN PROGRESS**
 
