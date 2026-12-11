@@ -256,7 +256,7 @@ Plans:
 
 ---
 
-#### Phase 23: AI Voice-over
+#### Phase 23: AI Voice-over ✅
 
 **Goal:** Users can generate voice-over narration from transcript text
 
@@ -335,8 +335,8 @@ Plans:
 |-----------|--------|-------|--------|---------|
 | v1.0 Engagement Analysis | 1-10 | 49 | Complete | 2026-02-04 |
 | v1.1 Polish | 11-14 | 10 | Complete | 2026-02-05 |
-| v2.0 Workflow, Performance & AI Features | 15-24 | 24 | Phase 22 complete (8/10 phases) | TBD |
-| **Total** | **24** | **83** | **In Progress** | — |
+| v2.0 Workflow, Performance & AI Features | 15-24 | 36 | Phase 23 complete (9/10 phases) | TBD |
+| **Total** | **24** | **95** | **In Progress** | — |
 
 ---
-*Roadmap updated: 2026-12-11 after Phase 22 verification*
+*Roadmap updated: 2026-12-11 after Phase 23 execution*

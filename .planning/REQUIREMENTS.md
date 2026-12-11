@@ -66,9 +66,9 @@ Requirements for v2.0 major release. Full OpusClip feature parity with local-fir
 
 ### AI Voice-over
 
-- [ ] **VOICE-01**: User can generate voice-over narration from text/transcript
-- [ ] **VOICE-02**: Voice-over uses local TTS engine
-- [ ] **VOICE-03**: User can select voice style/model for generation
+- [x] **VOICE-01**: User can generate voice-over narration from text/transcript
+- [x] **VOICE-02**: Voice-over uses local TTS engine
+- [x] **VOICE-03**: User can select voice style/model for generation
 
 ### Social Posting
 
@@ -143,9 +143,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | AUDIO-01 | Phase 22 | Complete |
 | AUDIO-02 | Phase 22 | Complete |
 | AUDIO-03 | Phase 22 | Complete |
-| VOICE-01 | Phase 23 | Pending |
-| VOICE-02 | Phase 23 | Pending |
-| VOICE-03 | Phase 23 | Pending |
+| VOICE-01 | Phase 23 | Complete |
+| VOICE-02 | Phase 23 | Complete |
+| VOICE-03 | Phase 23 | Complete |
 | SOCIAL-01 | Phase 24 | Pending |
 | SOCIAL-02 | Phase 24 | Pending |
 | SOCIAL-03 | Phase 24 | Pending |
