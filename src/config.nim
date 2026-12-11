@@ -22,10 +22,29 @@ type
     dataDir*: string
     piper*: string
 
+  YoutubeSection* = object
+    clientId*, clientSecret*, categoryId*: string
+    redirectPort*: int
+
+  TiktokSection* = object
+    clientKey*, clientSecret*, redirectUri*: string
+    redirectPort*: int
+
+  InstagramSection* = object
+    appId*, appSecret*, redirectUri*, apiVersion*: string
+    redirectPort*: int
+
+  PostSettingsSection* = object
+    dataDir*: string
+
   HoneyclipConfig* = object
     api*: ApiSection
     elevenlabs*: ElevenlabsSection
     voiceover*: VoiceoverSection
+    youtube*: YoutubeSection
+    tiktok*: TiktokSection
+    instagram*: InstagramSection
+    post*: PostSettingsSection
 
 proc configPath*(): string =
   ## Return the platform-appropriate config file path.
@@ -117,3 +136,85 @@ proc resolveVoicesDir*(pathOverride: string = ""): string =
     let xdg = getEnv("XDG_DATA_HOME")
     let base = if xdg != "": xdg else: getHomeDir() / ".local" / "share"
     result = base / "honeyclip" / "voices"
+
+proc safeConfig(pathOverride: string): HoneyclipConfig =
+  try:
+    result = loadConfig(pathOverride)
+  except CatchableError:
+    discard
+
+proc resolveSocialClient*(platform: string, pathOverride: string = ""): tuple[id, secret: string] =
+  ## Client id/secret: env first (per field), then config.toml. Never logged.
+  let cfg = safeConfig(pathOverride)
+  case platform.toLowerAscii()
+  of "youtube":
+    result.id = getEnv("HONEYCLIP_YOUTUBE_CLIENT_ID")
+    result.secret = getEnv("HONEYCLIP_YOUTUBE_CLIENT_SECRET")
+    if result.id == "": result.id = cfg.youtube.clientId
+    if result.secret == "": result.secret = cfg.youtube.clientSecret
+  of "tiktok":
+    result.id = getEnv("HONEYCLIP_TIKTOK_CLIENT_KEY")
+    result.secret = getEnv("HONEYCLIP_TIKTOK_CLIENT_SECRET")
+    if result.id == "": result.id = cfg.tiktok.clientKey
+    if result.secret == "": result.secret = cfg.tiktok.clientSecret
+  of "instagram":
+    result.id = getEnv("HONEYCLIP_INSTAGRAM_APP_ID")
+    result.secret = getEnv("HONEYCLIP_INSTAGRAM_APP_SECRET")
+    if result.id == "": result.id = cfg.instagram.appId
+    if result.secret == "": result.secret = cfg.instagram.appSecret
+  else:
+    raise newException(ValueError, "unknown platform '" & platform &
+      "' (expected: youtube, tiktok, instagram)")
+
+proc resolveRedirect*(platform: string, pathOverride: string = ""): tuple[port: int, uri: string] =
+  ## Loopback redirect settings. YouTube may use a random port (0); TikTok and
+  ## Instagram redirect URIs must be pre-registered so default to 8976.
+  let cfg = safeConfig(pathOverride)
+  case platform.toLowerAscii()
+  of "youtube":
+    result = (cfg.youtube.redirectPort, "")
+  of "tiktok":
+    result = ((if cfg.tiktok.redirectPort != 0: cfg.tiktok.redirectPort else: 8976),
+              cfg.tiktok.redirectUri)
+  of "instagram":
+    result = ((if cfg.instagram.redirectPort != 0: cfg.instagram.redirectPort else: 8976),
+              cfg.instagram.redirectUri)
+  else:
+    raise newException(ValueError, "unknown platform '" & platform &
+      "' (expected: youtube, tiktok, instagram)")
+
+proc resolveTokenOverride*(platform: string): string =
+  ## HONEYCLIP_<PLATFORM>_TOKEN access-token override, or "".
+  case platform.toLowerAscii()
+  of "youtube": getEnv("HONEYCLIP_YOUTUBE_TOKEN")
+  of "tiktok": getEnv("HONEYCLIP_TIKTOK_TOKEN")
+  of "instagram": getEnv("HONEYCLIP_INSTAGRAM_TOKEN")
+  else: ""
+
+proc resolveInstagramApiVersion*(pathOverride: string = ""): string =
+  result = safeConfig(pathOverride).instagram.apiVersion
+  if result == "": result = "v23.0"
+
+proc resolveYoutubeCategory*(pathOverride: string = ""): string =
+  result = safeConfig(pathOverride).youtube.categoryId
+  if result == "": result = "22"
+
+proc socialTokensPath*(): string =
+  ## social-tokens.json beside config.toml; "" when the config path is unknown.
+  let cp = configPath()
+  if cp == "": return ""
+  result = parentDir(cp) / "social-tokens.json"
+
+proc resolvePostDataDir*(pathOverride: string = ""): string =
+  ## HONEYCLIP_POST_DIR env, then [post] dataDir, then platform data folder + honeyclip/post.
+  result = getEnv("HONEYCLIP_POST_DIR")
+  if result != "": return
+  result = safeConfig(pathOverride).post.dataDir
+  if result != "": return
+  when defined(windows):
+    let base = getEnv("LOCALAPPDATA")
+    result = (if base != "": base else: getHomeDir() / "AppData" / "Local") / "honeyclip" / "post"
+  else:
+    let xdg = getEnv("XDG_DATA_HOME")
+    let base = if xdg != "": xdg else: getHomeDir() / ".local" / "share"
+    result = base / "honeyclip" / "post"
