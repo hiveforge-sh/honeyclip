@@ -1,4 +1,4 @@
-import std/[unittest, strutils]
+import std/[unittest, strutils, os, sequtils]
 import ../../src/voice/script
 
 suite "timestamps":
@@ -67,3 +67,103 @@ suite "vtt":
     check l[0].text == "Hello and welcome"
     check l[1].text == "This is the second cue."
     check l[1].startMs == 3000
+
+suite "transcript json":
+  test "basic":
+    let l = parseTranscriptJson("""{"captions":[{"text":"Hi[?]","start_ms":0,"end_ms":900},{"text":"Bye","start_ms":2000}]}""")
+    check l.len == 2
+    check l[0].text == "Hi"
+    check l[1].endMs == -1
+  test "errors":
+    expect ValueError: discard parseTranscriptJson("""{"words":[]}""")
+    expect ValueError: discard parseTranscriptJson("""{"captions":[]}""")
+    expect ValueError: discard parseTranscriptJson("not json")
+    try:
+      discard parseTranscriptJson("""{"words":[]}""")
+    except ValueError as e:
+      check "captions" in e.msg
+  test "fixture":
+    let l = parseTranscriptJson(readFile("tests/fixtures/voice_sample.json"))
+    check l.len == 3
+    check l[0].text == "Hello and welcome"
+    check l[2].startMs == 6000
+
+suite "txt":
+  test "paragraphs":
+    let l = parseTxt("Para one line1\nline2.\n\n\nPara two.")
+    check l.len == 2
+    check l[0].text == "Para one line1 line2."
+    check l[1].text == "Para two."
+    check l[0].startMs == -1
+    check parseTxt("  \n\n \t\n").len == 0
+
+suite "detect":
+  test "extension and sniff":
+    check detectFormat("a.SRT", "") == sfSrt
+    check detectFormat("a.vtt", "") == sfVtt
+    check detectFormat("a.json", "") == sfJson
+    check detectFormat("a.txt", "") == sfTxt
+    check detectFormat("a.dat", "WEBVTT\n") == sfVtt
+    check detectFormat("a.dat", "1\n00:00:01,000 --> 00:00:02,000\nx") == sfSrt
+    check detectFormat("a.dat", "{\"captions\":[]}") == sfJson
+    check detectFormat("a.dat", "hello") == sfTxt
+  test "media":
+    for e in [".mp4", ".MKV", ".mov", ".webm", ".avi", ".m4v", ".mp3", ".wav",
+              ".m4a", ".flac", ".aac", ".ogg", ".opus"]:
+      check isMediaPath("x" & e)
+    for e in [".srt", ".txt", ".json"]:
+      check not isMediaPath("x" & e)
+  test "loadScript":
+    try:
+      discard loadScript("movie.mp4")
+      check false
+    except ValueError as e:
+      check "honeyclip transcript" in e.msg
+    let (f, l) = loadScript("tests/fixtures/voice_sample.json")
+    check f == sfJson and l.len == 3
+    let big = "tests/voice/_big.txt"
+    writeFile(big, repeat('a', maxScriptBytes + 1))
+    defer: removeFile(big)
+    expect ValueError: discard loadScript(big)
+    let empty = "tests/voice/_empty.txt"
+    writeFile(empty, "  \n")
+    defer: removeFile(empty)
+    try:
+      discard loadScript(empty)
+      check false
+    except ValueError as e:
+      check "no speakable text" in e.msg
+
+suite "split units":
+  test "timed keeps cues":
+    let lines = parseSrt(readFile("tests/fixtures/voice_sample.srt"))
+    let u = splitUnits(lines, sfSrt, 10)
+    check u.len == 3
+    check u[1].startMs == 3000 and u[1].gapMs == 0
+    check u[2].text == lines[2].text
+  test "txt sentence split":
+    let para = "First sentence here. Second one is here? Third one now! Fourth and last."
+    let lines = @[ScriptLine(startMs: -1, endMs: -1, text: para),
+                  ScriptLine(startMs: -1, endMs: -1, text: "Next para.")]
+    let u = splitUnits(lines, sfTxt, 25)
+    check u.len == 5
+    for x in u: check x.startMs == -1
+    for x in u[0 .. 3]: check x.text.len <= 25
+    check u[0].gapMs == 0
+    check u[1].gapMs == 150
+    check u[3].gapMs == 150
+    check u[4].gapMs == 400
+    check u[4].lineIdx == 1
+  test "long sentence hard split":
+    let s = "word ".repeat(20).strip()
+    let u = splitUnits(@[ScriptLine(startMs: -1, endMs: -1, text: s)], sfTxt, 30)
+    check u.len > 1
+    for x in u: check x.text.len <= 30
+    check u.mapIt(it.text).join(" ") == s
+  test "fixture and newlines":
+    let l = parseTxt(readFile("tests/fixtures/voice_sample.txt"))
+    let u = splitUnits(l, sfTxt, 500)
+    check u.len >= 2
+    for x in u:
+      check x.text.len <= 500
+      check '\n' notin x.text

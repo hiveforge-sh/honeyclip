@@ -145,3 +145,126 @@ proc parseVtt*(content: string): seq[ScriptLine] =
       continue
     blocks.add blk
   parseCueBlocks(blocks, "vtt")
+
+proc parseTranscriptJson*(content: string): seq[ScriptLine] =
+  var root: JsonNode
+  try:
+    root = parseJson(content)
+  except CatchableError:
+    raise newException(ValueError, "transcript JSON is not valid JSON")
+  if root.kind != JObject or not root.hasKey("captions") or
+     root["captions"].kind != JArray or root["captions"].len == 0:
+    raise newException(ValueError,
+      "transcript JSON has no captions[] (word-only files are not supported; " &
+      "re-export with honeyclip transcript)")
+  var idx = 0
+  for c in root["captions"]:
+    inc idx
+    if c.kind != JObject:
+      warning "voiceover: skipping caption " & $idx & ": not an object"
+      continue
+    let text = stripCueMarkup(c{"text"}.getStr())
+    let st = c{"start_ms"}.getBiggestInt(-1).int64
+    let en = c{"end_ms"}.getBiggestInt(-1).int64
+    if text.len == 0 or st < 0:
+      warning "voiceover: skipping caption " & $idx & ": empty text or bad start"
+      continue
+    result.add ScriptLine(startMs: st, endMs: en, text: text)
+  sortByStart(result)
+
+proc parseTxt*(content: string): seq[ScriptLine] =
+  for blk in splitBlocks(content):
+    let text = blk.join(" ").splitWhitespace().join(" ")
+    if text.len > 0:
+      result.add ScriptLine(startMs: -1, endMs: -1, text: text)
+
+proc detectFormat*(path, content: string): ScriptFormat =
+  case splitFile(path).ext.toLowerAscii()
+  of ".srt": return sfSrt
+  of ".vtt": return sfVtt
+  of ".json": return sfJson
+  of ".txt": return sfTxt
+  else: discard
+  let c = normalizeNewlines(content).strip(trailing = false)
+  if c.startsWith("WEBVTT"): return sfVtt
+  if c.startsWith("{"): return sfJson
+  for l in c.split('\n'):
+    if "-->" in l: return sfSrt
+  sfTxt
+
+proc isMediaPath*(path: string): bool =
+  splitFile(path).ext.toLowerAscii() in [".mp4", ".mkv", ".mov", ".webm", ".avi",
+    ".m4v", ".mp3", ".wav", ".m4a", ".flac", ".aac", ".ogg", ".opus"]
+
+proc loadScript*(path: string): tuple[format: ScriptFormat, lines: seq[ScriptLine]] =
+  if isMediaPath(path):
+    raise newException(ValueError,
+      "voiceover needs a script, not a media file; run `honeyclip transcript " &
+      path & "` and pass its .srt/.vtt/.json output (edit it first if you like)")
+  if not fileExists(path):
+    raise newException(ValueError, "script not found: " & path)
+  if getFileSize(path) > maxScriptBytes:
+    raise newException(ValueError, "script is larger than 1 MB")
+  let content = readFile(path)
+  result.format = detectFormat(path, content)
+  case result.format
+  of sfTxt: result.lines = parseTxt(content)
+  of sfSrt: result.lines = parseSrt(content)
+  of sfVtt: result.lines = parseVtt(content)
+  of sfJson: result.lines = parseTranscriptJson(content)
+  if result.lines.len == 0:
+    raise newException(ValueError, "script has no speakable text")
+
+proc hardSplit(s: string; maxChars: int): seq[string] =
+  var rest = s.strip()
+  while rest.len > maxChars:
+    var cut = rest.rfind(' ', 0, maxChars)
+    if cut <= 0: cut = maxChars
+    result.add rest[0 ..< cut].strip()
+    rest = rest[cut .. ^1].strip()
+  if rest.len > 0: result.add rest
+
+proc sentences(p: string): seq[string] =
+  var start = 0
+  var i = 0
+  while i < p.len:
+    if p[i] in {'.', '?', '!'} and i + 1 < p.len and p[i + 1] in Whitespace:
+      result.add p[start .. i].strip()
+      start = i + 1
+    inc i
+  if start < p.len:
+    let tail = p[start .. ^1].strip()
+    if tail.len > 0: result.add tail
+
+proc splitUnits*(lines: seq[ScriptLine]; format: ScriptFormat;
+                 maxChars: int): seq[Unit] =
+  if format != sfTxt:
+    for i, l in lines:
+      result.add Unit(lineIdx: i, text: l.text.splitWhitespace().join(" "),
+                      startMs: l.startMs, gapMs: 0)
+    return
+  let cap = max(maxChars, 1)
+  for pi, l in lines:
+    let para = l.text.splitWhitespace().join(" ")
+    if para.len == 0: continue
+    var chunks: seq[string]
+    if para.len <= cap:
+      chunks.add para
+    else:
+      var cur = ""
+      for s in sentences(para):
+        for piece in (if s.len > cap: hardSplit(s, cap) else: @[s]):
+          if cur.len == 0:
+            cur = piece
+          elif cur.len + 1 + piece.len <= cap:
+            cur &= " " & piece
+          else:
+            chunks.add cur
+            cur = piece
+      if cur.len > 0: chunks.add cur
+    for ci, c in chunks:
+      let gap =
+        if result.len == 0: 0'i64
+        elif ci == 0: 400'i64
+        else: 150'i64
+      result.add Unit(lineIdx: pi, text: c, startMs: -1, gapMs: gap)
