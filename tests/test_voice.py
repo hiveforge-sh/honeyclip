@@ -277,6 +277,15 @@ class LocalVoiceTests(VoiceTestBase):
             self.assertIn(VOICE, argv[argv.index("-m") + 1])
             self.assertIn("--sentence_silence", argv)
 
+    def test_io_failure_is_clean_error(self):
+        # WR-07: an I/O failure must not leak a Nim stack trace.
+        src = self.write("s.txt", "Hello there.\n")
+        r = self.run_vo(src, "--backend=local", "-o", self.tmp / "no_such_dir" / "o.wav")
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNotIn("Unhandled exception", r.stderr)
+        self.assertIn("Error!", r.stderr)
+
     def test_srt_placement(self):
         r = self.run_vo(self.srt3(), "--backend=local", "-o", self.tmp / "o.wav")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

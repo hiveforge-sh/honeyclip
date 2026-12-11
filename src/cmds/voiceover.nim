@@ -343,13 +343,18 @@ proc run*(args: seq[string]): int =
     try: removeDir(workDir) except CatchableError: discard
   info "voiceover: backend " & voiceBackendName(p.kind) & ", " & $units.len & " units"
 
-  let r = generateNarration(units, format, p, http, opts.tts, elVoiceId, workDir)
-  if not r.ok:
-    stderr.writeLine "Error! " & r.err
-    return 1
-  let d = deliverNarration(r.wavPath, r.placements, finalOut, opts.video, opts.mix)
-  if not d.ok:
-    stderr.writeLine "Error! " & d.err
+  # WR-07: disk-full / locked-file errors surface as an "Error!" line, not a stack trace.
+  try:
+    let r = generateNarration(units, format, p, http, opts.tts, elVoiceId, workDir)
+    if not r.ok:
+      stderr.writeLine "Error! " & r.err
+      return 1
+    let d = deliverNarration(r.wavPath, r.placements, finalOut, opts.video, opts.mix)
+    if not d.ok:
+      stderr.writeLine "Error! " & d.err
+      return 1
+  except CatchableError as e:
+    stderr.writeLine "Error! voiceover failed: " & e.msg
     return 1
   info "Voice-over output: " & finalOut
   return 0
