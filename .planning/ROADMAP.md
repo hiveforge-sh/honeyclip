@@ -264,7 +264,7 @@ Plans:
 
 **Requirements:** VOICE-01, VOICE-02, VOICE-03
 
-**Plans:** 10/12 plans executed
+**Plans:** 11/12 plans executed
 
 Plans:
 **Wave 1**
@@ -294,7 +294,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 23-11-PLAN.md -- Wave 6: Python E2E (fake Piper, ElevenLabs and catalog mocks, cost gate)
+- [x] 23-11-PLAN.md -- Wave 6: Python E2E (fake Piper, ElevenLabs and catalog mocks, cost gate)
 - [ ] 23-12-PLAN.md -- Wave 6: README Voice-over section + codebase maps
 
 **Success Criteria:**
