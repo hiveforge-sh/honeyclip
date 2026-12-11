@@ -313,7 +313,7 @@ Plans:
 
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
-**Plans:** 16/19 plans executed
+**Plans:** 17/19 plans executed
 
 Plans:
 
@@ -356,7 +356,7 @@ Plans:
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
-- [ ] 24-17-PLAN.md -- Wave 8: batch --post integration + E2E
+- [x] 24-17-PLAN.md -- Wave 8: batch --post integration + E2E
 - [ ] 24-18-PLAN.md -- Wave 8: TikTok, Instagram and queue E2E
 
 **Wave 9** *(blocked on Wave 8 completion)*
