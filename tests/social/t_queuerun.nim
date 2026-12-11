@@ -1,0 +1,172 @@
+import std/[unittest, strutils, os, times]
+import social/[types, schedule, store, filelock, runner, queuerun]
+
+const secret = "SECRET-Q"
+const nowUnix = 1_700_000_000'i64
+
+var publishCalls, readCalls: int
+var echoed: seq[string]
+var failPublish: bool
+
+proc tmpDir(name: string): string =
+  result = getTempDir() / name
+  removeDir(result)
+  createDir(result)
+
+proc mkDeps(dir: string): RunnerDeps =
+  publishCalls = 0; readCalls = 0; echoed = @[]; failPublish = false
+  result.facts = proc(path: string): ClipFacts = ClipFacts(path: path)
+  result.token = proc(p: Platform, account: string): TokenResult =
+    (true, secret, "main", TokenRecord(accessToken: secret), "")
+  result.accountName = proc(p: Platform, account: string): tuple[name: string, loggedIn: bool] =
+    ("main", true)
+  result.publish = proc(p: Platform, tok: TokenResult, path: string,
+      payload: PostPayload, facts: ClipFacts, onPostId: OnPostId): UploadOutcome =
+    inc publishCalls
+    if failPublish:
+      return UploadOutcome(ok: false, err: "boom " & secret)
+    UploadOutcome(ok: true, postId: "id-" & $p, link: "https://x/" & $p)
+  result.dataDir = dir
+  result.now = proc(): Time = fromUnix(nowUnix)
+  result.isTty = false
+  result.readLineFn = proc(): string =
+    inc readCalls
+    "y"
+  result.echoFn = proc(s: string) = echoed.add s
+
+proc mkClip(dir, name, body: string): tuple[path, hash: string] =
+  let p = dir / name
+  writeFile(p, body)
+  (p, sha256File(p))
+
+proc entry(path, hash: string, dueOffset: int64, p = pTiktok,
+           state = "queued", id = ""): QueueEntry =
+  QueueEntry(id: id, path: absolutePath(path), fileHash: hash, account: "main",
+    dueAt: toRfc3339Utc(fromUnix(nowUnix + dueOffset)), state: state,
+    platform: p, payload: PostPayload(platform: p, caption: "c"))
+
+proc joined(): string = echoed.join("\n")
+
+suite "runQueue":
+  test "posts only the due entry, reports late":
+    let dir = tmpDir("qr1")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -3 * 3600, id = "due1"))
+    discard enqueuePost(dir, entry(c.path, c.hash, 3600, pInstagram, id = "fut1"))
+    discard enqueuePost(dir, entry(c.path, c.hash, -3600, pInstagram, "cancelled", "can1"))
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check publishCalls == 1
+    check "late" in joined() and "3h 0m" in joined()
+    let q = loadQueue(dir)
+    check q[0].state == "posted" and q[0].postId == "id-tiktok" and q[0].link == "https://x/tiktok"
+    check q[1].state == "queued"
+    check q[2].state == "cancelled"
+    check readCalls == 0
+    check not dirExists(queueLockPath(dir))
+  test "hash mismatch and missing file fail without upload":
+    let dir = tmpDir("qr2")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    let m = mkClip(dir, "m.mp4", "mmm")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "chg1"))
+    discard enqueuePost(dir, entry(m.path, m.hash, -10, id = "mis1"))
+    writeFile(c.path, "changed")
+    removeFile(m.path)
+    let d = mkDeps(dir)
+    check runQueue(d) == 1
+    check publishCalls == 0
+    let q = loadQueue(dir)
+    check q[0].state == "failed" and "changed" in q[0].lastError
+    check q[1].state == "failed" and "missing" in q[1].lastError
+  test "publisher failure is redacted, others continue":
+    let dir = tmpDir("qr3")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "f1"))
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, pInstagram, id = "f2"))
+    let d = mkDeps(dir)
+    failPublish = true
+    check runQueue(d) == 1
+    check publishCalls == 2
+    let q = loadQueue(dir)
+    check q[0].state == "failed" and q[0].attempts == 1
+    check secret notin q[0].lastError
+    check secret notin joined()
+  test "already in post log is not re-uploaded":
+    let dir = tmpDir("qr4")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "d1"))
+    recordPosted(dir, LogEntry(fileHash: c.hash, path: c.path, account: "main",
+      postId: "old", link: "https://old", state: "posted", platform: pTiktok))
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check publishCalls == 0
+    let q = loadQueue(dir)
+    check q[0].state == "posted" and q[0].link == "https://old"
+  test "stale uploading becomes failed":
+    let dir = tmpDir("qr5")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    var e = entry(c.path, c.hash, -10, state = "uploading", id = "u1")
+    e.startedAt = toRfc3339Utc(fromUnix(nowUnix - 7 * 3600))
+    discard enqueuePost(dir, e)
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check loadQueue(dir)[0].state == "failed"
+    check publishCalls == 0
+  test "lock held: exit 0, queue untouched":
+    let dir = tmpDir("qr6")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "l1"))
+    check acquireLock(queueLockPath(dir), 21600, 0)
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check "another queue run is in progress" in joined()
+    check publishCalls == 0
+    check loadQueue(dir)[0].state == "queued"
+    releaseLock(queueLockPath(dir))
+  test "lock released after exception":
+    let dir = tmpDir("qr7")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "x1"))
+    var d = mkDeps(dir)
+    d.facts = proc(path: string): ClipFacts = raise newException(ValueError, "facts boom")
+    check runQueue(d) == 1
+    check not dirExists(queueLockPath(dir))
+  test "empty queue":
+    let d = mkDeps(tmpDir("qr8"))
+    check runQueue(d) == 0
+    check "no posts are due" in joined()
+
+suite "listPosts / cancelQueue":
+  test "list shows both sections without secrets or full hashes":
+    let dir = tmpDir("ql1")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    recordPosted(dir, LogEntry(fileHash: c.hash, path: c.path, account: "main",
+      postId: "p1", link: "https://x/1", state: "posted", platform: pYoutube,
+      postedAt: "2026-01-01T00:00:00Z"))
+    var e = entry(c.path, c.hash, 3600, id = "qq11")
+    discard enqueuePost(dir, e)
+    var f = entry(c.path, c.hash, -10, pInstagram, "failed", "qq22")
+    f.lastError = "nope"
+    discard enqueuePost(dir, f)
+    let d = mkDeps(dir)
+    check listPosts(d) == 0
+    let o = joined()
+    check "Posted" in o and "Queue" in o
+    check "https://x/1" in o and "qq11" in o and "nope" in o
+    check c.hash notin o and c.hash[0 ..< 8] in o
+    check secret notin o
+  test "empty sections print (none)":
+    let d = mkDeps(tmpDir("ql2"))
+    check listPosts(d) == 0
+    check joined().count("(none)") == 2
+  test "cancel queued, unknown, and non-queued":
+    let dir = tmpDir("ql3")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, 3600, id = "cc11"))
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, state = "posted", id = "cc22"))
+    let d = mkDeps(dir)
+    check cancelQueue(d, "cc11") == 0
+    check "Cancelled cc11" in joined()
+    check cancelQueue(d, "zzzz") == 1
+    check cancelQueue(d, "cc22") == 1
+    check "Error!" in joined()
