@@ -59,6 +59,7 @@ Batch processing, GPU acceleration, AI features, and social publishing.
 **Plans:** 3/3 complete
 
 Plans:
+
 - [x] 15-01-PLAN.md -- GPU runtime detection + ONNX execution provider support
 - [x] 15-02-PLAN.md -- Frame buffer pooling + bounded decode queue
 - [x] 15-03-PLAN.md -- Unit tests for GPU runtime and buffer pool
@@ -66,6 +67,7 @@ Plans:
 **Completed:** 2026-02-13
 
 **Success Criteria:**
+
 1. ✓ User can run face detection with CUDA on Linux without manual configuration
 2. ✓ User can run face detection with Metal on macOS without manual configuration
 3. ✓ System automatically falls back to CPU when GPU is unavailable (no crashes)
@@ -85,6 +87,7 @@ Plans:
 **Plans:** 3/3 complete
 
 Plans:
+
 - [x] 16-01-PLAN.md -- TOML template parsing, file discovery, batch command skeleton
 - [x] 16-02-PLAN.md -- Checkpoint/resume system, parallel runner, progress tracking
 - [x] 16-03-PLAN.md -- Unit tests for batch processing modules
@@ -92,6 +95,7 @@ Plans:
 **Completed:** 2026-02-14
 
 **Success Criteria:**
+
 1. ✓ User can create TOML template file with processing settings
 2. ✓ User can run single command to process entire folder with template
 3. ✓ User sees progress reporting (file X/N, percentage, ETA) during batch processing
@@ -111,6 +115,7 @@ Plans:
 **Plans:** 3/3 complete
 
 Plans:
+
 - [x] 17-01-PLAN.md -- Virality types, component calculation, and ranking by virality score
 - [x] 17-02-PLAN.md -- CLI output, JSON/EDL export, and project file virality fields
 - [x] 17-03-PLAN.md -- Unit tests for virality scoring calculations
@@ -118,6 +123,7 @@ Plans:
 **Completed:** 2026-02-14
 
 **Success Criteria:**
+
 1. ✓ User sees engagement score (0-100) for each detected clip in output
 2. ✓ User sees score breakdown showing hook, flow, value, and trend components
 3. ✓ Clips are automatically sorted by virality score in output (highest first)
@@ -135,6 +141,7 @@ Plans:
 **Plans:** 3/3 complete
 
 Plans:
+
 - [x] 18-01-PLAN.md -- Core chapter types, peak detection, generation logic, and export conversion
 - [x] 18-02-PLAN.md -- CLI chapters command and main.nim registration
 - [x] 18-03-PLAN.md -- Unit tests for chapter detection module
@@ -142,6 +149,7 @@ Plans:
 **Completed:** 2026-02-14
 
 **Success Criteria:**
+
 1. ✓ User can auto-detect chapter boundaries from scene changes
 2. ✓ User can generate chapters at high-engagement peaks
 3. ✓ User can export chapters as MP4 metadata (FFmpeg format)
@@ -160,6 +168,7 @@ Plans:
 **Plans:** 3/3 complete
 
 Plans:
+
 - [x] 19-01-PLAN.md -- BrandConfig types, TOML parsing, watermark/concat/style core modules
 - [x] 19-02-PLAN.md -- Batch runner integration with watermark/concat post-processing
 - [x] 19-03-PLAN.md -- Unit tests for brand config, watermark, concat, and caption styles
@@ -167,6 +176,7 @@ Plans:
 **Completed:** 2026-02-15
 
 **Success Criteria:**
+
 1. ✓ User can define brand template with logo watermark position
 2. ✓ User can define intro/outro clips to prepend/append
 3. ✓ User can save caption styling presets (font, color, position)
@@ -185,10 +195,12 @@ Plans:
 **Plans:** 2/2 plans complete
 
 Plans:
+
 - [x] 20-01-PLAN.md -- Proxy encoding pipeline with hardware encoder selection and preview CLI subcommand
 - [x] 20-02-PLAN.md -- Unit tests for proxy generation module
 
 **Success Criteria:**
+
 1. User can generate 720p proxy preview of any input video
 2. Preview generation runs at 2-3x realtime speed (faster than playback)
 
@@ -205,11 +217,13 @@ Plans:
 **Plans:** 3/3 plans complete
 
 Plans:
+
 - [x] 21-01-PLAN.md -- Wave 0/1 foundations: HTTP client abstraction, test fixtures, src/config.nim, topic-shift detector + selection
 - [x] 21-02-PLAN.md -- Providers (ComfyUI/Veo/Flash), variable-duration fitting, render mux, honeyclip broll CLI subcommand
 - [x] 21-03-PLAN.md -- E2E Python harness, marker JSON snapshot, audio-sync smoke, README documentation
 
 **Success Criteria:**
+
 1. User can auto-detect B-roll insertion points in timeline
 2. User can generate B-roll locally via ComfyUI integration
 3. User can generate B-roll via API (Gemini or similar) when configured
@@ -228,12 +242,14 @@ Plans:
 **Plans:** 4/4 plans complete
 
 Plans:
+
 - [x] 22-01-PLAN.md -- Wave 0+1 foundations: FFmpeg filter allowlist + multipart HTTP seam + fixtures + ElevenLabs config + auto-detect analyzer
 - [x] 22-02-PLAN.md -- Wave 2: DeepFilterNet local + ElevenLabs HTTP client + AudioProvider variant
 - [x] 22-03-PLAN.md -- Wave 3: FFmpeg chain orchestrator + chunking + resample + render mux + honeyclip enhance CLI
 - [x] 22-04-PLAN.md -- Wave 4: Python E2E harness + README Audio Enhancement section
 
 **Success Criteria:**
+
 1. User can enhance audio quality (noise reduction, normalization) with single flag
 2. Audio enhancement works with local models when available
 3. Audio enhancement falls back to API (ElevenLabs/Artlist) when configured and local unavailable
@@ -248,7 +264,41 @@ Plans:
 
 **Requirements:** VOICE-01, VOICE-02, VOICE-03
 
+**Plans:** 12 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 23-01-PLAN.md -- Wave 1: HTTP header seam on get/post, exported helpers, [voiceover] config, voice paths
+- [ ] 23-02-PLAN.md -- Wave 1: Script parsers (txt/SRT/VTT/transcript JSON), media-file rejection, unit splitting
+- [ ] 23-03-PLAN.md -- Wave 1: Pure placement planner (1.25x cap, push-back warning, silence fill) + PCM assembly
+- [ ] 23-04-PLAN.md -- Wave 1: Narration loudness + duck/replace/track video mixing
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 23-05-PLAN.md -- Wave 2: Piper engine wrapper (detection, stdin synthesis, knobs) + fake Piper fixture
+- [ ] 23-06-PLAN.md -- Wave 2: Piper voice catalog, --list-voices formatting, md5-verified on-request download
+- [ ] 23-07-PLAN.md -- Wave 2: ElevenLabs TTS (per-character cost gate, synth, voice listing/resolution)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 23-08-PLAN.md -- Wave 3: VoiceProvider auto/local/elevenlabs selection + per-backend knob validation
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 23-09-PLAN.md -- Wave 4: Narration pipeline (synth -> place -> atempo -> assemble -> loudness -> deliver)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 23-10-PLAN.md -- Wave 5: honeyclip voiceover CLI, registration, nimble test wiring
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 23-11-PLAN.md -- Wave 6: Python E2E (fake Piper, ElevenLabs and catalog mocks, cost gate)
+- [ ] 23-12-PLAN.md -- Wave 6: README Voice-over section + codebase maps
+
 **Success Criteria:**
+
 1. User can generate voice-over narration from text or transcript
 2. Voice-over uses local TTS engine by default
 3. User can select voice style/model for generation via CLI flag
@@ -264,6 +314,7 @@ Plans:
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
 **Success Criteria:**
+
 1. User can upload clips directly to YouTube via API authentication
 2. User can upload clips directly to TikTok via API authentication
 3. User can upload clips directly to Instagram Reels via API authentication
@@ -275,6 +326,7 @@ Plans:
 ## Progress
 
 **Execution Order:**
+
 - v1.0: Phases 1-10 (complete)
 - v1.1: Phases 11-14 (complete)
 - v2.0: Phases 15-24 (in progress)

@@ -402,13 +402,16 @@ Not a rename/refactor phase: skipped.
 | A8 | ElevenLabs voice IDs are 20-char alphanumeric | Pattern 5 | Name-vs-id heuristic misfires; resolve by listing first |
 | A9 | New Piper CLI with `-f` and one-line stdin writes a single WAV (multi-line behavior not tested) | Anti-patterns | Design avoids it (one line per unit) |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Per-unit Piper process startup cost on long timed scripts.**
    - Known: each process loads the ONNX model (roughly 1-2 s, ASSUMED); 100 cues could take minutes. New CLI has `--input-file` + `--output-dir` (one WAV per non-empty line, numeric/timestamp names), legacy binary has `--json-input`.
    - Recommendation: ship v1 with one process per unit and a simple progress counter; optionally run up to 2-4 processes in parallel later. Note as a follow-up, not a blocker.
+   - RESOLVED: plan 23-09 runs one Piper process per unit with a progress counter; parallel runs are a later follow-up.
 2. **Multichannel originals in `duck`/`track`.** Recommend mixing narration into the original's layout via `pan`, or state "duck mixes down to stereo" for >2 channels. Planner decision; verify with a 5.1 fixture only if cheap.
+   - RESOLVED: plan 23-04 `duckFilterGraph(rate, layout)` converts narration to the original's layout with `aformat`; no stereo mixdown.
 3. **ElevenLabs default model.** Recommend `eleven_multilingual_v2` (10k char limit, best stability) with `--model` override; flash is half price.
+   - RESOLVED: plan 23-07 defaults to `eleven_multilingual_v2` with a `--model` override.
 
 ## Environment Availability
 

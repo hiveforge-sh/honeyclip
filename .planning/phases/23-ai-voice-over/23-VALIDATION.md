@@ -2,7 +2,7 @@
 phase: 23
 slug: ai-voice-over
 status: draft
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-12-11
 ---
@@ -36,7 +36,36 @@ created: 2026-12-11
 
 ## Per-Task Verification Map
 
-Filled in by the planner/executor per task. Requirement-level map (from 23-RESEARCH.md):
+Per task (from the 12 plans; every task has an `<automated>` command):
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| 23-01-01 | 01 | 1 | VOICE-02 | T-22-02 | key only in header; mock records headers | unit | `nim c --path:src -r tests/voice/t_seams.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-01-02 | 01 | 1 | VOICE-03 | T-23 path | voice names validated before path use | unit | `nim c --path:src -r tests/voice/t_seams.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-02-01 | 02 | 1 | VOICE-01 | — | N/A | unit | `nim c --path:src -r tests/voice/t_script.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-02-02 | 02 | 1 | VOICE-01 | — | input size cap; media file rejected | unit | `nim c --path:src -r tests/voice/t_script.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-03-01 | 03 | 1 | VOICE-01 | — | N/A | unit | `nim c --path:src -r tests/voice/t_timing.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-03-02 | 03 | 1 | VOICE-01 | — | paths quoted | unit | `nim c --path:src -r tests/voice/t_timing.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-04-01 | 04 | 1 | VOICE-01 | AR-23-01 | filter strings via quoteShell | unit | `nim c --path:src -r tests/voice/t_mix.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-04-02 | 04 | 1 | VOICE-01 | AR-23-01 | N/A | unit+ffmpeg | `nim c --path:src -r tests/voice/t_mix.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-05-01 | 05 | 2 | VOICE-02 | AR-23-01 | findExeOnPath never cwd | unit | `nim c --path:src -r tests/voice/t_piper.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-05-02 | 05 | 2 | VOICE-02 | T-23 inject | text via stdin only | unit | `nim c --path:src -r tests/voice/t_piper.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-06-01 | 06 | 2 | VOICE-03 | T-23 url | https-only override (localhost for tests) | unit | `nim c --path:src -r tests/voice/t_catalog.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-06-02 | 06 | 2 | VOICE-03 | T-23 tamper | md5 verified; atomic .part rename | unit | `nim c --path:src -r tests/voice/t_catalog.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-07-01 | 07 | 2 | VOICE-02 | T-23-03 | cost gate; unknown never auto-approved | unit | `nim c --path:src -r tests/voice/t_tts.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-07-02 | 07 | 2 | VOICE-03 | T-22-02 | key not in URL/body/errors | unit | `nim c --path:src -r tests/voice/t_tts.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-08-01 | 08 | 3 | VOICE-02 | — | no fallback on explicit backend; upload warning | unit | `nim c --path:src -r tests/voice/t_provider.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-08-02 | 08 | 3 | VOICE-03 | — | inapplicable knobs rejected | unit | `nim c --path:src -r tests/voice/t_provider.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-09-01 | 09 | 4 | VOICE-01 | T-22-05 | temp dir cleaned | unit | `nim c --path:src -r tests/voice/t_pipeline.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-09-02 | 09 | 4 | VOICE-01 | — | N/A | unit | `nim c --path:src -r tests/voice/t_pipeline.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-10-01 | 10 | 5 | VOICE-03 | — | N/A | unit | `nim c --path:src -r tests/voice/t_cli.nim` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-10-02 | 10 | 5 | VOICE-02 | T-23-03 | cost gate before any POST | unit+suite | `nim c --path:src -r tests/voice/t_cli.nim && nimble test` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-11-01 | 11 | 6 | VOICE-01 | — | N/A | e2e | `python tests/test_voice.py LocalVoiceTests SelectionTests CliSurfaceTests` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-11-02 | 11 | 6 | VOICE-02 | T-23-03 | non-TTY >$1 refused, no request sent | e2e | `python tests/test_voice.py` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-12-01 | 12 | 6 | VOICE-03 | — | N/A | docs | `grep -c "^## Voice-over" README.md` | ❌ W0 (created by plan) | ⬜ pending |
+| 23-12-02 | 12 | 6 | VOICE-03 | — | N/A | docs | `grep -c "src/voice" .planning/codebase/ARCHITECTURE.md` | ❌ W0 (created by plan) | ⬜ pending |
+
+Requirement-level map (from 23-RESEARCH.md):
 
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
@@ -72,11 +101,11 @@ Filled in by the planner/executor per task. Requirement-level map (from 23-RESEA
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
 - [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
