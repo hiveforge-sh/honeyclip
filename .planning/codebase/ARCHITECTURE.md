@@ -166,7 +166,7 @@
   6. Call `makeMedia()` for final rendering
 
 **Subcommands (`src/cmds/`):**
-- Location: `src/cmds/` (info.nim, cache.nim, levels.nim, whisper.nim, desc.nim, subdump.nim)
+- Location: `src/cmds/` (info.nim, cache.nim, levels.nim, whisper.nim, desc.nim, subdump.nim, voiceover.nim)
 - Triggers: `honeyclip {command} [args]`
 - Responsibilities: Utility operations (metadata display, caching, speech-to-text)
 
@@ -204,3 +204,7 @@
 ---
 
 *Architecture analysis: 2026-02-01*
+
+**Voice-over (`src/voice/`, entry `src/cmds/voiceover.nim`):**
+- Modules: `paths` (voice names, installed lookup), `script` (txt/SRT/VTT/transcript JSON -> units), `timing` (planPlacement, 1.25x cap, push-back), `piper` (subprocess), `catalog` (Hugging Face voice list/download), `elevenlabs_tts`, `provider` (backend resolution), `mix` (FFmpeg duck/replace/track), `pipeline` (orchestration)
+- Flow: script -> units -> synth -> raw PCM -> planPlacement -> assemble -> loudness -> audio/mix

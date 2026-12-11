@@ -4,7 +4,17 @@
 
 ## APIs & External Services
 
-**None detected.**
+**ElevenLabs Text-to-Speech (voiceover, optional, paid):**
+- `POST /v1/text-to-speech/{voice_id}?output_format=pcm_24000`, `GET /v2/voices` (paged), `xi-api-key` header
+- Key: `ELEVENLABS_API_KEY` or `[elevenlabs] apiKey`; per-character cost gate before synthesis
+- Code: `src/voice/elevenlabs_tts.nim`
+
+**Hugging Face rhasspy/piper-voices catalog (voiceover, on request only):**
+- `voices.json` plus model files, md5-verified, fetched only by `--download-voice` / `--list-voices`
+- Base URL overridable with `HONEYCLIP_VOICES_URL` (https or localhost)
+- Code: `src/voice/catalog.nim`
+
+Otherwise auto-editor stays offline-first.
 
 Auto-editor is a self-contained, offline-first CLI tool. It does not call any external APIs or cloud services.
 
@@ -80,6 +90,13 @@ Auto-editor is a self-contained, offline-first CLI tool. It does not call any ex
 - `ENABLE_12BIT=1` - Enable 12-bit x265
 - `ENABLE_CUDA=1` - Enable CUDA for whisper (Linux only)
 
+**Runtime env vars (voiceover, all optional):**
+- `HONEYCLIP_PIPER` - path to the Piper executable (else `[voiceover] piper`, `piper` on PATH, or `python -m piper_tts`)
+- `HONEYCLIP_VOICES_DIR` - Piper voices folder (else `[voiceover] dataDir`, else the platform data folder)
+- `HONEYCLIP_VOICES_URL` - voice catalog base URL
+- `ELEVENLABS_API_KEY` - ElevenLabs key
+- config.toml `[voiceover]` keys: `voice`, `elevenlabsVoice`, `dataDir`, `piper`
+
 **Secrets location:**
 - Not applicable. No secrets, credentials, or API keys used.
 
@@ -92,6 +109,10 @@ Auto-editor is a self-contained, offline-first CLI tool. It does not call any ex
 - None detected.
 
 ## Media Processing Integrations
+
+**Piper (voiceover):** external subprocess, never bundled. Found via `HONEYCLIP_PIPER` / `[voiceover] piper`, `piper` on PATH, or `python -m piper_tts`. GPL-3.0, invoked not linked (AR-23-01). Text goes on stdin, raw PCM comes back. Code: `src/voice/piper.nim`.
+
+**FFmpeg filters used by voiceover mixing (AR-23-01):** `sidechaincompress`, `amix`, `aformat`, `atempo`, `loudnorm`, run through the user-installed FFmpeg. Code: `src/voice/mix.nim`.
 
 **Input Format Support:**
 All formats/codecs supported by FFmpeg 8.0.1 custom build:
