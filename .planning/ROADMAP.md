@@ -264,7 +264,7 @@ Plans:
 
 **Requirements:** VOICE-01, VOICE-02, VOICE-03
 
-**Plans:** 5/12 plans executed
+**Plans:** 6/12 plans executed
 
 Plans:
 **Wave 1**
@@ -277,7 +277,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 
 - [x] 23-05-PLAN.md -- Wave 2: Piper engine wrapper (detection, stdin synthesis, knobs) + fake Piper fixture
-- [ ] 23-06-PLAN.md -- Wave 2: Piper voice catalog, --list-voices formatting, md5-verified on-request download
+- [x] 23-06-PLAN.md -- Wave 2: Piper voice catalog, --list-voices formatting, md5-verified on-request download
 - [ ] 23-07-PLAN.md -- Wave 2: ElevenLabs TTS (per-character cost gate, synth, voice listing/resolution)
 
 **Wave 3** *(blocked on Wave 2 completion)*
