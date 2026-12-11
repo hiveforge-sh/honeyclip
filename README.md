@@ -380,6 +380,112 @@ honeyclip enhance stream.mp4 --audio-track 2   # enhance the mic track only
   ElevenLabs is a network service: like `broll`, using it sends your audio off
   machine. `--backend=local` and `--backend=ffmpeg` stay fully offline.
 
+## Voice-over
+
+Generate narration from a script and optionally mix it into a video. honeyclip never
+transcribes here: `voiceover` only speaks text.
+
+```bash
+honeyclip voiceover script.txt
+honeyclip voiceover talk.srt --video talk.mp4
+
+# Re-voice a video from its own transcript
+honeyclip transcript video.mp4
+# ... edit video.srt ...
+honeyclip voiceover video.srt --video video.mp4 --mix replace
+```
+
+### Inputs and timing
+
+- `.txt` is read continuously, with a pause at paragraph breaks.
+- `.srt`, `.vtt` and `honeyclip transcript` JSON place each line at its timestamp.
+- A line that runs past its slot is sped up to at most 1.25x. If it still overruns,
+  later lines are pushed back and a warning names each line that moved.
+- A line shorter than its slot is followed by silence. Speech is never slowed down.
+- A media file as input is an error that points you to `honeyclip transcript`.
+- English is the tested language. Other languages work when the voice supports them.
+
+### Local engine (Piper)
+
+honeyclip runs [Piper](https://github.com/rhasspy/piper) as an external program. It is
+not bundled, and it is GPL-3.0, so it is invoked, never linked. Install it either way:
+
+- `pip install piper-tts`
+- the archived standalone release
+  (https://github.com/rhasspy/piper/releases/tag/2023.11.14-2), put on `PATH` or
+  pointed to with `HONEYCLIP_PIPER=/path/to/piper`
+
+Voices are separate downloads, and nothing downloads automatically:
+
+```bash
+honeyclip voiceover --list-voices            # installed and downloadable (--lang CODE, or --lang all)
+honeyclip voiceover --download-voice en_US-lessac-medium
+```
+
+`--download-voice` shows the size first (about 60 MiB for the default voice) and
+verifies the md5 after downloading. The default voice is `en_US-lessac-medium`.
+Voices are stored in `%LOCALAPPDATA%\honeyclip\voices` (Windows) or
+`$XDG_DATA_HOME/honeyclip/voices` (default `~/.local/share`); override with
+`HONEYCLIP_VOICES_DIR` or `[voiceover] dataDir`. `HONEYCLIP_VOICES_URL` points the
+catalog at a mirror (https only). Each voice has its own licence; see its MODEL_CARD.
+
+### Backends
+
+| `--backend` | Behaviour |
+|-------------|-----------|
+| `auto` (default) | Piper if it and the voice are installed, otherwise ElevenLabs if a key is set. Warns that the text is uploaded. |
+| `local` | Piper only. Fully offline. Never falls back. |
+| `elevenlabs` | ElevenLabs only. Paid. Never falls back. |
+
+### ElevenLabs
+
+Uses the same key as `enhance`: `ELEVENLABS_API_KEY` or `[elevenlabs] apiKey` in
+`config.toml`. Your script text is sent to ElevenLabs.
+
+- List price: $0.08 per 1K characters for `eleven_multilingual_v2` and `eleven_v3`,
+  $0.04 for flash models.
+- Up to $1 runs without asking. Above $1 it prompts on a terminal, and refuses in
+  scripts unless you pass `--yes`.
+- `--voice` takes a name or ID. The default comes from `[voiceover] elevenlabsVoice`,
+  else the first voice in the account. `--list-voices --backend=elevenlabs` lists them.
+
+### Output and mixing
+
+The output is WAV by default (`{script}.voiceover.wav`), or the format of `-o`. With
+`--video` the default is `{video}.voiceover.{ext}` and `--mix` picks the mode:
+
+- `duck` (default): the original audio is lowered about 12 dB under the narration.
+- `replace`: only the narration is used.
+- `track`: the narration is added as an extra audio stream titled "Voice-over".
+
+Narration is normalized like `enhance`, to about -16 LUFS. Narration that runs past
+the end of the video is cut, with a warning.
+
+### Voice and style
+
+| Option | Backend | Range |
+|--------|---------|-------|
+| `--speed` | both | 0.5-2.0 Piper, 0.7-1.2 ElevenLabs |
+| `--length-scale`, `--noise-scale`, `--noise-w` | Piper only | |
+| `--stability`, `--style`, `--model` | ElevenLabs only | 0-1 for stability and style |
+
+A knob that belongs to the other backend is rejected, not ignored.
+
+### Configuration
+
+```toml
+[voiceover]
+voice = "en_US-lessac-medium"
+elevenlabsVoice = "your-voice-name-or-id"
+dataDir = "/path/to/voices"
+piper = "/path/to/piper"
+
+[elevenlabs]
+apiKey = "your-key-here"
+```
+
+If `config.toml` holds a key, restrict it: `chmod 600 config.toml`.
+
 ## License
 
 [Public Domain (Unlicense)](LICENSE)
