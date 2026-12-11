@@ -27,6 +27,7 @@ var enableWhisper = getEnv("DISABLE_WHISPER").len == 0
 var enableCuda = getEnv("ENABLE_CUDA").len > 0 and not defined(macosx)
 
 var flags = ""
+flags &= "-d:ssl "
 if not disableVpx:
   flags &= "-d:enable_vpx "
 if not disableSvtAv1:
@@ -59,11 +60,19 @@ task test, "Run unit tests":
     exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r tests/unit_broll"
     exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r tests/unit_audio"
     exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r tests/unit_voice"
+    if dirExists("tests/social"):
+      for f in listFiles("tests/social"):
+        if f.extractFilename.startsWith("t_") and f.endsWith(".nim"):
+          exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r {f}"
   else:
     exec &"nim c {flags} -r tests/unit"
     exec &"nim c {flags} --path:src -r tests/unit_broll"
     exec &"nim c {flags} --path:src -r tests/unit_audio"
     exec &"nim c {flags} --path:src -r tests/unit_voice"
+    if dirExists("tests/social"):
+      for f in listFiles("tests/social"):
+        if f.extractFilename.startsWith("t_") and f.endsWith(".nim"):
+          exec &"nim c {flags} --path:src -r {f}"
 
 task bench, "Run performance benchmarks":
   echo "Running performance benchmarks..."

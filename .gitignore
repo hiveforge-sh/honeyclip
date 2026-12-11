@@ -47,6 +47,11 @@ tests/*
 !tests/voice/
 !tests/voice/*.nim
 tests/voice/*.exe
+!tests/social/
+!tests/social/*.nim
+tests/social/*.exe
+!tests/social_e2e/
+!tests/social_e2e/*.py
 !tests/benchmark_results.json
 
 # Misc generated
