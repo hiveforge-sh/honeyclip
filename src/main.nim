@@ -7,7 +7,7 @@ import cli
 import edit
 import log
 import ffmpeg
-import cmds/[info, desc, batch, broll as brollCmd, enhance as enhanceCmd, cache, levels, subdump, transcript, whisper, caption, chapters as chaptersCmd, engagement, clips as clipsCmd, preview as previewCmd, reframe as reframeCmd, exportcmd, analyze, meta]
+import cmds/[info, desc, batch, broll as brollCmd, enhance as enhanceCmd, cache, levels, subdump, transcript, voiceover as voiceoverCmd, whisper, caption, chapters as chaptersCmd, engagement, clips as clipsCmd, preview as previewCmd, reframe as reframeCmd, exportcmd, analyze, meta]
 import util/[color, fun]
 import palet/edit
 import analyze/presets
@@ -39,6 +39,7 @@ const cmdHandlers: seq[Command] = @[
   ("reframe", reframeCmd.main),
   ("subdump", subdump.main),
   ("transcript", transcript.main),
+  ("voiceover", voiceoverCmd.main),
   ("whisper", whisper.main),
 ]
 
@@ -369,6 +370,7 @@ Commands:
   reframe     Auto-reframe video for different aspect ratios
   subdump     Extract subtitles from video
   transcript  Extract transcript from video
+  voiceover   Generate AI voice-over narration from text or subtitles
   whisper     Transcribe audio using Whisper
 
 Examples:

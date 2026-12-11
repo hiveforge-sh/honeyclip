@@ -58,10 +58,12 @@ task test, "Run unit tests":
     exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" -r tests/unit"
     exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r tests/unit_broll"
     exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r tests/unit_audio"
+    exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r tests/unit_voice"
   else:
     exec &"nim c {flags} -r tests/unit"
     exec &"nim c {flags} --path:src -r tests/unit_broll"
     exec &"nim c {flags} --path:src -r tests/unit_audio"
+    exec &"nim c {flags} --path:src -r tests/unit_voice"
 
 task bench, "Run performance benchmarks":
   echo "Running performance benchmarks..."

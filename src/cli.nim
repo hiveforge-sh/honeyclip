@@ -18,5 +18,6 @@ const commands*: seq[tuple[name: string, help: string]] = @[
   ("reframe", "Auto-reframe video to center active speaker"),
   ("subdump", "Dump text-based subtitles to stdout with formatting stripped out"),
   ("transcript", "Extract transcript with word timestamps, speaker diarization, export to SRT/VTT/JSON"),
+  ("voiceover", "Generate AI voice-over narration from text or subtitles"),
   ("whisper", "Whisper front-end"),
 ]
