@@ -90,13 +90,17 @@ proc fetchCatalog*(http: HttpClientLike): tuple[ok: bool, voices: seq[CatalogVoi
 proc md5File*(path: string): string =
   $toMD5(readFile(path))
 
+var lastDownloadError* = ""  ## reason for the most recent realDownload failure (WR-06)
+
 proc realDownload*(url, dest: string): bool =
   ## Streams to disk; the 60+ MB model never goes through HttpClientLike.
+  lastDownloadError = ""
   let c = newHttpClient(timeout = 600_000)
   try:
     c.downloadFile(url, dest)
     return true
-  except CatchableError:
+  except CatchableError as e:
+    lastDownloadError = e.msg
     return false
   finally:
     c.close()
@@ -115,6 +119,12 @@ proc downloadVoice*(v: CatalogVoice; dir: string; download: DownloadFn): tuple[o
     let base = extractFilename(f.path)
     if not isSafeVoiceName(base):
       return (false, "catalog file name is not allowed: " & base)
+    # WR-06: every URL path segment must be a plain name (no "..", "%2e", "\\").
+    for seg in f.path.split('/'):
+      if not isSafeVoiceName(seg):
+        return (false, "catalog path is not allowed: " & base)
+    if f.md5 == "":
+      return (false, "catalog has no checksum for " & base & "; refusing to install an unverified download")
   try:
     createDir(dir)
     for f in ordered:
@@ -124,8 +134,9 @@ proc downloadVoice*(v: CatalogVoice; dir: string; download: DownloadFn): tuple[o
       if fileExists(part): removeFile(part)
       if not download(voicesBaseUrl() & "/" & f.path, part):
         if fileExists(part): removeFile(part)
-        return (false, "download failed for " & base)
-      if f.md5 != "" and (not fileExists(part) or md5File(part) != f.md5.toLowerAscii):
+        let why = if lastDownloadError != "": ": " & lastDownloadError else: ""
+        return (false, "download failed for " & base & why)
+      if not fileExists(part) or md5File(part) != f.md5.toLowerAscii:
         if fileExists(part): removeFile(part)
         return (false, "checksum mismatch for " & base & "; the download was discarded")
       moveFile(part, dest)

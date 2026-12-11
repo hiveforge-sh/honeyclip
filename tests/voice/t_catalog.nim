@@ -125,13 +125,20 @@ suite "catalog download":
     let r = downloadVoice(mkVoice(""), dir, dl)
     check not r.ok and "download failed" in r.err
     check not fileExists(dir / "k.onnx.json.part")
-  test "dotdot path stays in dir":
+  test "dotdot and odd path segments rejected (WR-06)":
     let dl: DownloadFn = proc(url, dest: string): bool =
       writeFile(dest, if url.endsWith(".json"): "{}" else: "MODEL!"); true
-    let r = downloadVoice(mkVoice("../../"), dir, dl)
-    check r.ok
-    check fileExists(dir / "k.onnx") and fileExists(dir / "k.onnx.json")
+    for prefix in ["../../", "a/%2e%2e/", "a\\b/", "a//"]:
+      check not downloadVoice(mkVoice(prefix), dir, dl).ok
     check not fileExists(dir.parentDir.parentDir / "k.onnx")
+  test "missing md5 refused (WR-06)":
+    var v = mkVoice("")
+    v.files[0].md5 = ""
+    let dl: DownloadFn = proc(url, dest: string): bool =
+      writeFile(dest, "MODEL!"); true
+    let r = downloadVoice(v, dir, dl)
+    check not r.ok and "checksum" in r.err
+    check not fileExists(dir / "k.onnx")
   test "query chars rejected":
     var v = mkVoice("")
     v.files[0].path = "k.onnx?x=1"
