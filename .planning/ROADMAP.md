@@ -313,6 +313,56 @@ Plans:
 
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
+**Plans:** 19 plans
+
+Plans:
+
+**Wave 1**
+
+- [ ] 24-01-PLAN.md -- Wave 1: -d:ssl in all builds, tests/social nimble registration, HttpClientLike.request (headers, no redirects)
+- [ ] 24-02-PLAN.md -- Wave 1: shared social types + [youtube]/[tiktok]/[instagram]/[post] config resolvers
+- [ ] 24-03-PLAN.md -- Wave 1: --at schedule parsing, chunk planners/retry/redaction/session-URL checks, file lock
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 24-04-PLAN.md -- Wave 2: [post] template section + metadata rendering (placeholders, tags/hashtags, caps, privacy rules)
+- [ ] 24-05-PLAN.md -- Wave 2: D-17 platform limit checks
+- [ ] 24-06-PLAN.md -- Wave 2: owner-only token store with named accounts
+- [ ] 24-07-PLAN.md -- Wave 2: post log (dedupe) + scheduled-post queue
+- [ ] 24-08-PLAN.md -- Wave 2: OAuth core (PKCE, state, authorize URL, loopback listener, paste parsing)
+- [ ] 24-09-PLAN.md -- Wave 2: YouTube resumable upload client (publishAt scheduling)
+- [ ] 24-10-PLAN.md -- Wave 2: TikTok Direct Post client
+- [ ] 24-11-PLAN.md -- Wave 2: Instagram Reels client (Facebook Login Graph path, rupload)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 24-12-PLAN.md -- Wave 3: token exchange/refresh/revoke, ensureAccessToken, login flow
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 24-13-PLAN.md -- Wave 4: posting orchestrator (plan, dry-run, confirm, isolate, log, queue)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 24-14-PLAN.md -- Wave 5: post queue run / list / cancel
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 24-15-PLAN.md -- Wave 6: honeyclip post CLI, media probe adapter, registration
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 24-16-PLAN.md -- Wave 7: Python E2E harness + login, YouTube and post-flow E2E
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
+- [ ] 24-17-PLAN.md -- Wave 8: batch --post integration + E2E
+- [ ] 24-18-PLAN.md -- Wave 8: TikTok, Instagram and queue E2E
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
+- [ ] 24-19-PLAN.md -- Wave 9: README Social posting section
+
 **Success Criteria:**
 
 1. User can upload clips directly to YouTube via API authentication
