@@ -320,7 +320,10 @@ proc enqueue*(q: QueueMock, meth: string, urlSubstring: string,
     q.indices[key] = 0
   q.queues[key].add (status, body)
 
-method get*(q: QueueMock, url: string): HttpResponse =
+## Signatures must match HttpClientLike exactly (incl. extraHeaders), or these
+## stop overriding the base methods and every call raises "abstract".
+method get*(q: QueueMock, url: string,
+            extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
   for k, queue in q.queues.pairs:
     if k.startsWith("GET:") and url.contains(k[4..^1]):
       let idx = q.indices.getOrDefault(k, 0)
@@ -330,7 +333,8 @@ method get*(q: QueueMock, url: string): HttpResponse =
   return q.inner.get(url)
 
 method post*(q: QueueMock, url: string, body: string,
-             contentType: string = "application/json"): HttpResponse =
+             contentType: string = "application/json",
+             extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
   for k, queue in q.queues.pairs:
     if k.startsWith("POST:") and url.contains(k[5..^1]):
       let idx = q.indices.getOrDefault(k, 0)
