@@ -264,7 +264,7 @@ Plans:
 
 **Requirements:** VOICE-01, VOICE-02, VOICE-03
 
-**Plans:** 7/12 plans executed
+**Plans:** 8/12 plans executed
 
 Plans:
 **Wave 1**
@@ -282,7 +282,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 23-08-PLAN.md -- Wave 3: VoiceProvider auto/local/elevenlabs selection + per-backend knob validation
+- [x] 23-08-PLAN.md -- Wave 3: VoiceProvider auto/local/elevenlabs selection + per-backend knob validation
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
