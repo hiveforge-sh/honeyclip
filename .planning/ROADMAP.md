@@ -264,7 +264,7 @@ Plans:
 
 **Requirements:** VOICE-01, VOICE-02, VOICE-03
 
-**Plans:** 9/12 plans executed
+**Plans:** 10/12 plans executed
 
 Plans:
 **Wave 1**
@@ -290,7 +290,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 23-10-PLAN.md -- Wave 5: honeyclip voiceover CLI, registration, nimble test wiring
+- [x] 23-10-PLAN.md -- Wave 5: honeyclip voiceover CLI, registration, nimble test wiring
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
