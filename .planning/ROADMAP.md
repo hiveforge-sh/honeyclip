@@ -313,7 +313,7 @@ Plans:
 
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
-**Plans:** 13/19 plans executed
+**Plans:** 14/19 plans executed
 
 Plans:
 
@@ -344,7 +344,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 24-14-PLAN.md -- Wave 5: post queue run / list / cancel
+- [x] 24-14-PLAN.md -- Wave 5: post queue run / list / cancel
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
