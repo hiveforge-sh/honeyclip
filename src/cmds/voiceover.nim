@@ -179,6 +179,7 @@ proc run*(args: seq[string]): int =
   if opts.debug: isDebug = true
 
   let http = newRealHttpClient(timeoutMs = 300_000)
+  defer: http.close()
   let tty = isatty(stdin) and isatty(stdout)
   let voicesDir = resolveVoicesDir()
   let apiKey = resolveElevenlabsKey()

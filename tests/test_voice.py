@@ -73,6 +73,7 @@ class Recorder:
 
     def __init__(self):
         self.requests = []  # (method, path, xi-api-key, body bytes)
+        self.connection_headers = []  # request Connection header per request (WR-01)
         self.server = self.make_server()
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -86,6 +87,7 @@ class Recorder:
             def _do(self):
                 n = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(n) if n else b""
+                outer.connection_headers.append(self.headers.get("Connection"))
                 outer.requests.append((self.command, self.path,
                                        self.headers.get("xi-api-key"), body))
                 base(self)
@@ -451,6 +453,15 @@ class ElevenLabsVoiceTests(VoiceTestBase):
         for _, path, _, _ in posts:
             self.assertIn("a" * 20, path)
             self.assertIn("output_format=pcm_24000", path)
+
+    def test_requests_ask_server_to_close_connection(self):
+        # WR-01: a socket kept alive across the interactive cost prompt can go stale.
+        r = self.run_vo(self.srt3(), "--backend=elevenlabs", "--voice", "Rachel",
+                        "--yes", "-o", self.tmp / "conn.wav")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(self.m.connection_headers)
+        for c in self.m.connection_headers:
+            self.assertEqual((c or "").lower(), "close")
 
     def test_cost_gate_denies_non_tty(self):
         src = self.write("big.txt", ("Lorem ipsum dolor sit amet. " * 720)[:20000])

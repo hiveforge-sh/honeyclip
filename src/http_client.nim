@@ -43,17 +43,22 @@ method postMultipart*(c: HttpClientLike, url: string,
 proc newRealHttpClient*(timeoutMs: int = 30_000): RealHttpClient =
   result = RealHttpClient(inner: newHttpClient(timeout = timeoutMs))
 
+proc close*(c: RealHttpClient) =
+  c.inner.close()
+
 method get*(c: RealHttpClient, url: string,
             extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
   var hdrs = newHttpHeaders()
   for (k, v) in extraHeaders:
     hdrs[k] = v
+  hdrs["Connection"] = "close"  # WR-01: never reuse a socket that may have gone stale
   c.inner.headers = hdrs
   try:
     let resp = c.inner.get(url)
     result = (resp.code.int, resp.body)
   finally:
     c.inner.headers = newHttpHeaders()  # never leak API-key headers to later requests
+    c.inner.close()                     # drop the socket; the next request reconnects
 
 method post*(c: RealHttpClient, url: string, body: string,
              contentType: string = "application/json",
@@ -61,12 +66,14 @@ method post*(c: RealHttpClient, url: string, body: string,
   var hdrs = newHttpHeaders({"Content-Type": contentType})
   for (k, v) in extraHeaders:
     hdrs[k] = v
+  hdrs["Connection"] = "close"  # WR-01: never reuse a socket that may have gone stale
   c.inner.headers = hdrs
   try:
     let resp = c.inner.post(url, body = body)
     result = (resp.code.int, resp.body)
   finally:
     c.inner.headers = newHttpHeaders()  # never leak API-key headers to later requests
+    c.inner.close()                     # drop the socket; the next request reconnects
 
 method postMultipart*(c: RealHttpClient, url: string,
                       fieldName: string, fileBytes: string,
@@ -78,12 +85,14 @@ method postMultipart*(c: RealHttpClient, url: string,
   var hdrs = newHttpHeaders()
   for (k, v) in extraHeaders:
     hdrs[k] = v
+  hdrs["Connection"] = "close"  # WR-01: never reuse a socket that may have gone stale
   c.inner.headers = hdrs
   try:
     let resp = c.inner.post(url, multipart = mp)
     result = (resp.code.int, resp.body)
   finally:
     c.inner.headers = newHttpHeaders()  # never leak API-key headers to later requests
+    c.inner.close()                     # drop the socket; the next request reconnects
 
 proc newMockHttpClient*(): MockHttpClient =
   MockHttpClient(responses: initTable[MockResponseKey, HttpResponse](), calls: @[])
