@@ -53,6 +53,39 @@ proc findWindowsGcc(): string =
   else:
     return "gcc"
 
+proc copyOpenSslDlls() =
+  ## -d:ssl makes the binary load OpenSSL before main runs: without the DLLs
+  ## honeyclip.exe exits with "could not load: libcrypto..." on every command.
+  ## Put OpenSSL 3's two DLLs next to honeyclip.exe so it always starts.
+  ## Search order: HONEYCLIP_OPENSSL_DIR, Git for Windows' mingw64/bin, then PATH.
+  when defined(windows):
+    const names = ["libssl-3-x64.dll", "libcrypto-3-x64.dll"]
+    var dirs: seq[string] = @[]
+    let override = getEnv("HONEYCLIP_OPENSSL_DIR")
+    if override.len > 0:
+      dirs.add override
+    let (gitExe, gitCode) = gorgeEx("where git")
+    if gitCode == 0:
+      for line in gitExe.splitLines:
+        let g = line.strip
+        if g.len > 0:
+          # <Git>\cmd\git.exe or <Git>\mingw64\bin\git.exe -> <Git>\mingw64\bin
+          let root = g.parentDir.parentDir
+          dirs.add root / "mingw64" / "bin"
+          dirs.add root.parentDir / "mingw64" / "bin"
+    for p in getEnv("PATH").split(PathSep):
+      if p.len > 0:
+        dirs.add p
+    for d in dirs:
+      if fileExists(d / names[0]) and fileExists(d / names[1]):
+        for n in names:
+          cpFile(d / n, n)
+        echo &"Copied OpenSSL 3 DLLs from {d} next to honeyclip.exe"
+        return
+    echo "WARNING: OpenSSL 3 DLLs (libssl-3-x64.dll, libcrypto-3-x64.dll) not found."
+    echo "  honeyclip.exe needs them beside it or on PATH to start."
+    echo "  Set HONEYCLIP_OPENSSL_DIR to a folder containing them and rerun nimble make."
+
 task test, "Run unit tests":
   when defined(windows):
     let gcc = findWindowsGcc()
@@ -113,6 +146,7 @@ task make, "Export the project":
     let gcc = findWindowsGcc()
     # Use explicit gcc path to avoid shim in ~/.nimble/bin that lacks cc1.exe
     exec &"nim c -d:danger --panics:on {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --out:honeyclip src/main.nim"
+    copyOpenSslDlls()
   else:
     exec &"nim c -d:danger --panics:on {flags} --passC:-flto --passL:-flto --out:honeyclip src/main.nim"
   when defined(macosx):
