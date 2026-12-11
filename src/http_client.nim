@@ -11,11 +11,14 @@ import std/[httpclient, tables, strutils, uri]
 
 type
   HttpResponse* = tuple[statusCode: int, body: string]
+  HttpResponseEx* = tuple[statusCode: int, body: string,
+                          headers: seq[tuple[key, val: string]]]
 
   HttpClientLike* = ref object of RootObj
 
   RealHttpClient* = ref object of HttpClientLike
     inner*: HttpClient
+    timeoutMs*: int
 
   MockResponseKey = tuple[meth: string, urlSubstring: string]
 
@@ -23,6 +26,10 @@ type
     responses: Table[MockResponseKey, HttpResponse]
     calls*: seq[tuple[meth: string, url: string, body: string]]
     lastHeaders*: seq[tuple[key, val: string]]
+    requests*: seq[tuple[meth: string, url: string, body: string,
+                         headers: seq[tuple[key, val: string]]]]
+    responsesEx: Table[MockResponseKey, HttpResponseEx]
+    queue: Table[MockResponseKey, seq[HttpResponseEx]]
 
 method get*(c: HttpClientLike, url: string,
             extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse {.base.} =
@@ -38,6 +45,14 @@ method postMultipart*(c: HttpClientLike, url: string,
                       filename: string,
                       extraHeaders: openArray[tuple[key, val: string]] = @[]
                      ): HttpResponse {.base.} =
+  raise newException(CatchableError, "abstract")
+
+method request*(c: HttpClientLike, meth: string, url: string,
+                body: string = "",
+                extraHeaders: openArray[tuple[key, val: string]] = @[]
+               ): HttpResponseEx {.base.} =
+  ## Raw-body GET/POST/PUT/DELETE returning response headers; never follows
+  ## redirects (resumable uploads answer 308 Resume Incomplete).
   raise newException(CatchableError, "abstract")
 
 proc isAllowedBaseUrl*(u: string): bool =
@@ -56,7 +71,8 @@ proc isAllowedBaseUrl*(u: string): bool =
   else: false
 
 proc newRealHttpClient*(timeoutMs: int = 30_000): RealHttpClient =
-  result = RealHttpClient(inner: newHttpClient(timeout = timeoutMs))
+  result = RealHttpClient(inner: newHttpClient(timeout = timeoutMs),
+                         timeoutMs: timeoutMs)
 
 proc close*(c: RealHttpClient) =
   c.inner.close()
@@ -109,8 +125,53 @@ method postMultipart*(c: RealHttpClient, url: string,
     c.inner.headers = newHttpHeaders()  # never leak API-key headers to later requests
     c.inner.close()                     # drop the socket; the next request reconnects
 
+method request*(c: RealHttpClient, meth: string, url: string,
+                body: string = "",
+                extraHeaders: openArray[tuple[key, val: string]] = @[]
+               ): HttpResponseEx =
+  let m = case meth.toUpperAscii
+    of "GET": HttpGet
+    of "POST": HttpPost
+    of "PUT": HttpPut
+    of "DELETE": HttpDelete
+    else: raise newException(ValueError, "unsupported HTTP method")
+  # Fresh client per call: maxRedirects = 0 so a 308 (resume incomplete) or any
+  # 3xx comes back to the caller and Authorization never follows a redirect.
+  let client = newHttpClient(timeout = c.timeoutMs, maxRedirects = 0)
+  try:
+    var hdrs = newHttpHeaders()
+    var hasLen = false
+    for (k, v) in extraHeaders:
+      hdrs[k] = v
+      if k.toLowerAscii == "content-length": hasLen = true
+    hdrs["Connection"] = "close"
+    if body.len == 0 and m in {HttpPut, HttpPost} and not hasLen:
+      hdrs["Content-Length"] = "0"
+    client.headers = hdrs
+    let resp = client.request(url, httpMethod = m, body = body)
+    var rh: seq[tuple[key, val: string]] = @[]
+    for k, v in resp.headers.table.pairs:
+      for item in v:
+        rh.add (key: k, val: item)
+    result = (resp.code.int, resp.body, rh)
+  finally:
+    client.close()
+
 proc newMockHttpClient*(): MockHttpClient =
-  MockHttpClient(responses: initTable[MockResponseKey, HttpResponse](), calls: @[])
+  MockHttpClient(responses: initTable[MockResponseKey, HttpResponse](), calls: @[],
+                 responsesEx: initTable[MockResponseKey, HttpResponseEx](),
+                 queue: initTable[MockResponseKey, seq[HttpResponseEx]]())
+
+proc registerEx*(m: MockHttpClient, meth: string, urlSubstring: string,
+                 status: int, body: string,
+                 headers: seq[tuple[key, val: string]] = @[]) =
+  m.responsesEx[(meth.toUpperAscii, urlSubstring)] = (status, body, headers)
+
+proc enqueue*(m: MockHttpClient, meth: string, urlSubstring: string,
+              status: int, body: string,
+              headers: seq[tuple[key, val: string]] = @[]) =
+  let k = (meth.toUpperAscii, urlSubstring)
+  m.queue.mgetOrPut(k, @[]).add (status, body, headers)
 
 proc register*(m: MockHttpClient, meth: string, urlSubstring: string,
                status: int, body: string) =
@@ -148,3 +209,25 @@ proc callCount*(m: MockHttpClient, meth: string, urlSubstring: string): int =
   for c in m.calls:
     if c.meth.toUpperAscii == meth.toUpperAscii and c.url.contains(urlSubstring):
       inc result
+
+method request*(c: MockHttpClient, meth: string, url: string,
+                body: string = "",
+                extraHeaders: openArray[tuple[key, val: string]] = @[]
+               ): HttpResponseEx =
+  let um = meth.toUpperAscii
+  c.requests.add (meth: um, url: url, body: body, headers: @extraHeaders)
+  c.calls.add (meth: um, url: url, body: body)
+  c.lastHeaders = @extraHeaders
+  for k, q in c.queue.mpairs:
+    if k.meth == um and url.contains(k.urlSubstring) and q.len > 0:
+      result = q[0]
+      q.delete(0)
+      return
+  for k, v in c.responsesEx.pairs:
+    if k.meth == um and url.contains(k.urlSubstring):
+      return v
+  for k, v in c.responses.pairs:
+    if k.meth == um and url.contains(k.urlSubstring):
+      return (v.statusCode, v.body, @[])
+  raise newException(ValueError,
+    "MockHttpClient: no response registered for " & meth & " " & url)
