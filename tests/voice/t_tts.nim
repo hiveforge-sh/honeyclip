@@ -36,6 +36,13 @@ suite "tts urls":
   test "override":
     putEnv("HONEYCLIP_ELEVENLABS_URL", "http://127.0.0.1:5000/v1")
     check voicesUrl() == "http://127.0.0.1:5000/v2/voices?page_size=100"
+  test "override must be https or exact loopback (WR-02)":
+    for bad in ["http://api.example.com/v1", "http://localhost.evil.com/v1",
+                "http://127.0.0.1.evil.com/v1"]:
+      putEnv("HONEYCLIP_ELEVENLABS_URL", bad)
+      expect ValueError: discard voicesUrl()
+    putEnv("HONEYCLIP_ELEVENLABS_URL", "https://proxy.example.com/v1")
+    check voicesUrl().startsWith("https://proxy.example.com/v2/")
   test "bad voice id":
     expect ValueError: discard ttsUrl("../x")
     expect ValueError: discard ttsUrl("a/b")

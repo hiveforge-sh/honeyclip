@@ -25,8 +25,7 @@ proc voicesBaseUrl*(): string =
   let o = getEnv("HONEYCLIP_VOICES_URL")
   if o == "": return defaultVoicesBase
   let u = o.strip(leading = false, chars = {'/'})
-  if not (u.startsWith("https://") or u.startsWith("http://127.0.0.1") or
-          u.startsWith("http://localhost")):
+  if not isAllowedBaseUrl(u):
     raise newException(ValueError,
       "HONEYCLIP_VOICES_URL must be https (or localhost for tests)")
   u

@@ -12,7 +12,12 @@ proc elevenlabsBaseUrl*(): string =
   ## HONEYCLIP_ELEVENLABS_URL overrides the endpoint (used by the E2E tests to
   ## point at a localhost mock); defaults to the real API.
   let o = getEnv("HONEYCLIP_ELEVENLABS_URL")
-  if o != "": o.strip(leading = false, chars = {'/'}) else: elevenlabsBase
+  if o == "": return elevenlabsBase
+  let u = o.strip(leading = false, chars = {'/'})
+  if not isAllowedBaseUrl(u):
+    raise newException(ValueError,
+      "HONEYCLIP_ELEVENLABS_URL must be https (or localhost for tests)")
+  u
 
 proc estimateElevenlabsCost*(durationSec: float): float =
   (durationSec / 60.0) * elevenlabsCostPerMin

@@ -7,7 +7,7 @@
 ## MockHttpClient lets tests register fixed responses keyed by (method, urlSubstring)
 ## and asserts call count.
 
-import std/[httpclient, tables, strutils]
+import std/[httpclient, tables, strutils, uri]
 
 type
   HttpResponse* = tuple[statusCode: int, body: string]
@@ -39,6 +39,21 @@ method postMultipart*(c: HttpClientLike, url: string,
                       extraHeaders: openArray[tuple[key, val: string]] = @[]
                      ): HttpResponse {.base.} =
   raise newException(CatchableError, "abstract")
+
+proc isAllowedBaseUrl*(u: string): bool =
+  ## https, or plain http only to an exact loopback host (used by tests/mocks).
+  ## Compares the parsed host, so `http://localhost.evil.com` is rejected (WR-02).
+  var parsed: Uri
+  try:
+    parsed = parseUri(u)
+  except CatchableError:
+    return false
+  if parsed.hostname == "" or parsed.username != "" or parsed.password != "":
+    return false
+  case parsed.scheme.toLowerAscii
+  of "https": true
+  of "http": parsed.hostname.toLowerAscii in ["localhost", "127.0.0.1", "::1"]
+  else: false
 
 proc newRealHttpClient*(timeoutMs: int = 30_000): RealHttpClient =
   result = RealHttpClient(inner: newHttpClient(timeout = timeoutMs))

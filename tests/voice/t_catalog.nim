@@ -39,6 +39,13 @@ suite "catalog url":
     check voicesBaseUrl() == "https://mirror.example/v"
     putEnv("HONEYCLIP_VOICES_URL", "http://evil.example")
     expect ValueError: discard voicesBaseUrl()
+  test "localhost lookalike hosts are rejected (WR-02)":
+    for bad in ["http://localhost.evil.com", "http://127.0.0.1.evil.com",
+                "http://localhost@evil.com", "ftp://localhost"]:
+      putEnv("HONEYCLIP_VOICES_URL", bad)
+      expect ValueError: discard voicesBaseUrl()
+    putEnv("HONEYCLIP_VOICES_URL", "http://localhost:8080/v")
+    check voicesBaseUrl() == "http://localhost:8080/v"
 
 suite "catalog list":
   test "english default, installed mark":
