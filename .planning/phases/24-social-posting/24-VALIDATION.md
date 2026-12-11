@@ -17,7 +17,7 @@ created: 2026-12-11
 
 | Property | Value |
 |----------|-------|
-| **Framework** | Nim stdlib `unittest` (unit suites under `tests/social/t_*.nim`, aggregated by `tests/unit_social.nim`) + Python `unittest` E2E (`tests/test_social.py`, mock HTTP servers sending `Connection: close`) |
+| **Framework** | Nim stdlib `unittest` (unit suites under `tests/social/t_*.nim`; each file is compiled and run separately by a `listFiles("tests/social")` loop in the `nimble test` task, no aggregator file) + Python `unittest` E2E (`tests/test_social.py`, mock HTTP servers sending `Connection: close`) |
 | **Config file** | `honeyclip.nimble` `test` task; `tests/test.py` registers E2E suites |
 | **Quick run command** | `nim c -d:ssl --gcc.exe:"$HOME/.choosenim/toolchains/mingw64/bin/gcc.exe" --gcc.linkerexe:"$HOME/.choosenim/toolchains/mingw64/bin/gcc.exe" --path:src -r tests/social/<file>.nim` |
 | **Full suite command** | `nimble test` then `nimble make` then `python tests/test_social.py` (plus `python tests/test_voice.py` / `tests/test_audio.py` regression; `tests/test.py` needs PyAV) |
@@ -41,14 +41,14 @@ created: 2026-12-11
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
 | 24-01-01 | 01 | 1 | SOCIAL-01..03 | T-24-14 | SSL on in every build | build | `grep -c 'flags &= "-d:ssl "' honeyclip.nimble && nimble make` | W0 | ⬜ pending |
-| 24-01-02 | 01 | 1 | SOCIAL-01..03 | T-24-06 | 308/302 never followed; headers in/out | unit | `nim c -d:ssl ... --path:src -r tests/social/t_http_request.nim` + unit_broll/unit_voice | W0 | ⬜ pending |
+| 24-01-02 | 01 | 1 | SOCIAL-01..03 | T-24-06, T-24-14 | 308/302 never followed; headers in/out; TLS loads and rejects untrusted cert | unit | `nim c -d:ssl ... --path:src -r tests/social/t_http_request.nim` + unit_broll/unit_voice | W0 | ⬜ pending |
 | 24-02-01 | 02 | 1 | SOCIAL-01..03 | — | shared types | unit | `nim c -d:ssl ... --path:src -r tests/social/t_types.nim` | W0 | ⬜ pending |
 | 24-02-02 | 02 | 1 | SOCIAL-01..03 | T-24-04 | env-first secrets, never logged | unit | `nim c -d:ssl ... --path:src -r tests/social/t_config_social.nim` | W0 | ⬜ pending |
 | 24-03-01 | 03 | 1 | SOCIAL-04 | — | past --at rejected | unit | `nim c -d:ssl ... --path:src -r tests/social/t_schedule.nim` | W0 | ⬜ pending |
 | 24-03-02 | 03 | 1 | SOCIAL-01,02 | T-24-05, T-24-04 | session URL allow-list, redaction | unit | `nim c -d:ssl ... --path:src -r tests/social/t_transfer.nim` | W0 | ⬜ pending |
 | 24-03-03 | 03 | 1 | SOCIAL-04 | T-24-12 | exclusive lock | unit | `nim c -d:ssl ... --path:src -r tests/social/t_filelock.nim` | W0 | ⬜ pending |
 | 24-04-01 | 04 | 2 | SOCIAL-05 | — | [post] loads, old templates load | unit | `nim c -d:ssl ... --path:src -r tests/social/t_template_post.nim` | W0 | ⬜ pending |
-| 24-04-02 | 04 | 2 | SOCIAL-05, SOCIAL-03 | T-24-09, T-24-17 | private default, IG skip, no literal ${} | unit | `nim c -d:ssl ... --path:src -r tests/social/t_metadata.nim` | W0 | ⬜ pending |
+| 24-04-02 | 04 | 2 | SOCIAL-05, SOCIAL-03 | T-24-09, T-24-17 | private default, IG skip, scheduled YouTube needs explicit public (D-19), no literal ${} | unit | `nim c -d:ssl ... --path:src -r tests/social/t_metadata.nim` | W0 | ⬜ pending |
 | 24-04-03 | 04 | 2 | SOCIAL-05 | T-24-18 | placeholder sources | unit | `nim c -d:ssl ... --path:src -r tests/social/t_metadata.nim` | W0 | ⬜ pending |
 | 24-05-01 | 05 | 2 | SOCIAL-01..03 | T-24-09 | skip with hint, never re-encode | unit | `nim c -d:ssl ... --path:src -r tests/social/t_limits.nim` | W0 | ⬜ pending |
 | 24-05-02 | 05 | 2 | SOCIAL-01..03 | — | codec/container normalisation | unit | `nim c -d:ssl ... --path:src -r tests/social/t_limits.nim` | W0 | ⬜ pending |
@@ -91,9 +91,9 @@ created: 2026-12-11
 
 ## Wave 0 Requirements
 
-- [ ] `-d:ssl` on every nimble compile line (make, windows, test, coverage) + HTTPS smoke check
+- [ ] `-d:ssl` on every nimble compile line (make, windows, test, coverage) + runtime TLS proof (https to a loopback self-signed listener fails with a certificate-verification error, not "SSL support is not available"/DLL-load)
 - [ ] `HttpClientLike.request` (headers in/out, no redirect following) + Real/Mock implementations; QueueMock/PagedMock/LoopMock still compile
-- [ ] `tests/social/` unit files + `tests/unit_social.nim`, registered in `nimble test`
+- [ ] `tests/social/t_*.nim` unit files, picked up by the `listFiles("tests/social")` loop in the `nimble test` task (no aggregator file)
 - [ ] `tests/test_social.py` mock servers + fixtures, registered in `tests/test.py`
 - [ ] Env-overridable base URLs (`HONEYCLIP_*_URL`, validated by `isAllowedBaseUrl`) and `--no-browser` / `HONEYCLIP_NO_BROWSER`
 
@@ -103,7 +103,7 @@ created: 2026-12-11
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Real YouTube login, private upload, `publishAt` flips public | SOCIAL-01, SOCIAL-04 | Needs user's Google Cloud app + channel | Register app, set consent screen "In production", `honeyclip post login youtube`, post a clip with `--at` 10 min ahead |
+| Real YouTube login, private upload, `publishAt` flips public | SOCIAL-01, SOCIAL-04 | Needs user's Google Cloud app + channel | Register app, set consent screen "In production", `honeyclip post login youtube`, post a clip with `--privacy public --at` 10 min ahead (D-19: without public, YouTube is skipped) |
 | Real TikTok Direct Post (SELF_ONLY when unaudited) | SOCIAL-02 | Needs user's TikTok developer app | Register redirect URI, login, post, confirm private draft on the account |
 | Real Instagram Reel via resumable upload | SOCIAL-03 | Needs Business/Creator account + Page + Meta app | Login, post with `--privacy public`, confirm Reel |
 | Task Scheduler runs `honeyclip post queue run`; token file ACL | SOCIAL-04, D-03 | OS integration | Queue a TikTok post, let the scheduled task fire; check `icacls` on tokens file |

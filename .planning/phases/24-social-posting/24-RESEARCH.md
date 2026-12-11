@@ -417,11 +417,11 @@ Sources: see Sources. `MediaInfo` (`src/media.nim`) must expose duration, width,
 | A11 | Windows `icacls /inheritance:r /grant:r USER:(R,W)` yields owner-only ACL | Code Examples | Token file readable by other users on shared machine |
 | A12 | TikTok inbox/draft endpoint path | Pattern 4 | Optional stretch only |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Instagram login path and resumable upload** — RESOLVED for planning: use Facebook Login path (documented resumable). UAT must confirm whether the Instagram-Login path with `rupload` works; if yes, switch default to drop the Page requirement. Carried as human-UAT.
+1. **Instagram login path and resumable upload** — RESOLVED: use Facebook Login path (documented resumable). UAT must confirm whether the Instagram-Login path with `rupload` works; if yes, switch default to drop the Page requirement. Carried as human-UAT.
 2. **Instagram has no private posts; D-12 default-private conflict** — RESOLVED (user confirmed 2026-12-11, CONTEXT D-18): Instagram is skipped with a clear reason unless `--privacy public` or the template sets public for Instagram.
-3. **TikTok token endpoint exact shape** — CARRIED (A1), verify during UAT; mock tests pin the assumed shape.
+3. **TikTok token endpoint exact shape** — RESOLVED: pin the documented `/v2/oauth/token/` shape in mocks and mark it ASSUMED in code; real-endpoint confirmation is a human UAT item.
 4. **YouTube Shorts handling** — RESOLVED: warn only; platform auto-classifies.
 5. **Do queued posts for YouTube need the queue?** — RESOLVED: no; YouTube uses `publishAt`; only TikTok/Instagram queue. Edge: `--at` more than ~6 months out on YouTube [ASSUMED fine].
 6. **Instagram rate-limit figure (100 vs 50)** — RESOLVED by calling `content_publishing_limit` at run time.
