@@ -16,9 +16,16 @@ type
   ElevenlabsSection* = object
     apiKey*: string
 
+  VoiceoverSection* = object
+    voice*: string
+    elevenlabsVoice*: string
+    dataDir*: string
+    piper*: string
+
   HoneyclipConfig* = object
     api*: ApiSection
     elevenlabs*: ElevenlabsSection
+    voiceover*: VoiceoverSection
 
 proc configPath*(): string =
   ## Return the platform-appropriate config file path.
@@ -69,3 +76,44 @@ proc resolveElevenlabsKey*(pathOverride: string = ""): string =
       result = loadConfig(pathOverride).elevenlabs.apiKey
     except CatchableError:
       result = ""
+
+proc resolveVoiceoverVoice*(pathOverride: string = ""): string =
+  ## [voiceover] voice from config.toml, or "" when unset.
+  try:
+    result = loadConfig(pathOverride).voiceover.voice
+  except CatchableError:
+    result = ""
+
+proc resolveElevenlabsVoice*(pathOverride: string = ""): string =
+  ## [voiceover] elevenlabsVoice from config.toml, or "" when unset.
+  try:
+    result = loadConfig(pathOverride).voiceover.elevenlabsVoice
+  except CatchableError:
+    result = ""
+
+proc resolvePiperOverride*(pathOverride: string = ""): string =
+  ## HONEYCLIP_PIPER env first, then [voiceover] piper, else "".
+  result = getEnv("HONEYCLIP_PIPER")
+  if result == "":
+    try:
+      result = loadConfig(pathOverride).voiceover.piper
+    except CatchableError:
+      result = ""
+
+proc resolveVoicesDir*(pathOverride: string = ""): string =
+  ## HONEYCLIP_VOICES_DIR env, then [voiceover] dataDir, then the platform
+  ## data folder (%LOCALAPPDATA%/honeyclip/voices or $XDG_DATA_HOME/honeyclip/voices).
+  result = getEnv("HONEYCLIP_VOICES_DIR")
+  if result != "": return
+  try:
+    result = loadConfig(pathOverride).voiceover.dataDir
+  except CatchableError:
+    result = ""
+  if result != "": return
+  when defined(windows):
+    let base = getEnv("LOCALAPPDATA")
+    result = (if base != "": base else: getHomeDir() / "AppData" / "Local") / "honeyclip" / "voices"
+  else:
+    let xdg = getEnv("XDG_DATA_HOME")
+    let base = if xdg != "": xdg else: getHomeDir() / ".local" / "share"
+    result = base / "honeyclip" / "voices"
