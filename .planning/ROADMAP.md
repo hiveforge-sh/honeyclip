@@ -313,7 +313,7 @@ Plans:
 
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
-**Plans:** 14/19 plans executed
+**Plans:** 15/19 plans executed
 
 Plans:
 
@@ -348,7 +348,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 24-15-PLAN.md -- Wave 6: honeyclip post CLI, media probe adapter, registration
+- [x] 24-15-PLAN.md -- Wave 6: honeyclip post CLI, media probe adapter, registration
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
