@@ -313,7 +313,7 @@ Plans:
 
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
-**Plans:** 10/19 plans executed
+**Plans:** 11/19 plans executed
 
 Plans:
 
@@ -332,7 +332,7 @@ Plans:
 - [x] 24-08-PLAN.md -- Wave 2: OAuth core (PKCE, state, authorize URL, loopback listener, paste parsing)
 - [x] 24-09-PLAN.md -- Wave 2: YouTube resumable upload client (publishAt scheduling)
 - [x] 24-10-PLAN.md -- Wave 2: TikTok Direct Post client
-- [ ] 24-11-PLAN.md -- Wave 2: Instagram Reels client (Facebook Login Graph path, rupload)
+- [x] 24-11-PLAN.md -- Wave 2: Instagram Reels client (Facebook Login Graph path, rupload)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
