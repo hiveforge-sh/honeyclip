@@ -1,0 +1,14 @@
+WEBVTT - sample
+
+NOTE this is a comment
+and it continues
+
+intro
+00:00.000 --> 00:02.500
+<v Speaker1>Hello and welcome
+
+00:03.000 --> 00:05.000 align:start position:10%
+<v Speaker2>This is the <c.yellow>second</c> cue.
+
+00:06.000 --> 00:08.000
+Third cue.

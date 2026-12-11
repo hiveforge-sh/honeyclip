@@ -42,6 +42,7 @@ tests/*
 !tests/resources/
 !tests/fixtures/
 !tests/fixtures/*.nim
+!tests/fixtures/voice_sample.*
 !tests/*.md
 !tests/voice/
 !tests/voice/*.nim
