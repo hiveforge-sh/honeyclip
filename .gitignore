@@ -65,3 +65,4 @@ libstdc++-6.dll
 !tests/fixtures/voice_sample.srt
 !tests/fixtures/voices_small.json
 !tests/fixtures/fake_piper.py
+!tests/fixtures/elevenlabs_tts_response.pcm
