@@ -1,4 +1,4 @@
-import std/[strformat, os]
+import std/[strformat, os, strutils]
 import toml_serialization
 
 type
@@ -34,6 +34,19 @@ type
     introOutro*: IntroOutroConfig
     captionStyle*: CaptionStyleConfig
 
+  PostOverride* = object
+    ## Per-platform override block ([post.youtube] etc.)
+    title*, description*, privacy*, tagsMode*: string
+    tags*: seq[string]
+
+  PostSection* = object
+    ## Social posting metadata ([post], D-09)
+    enabled*: bool
+    to*: seq[string]
+    title*, description*, privacy*, tagsMode*: string
+    tags*: seq[string]
+    youtube*, tiktok*, instagram*: PostOverride
+
   BatchTemplate* = object
     # Editing options (map to --edit, --margin, etc.)
     edit*: string              ## --edit expression (e.g., "audio")
@@ -51,11 +64,98 @@ type
     noTranscript*: bool        ## --no-transcript flag
     # Brand configuration
     brand*: BrandConfig        ## Brand template (watermark, intro/outro, caption style)
+    # Social posting metadata (never part of toArgs)
+    post*: PostSection
+
+proc stripTomlComment(line: string): string =
+  ## Remove a trailing '#' comment, ignoring '#' inside quoted strings.
+  var quote = '\0'
+  var i = 0
+  while i < line.len:
+    let c = line[i]
+    if quote != '\0':
+      if c == '\\' and quote == '"':
+        inc i
+      elif c == quote:
+        quote = '\0'
+    elif c == '"' or c == '\'':
+      quote = c
+    elif c == '#':
+      return line[0 ..< i]
+    inc i
+  line
+
+proc bracketDelta(line: string): int =
+  ## Net change in [ ] / { } nesting on this line, ignoring quoted text.
+  var quote = '\0'
+  var i = 0
+  while i < line.len:
+    let c = line[i]
+    if quote != '\0':
+      if c == '\\' and quote == '"':
+        inc i
+      elif c == quote:
+        quote = '\0'
+    elif c == '"' or c == '\'':
+      quote = c
+    elif c == '[' or c == '{':
+      inc result
+    elif c == ']' or c == '}':
+      dec result
+    inc i
+
+proc flattenPostSubtables*(text: string): string =
+  ## toml_serialization cannot read nested headers such as [post.youtube], so
+  ## rewrite each [post.<name>] block as an inline table inside [post].
+  var main: seq[string] = @[]
+  var inlines: seq[string] = @[]
+  var curName = ""
+  var curPairs: seq[string] = @[]
+  var depth = 0
+  var inSub = false
+  proc flush() =
+    if inSub:
+      inlines.add(curName & " = {" & curPairs.join(", ") & "}")
+    inSub = false
+    curPairs = @[]
+  for raw in text.splitLines():
+    let line = stripTomlComment(raw).strip()
+    if depth == 0 and line.startsWith("[") and not line.startsWith("[["):
+      flush()
+      let hdr = line.strip(chars = {'[', ']', ' '})
+      if hdr.startsWith("post.") and hdr.len > 5 and line.endsWith("]"):
+        inSub = true
+        curName = hdr[5 .. ^1].strip()
+        continue
+    if inSub:
+      if line == "": continue
+      if depth == 0:
+        curPairs.add(line)
+      else:
+        curPairs[^1] = curPairs[^1] & " " & line
+      depth += bracketDelta(line)
+    else:
+      main.add(raw)
+      depth += bracketDelta(line)
+  flush()
+  if inlines.len == 0: return text
+  var out2: seq[string] = @[]
+  var placed = false
+  for l in main:
+    out2.add(l)
+    if not placed and l.strip() == "[post]":
+      out2.add(inlines)
+      placed = true
+  if not placed:
+    out2.add("[post]")
+    out2.add(inlines)
+  out2.join("\n") & "\n"
 
 proc loadTemplate*(path: string): BatchTemplate =
   ## Load TOML template from file path
   try:
-    result = Toml.loadFile(path, BatchTemplate)
+    let raw = readFile(path)
+    result = Toml.decode(flattenPostSubtables(raw), BatchTemplate)
   except CatchableError as e:
     raise newException(IOError, &"Failed to load template: {path}: {e.msg}")
 
@@ -167,3 +267,22 @@ proc validateTemplate*(tmpl: BatchTemplate): seq[string] =
 
   if tmpl.brand.introOutro.outroPath != "" and not fileExists(tmpl.brand.introOutro.outroPath):
     result.add(&"Outro file not found: {tmpl.brand.introOutro.outroPath}")
+
+  # Validate social posting section
+  const privacyOk = ["", "private", "unlisted", "public"]
+  const tagsModeOk = ["", "hashtags", "none"]
+  const platformOk = ["youtube", "tiktok", "instagram"]
+
+  proc checkBlock(label, privacy, tagsMode: string, warns: var seq[string]) =
+    if privacy.toLowerAscii() notin privacyOk:
+      warns.add(&"{label}: privacy '{privacy}' is not valid (use private, unlisted or public)")
+    if tagsMode.toLowerAscii() notin tagsModeOk:
+      warns.add(&"{label}: tagsMode '{tagsMode}' is not valid (use hashtags or none)")
+
+  checkBlock("[post]", tmpl.post.privacy, tmpl.post.tagsMode, result)
+  checkBlock("[post.youtube]", tmpl.post.youtube.privacy, tmpl.post.youtube.tagsMode, result)
+  checkBlock("[post.tiktok]", tmpl.post.tiktok.privacy, tmpl.post.tiktok.tagsMode, result)
+  checkBlock("[post.instagram]", tmpl.post.instagram.privacy, tmpl.post.instagram.tagsMode, result)
+  for t in tmpl.post.to:
+    if t.strip().toLowerAscii() notin platformOk:
+      result.add(&"[post] to: unknown platform '{t}' (use youtube, tiktok, instagram)")
