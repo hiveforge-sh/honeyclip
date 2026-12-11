@@ -7,7 +7,7 @@ import cli
 import edit
 import log
 import ffmpeg
-import cmds/[info, desc, batch, broll as brollCmd, enhance as enhanceCmd, cache, levels, subdump, transcript, voiceover as voiceoverCmd, whisper, caption, chapters as chaptersCmd, engagement, clips as clipsCmd, preview as previewCmd, reframe as reframeCmd, exportcmd, analyze, meta]
+import cmds/[info, desc, batch, broll as brollCmd, enhance as enhanceCmd, cache, levels, subdump, transcript, voiceover as voiceoverCmd, whisper, caption, chapters as chaptersCmd, engagement, clips as clipsCmd, preview as previewCmd, reframe as reframeCmd, exportcmd, analyze, meta, post as postCmd]
 import util/[color, fun]
 import palet/edit
 import analyze/presets
@@ -35,6 +35,7 @@ const cmdHandlers: seq[Command] = @[
   ("info", info.main),
   ("levels", levels.main),
   ("meta", meta.main),
+  ("post", postCmd.main),
   ("preview", previewCmd.main),
   ("reframe", reframeCmd.main),
   ("subdump", subdump.main),
@@ -366,6 +367,7 @@ Commands:
   export      Export clips with multi-aspect and preview support
   info        Show media file information
   levels      Show audio levels
+  post        Upload clips to YouTube, TikTok and Instagram (with scheduling)
   preview     Generate 720p proxy for fast review
   reframe     Auto-reframe video for different aspect ratios
   subdump     Extract subtitles from video

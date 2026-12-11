@@ -14,6 +14,7 @@ const commands*: seq[tuple[name: string, help: string]] = @[
   ("info", "Retrieve information and properties about media files"),
   ("levels", "Display loudness over time"),
   ("meta", "Apply metadata from template to video/audio files"),
+  ("post", "Upload clips to YouTube, TikTok and Instagram"),
   ("preview", "Generate 720p proxy for fast review"),
   ("reframe", "Auto-reframe video to center active speaker"),
   ("subdump", "Dump text-based subtitles to stdout with formatting stripped out"),
