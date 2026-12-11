@@ -313,7 +313,7 @@ Plans:
 
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
-**Plans:** 2/19 plans executed
+**Plans:** 3/19 plans executed
 
 Plans:
 
@@ -321,7 +321,7 @@ Plans:
 
 - [x] 24-01-PLAN.md -- Wave 1: -d:ssl in all builds, tests/social nimble registration, HttpClientLike.request (headers, no redirects)
 - [x] 24-02-PLAN.md -- Wave 1: shared social types + [youtube]/[tiktok]/[instagram]/[post] config resolvers
-- [ ] 24-03-PLAN.md -- Wave 1: --at schedule parsing, chunk planners/retry/redaction/session-URL checks, file lock
+- [x] 24-03-PLAN.md -- Wave 1: --at schedule parsing, chunk planners/retry/redaction/session-URL checks, file lock
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
