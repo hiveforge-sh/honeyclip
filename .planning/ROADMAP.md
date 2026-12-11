@@ -313,7 +313,7 @@ Plans:
 
 **Requirements:** SOCIAL-01, SOCIAL-02, SOCIAL-03, SOCIAL-04, SOCIAL-05
 
-**Plans:** 5/19 plans executed
+**Plans:** 6/19 plans executed
 
 Plans:
 
@@ -327,7 +327,7 @@ Plans:
 
 - [x] 24-04-PLAN.md -- Wave 2: [post] template section + metadata rendering (placeholders, tags/hashtags, caps, privacy rules)
 - [x] 24-05-PLAN.md -- Wave 2: D-17 platform limit checks
-- [ ] 24-06-PLAN.md -- Wave 2: owner-only token store with named accounts
+- [x] 24-06-PLAN.md -- Wave 2: owner-only token store with named accounts
 - [ ] 24-07-PLAN.md -- Wave 2: post log (dedupe) + scheduled-post queue
 - [ ] 24-08-PLAN.md -- Wave 2: OAuth core (PKCE, state, authorize URL, loopback listener, paste parsing)
 - [ ] 24-09-PLAN.md -- Wave 2: YouTube resumable upload client (publishAt scheduling)
