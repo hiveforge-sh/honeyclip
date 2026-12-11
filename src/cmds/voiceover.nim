@@ -124,7 +124,10 @@ proc parseArgs*(args: seq[string]): tuple[opts: VoiceoverOptions, code: int] =
   var joined: seq[string]
   var i = 0
   while i < args.len:
-    if args[i] in valueFlags and i + 1 < args.len:
+    if args[i] in valueFlags:
+      if i + 1 >= args.len:  # WR-05: a value flag at the end has no value
+        stderr.writeLine "missing value for " & args[i]
+        return (result.opts, 2)
       joined.add args[i] & "=" & args[i + 1]
       i += 2
     else:

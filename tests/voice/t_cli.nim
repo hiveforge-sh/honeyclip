@@ -136,3 +136,9 @@ suite "numeric flag validation (WR-04)":
       check parseArgs(@["s.srt", "--speed=" & v]).code == 2
       check parseArgs(@["s.srt", "--stability", v]).code == 2
     check parseArgs(@["s.srt", "--speed", "1.2"]).code == 0
+
+suite "missing flag value (WR-05)":
+  test "trailing value flags are usage errors":
+    for f in ["-o", "--output", "--voice", "--download-voice", "--video", "--mix", "--speed"]:
+      check parseArgs(@["s.srt", f]).code == 2
+    check parseArgs(@["--download-voice"]).code == 2
