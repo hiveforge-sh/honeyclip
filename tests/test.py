@@ -772,6 +772,14 @@ def main():
     if voice_result.returncode != 0:
         sys.exit(voice_result.returncode)
 
+    # Phase 24 - social posting subcommand
+    print("\nRunning Phase 24 social posting E2E...")
+    social_result = subprocess.run(
+        [sys.executable, str(Path(__file__).parent / "test_social.py")],
+        capture_output=False)
+    if social_result.returncode != 0:
+        sys.exit(social_result.returncode)
+
 
 if __name__ == "__main__":
     main()
