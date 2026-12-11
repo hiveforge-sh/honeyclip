@@ -764,6 +764,14 @@ def main():
     if audio_result.returncode != 0:
         sys.exit(audio_result.returncode)
 
+    # Phase 23 - AI voice-over subcommand
+    print("\nRunning Phase 23 voice-over E2E...")
+    voice_result = subprocess.run(
+        [sys.executable, str(Path(__file__).parent / "test_voice.py")],
+        capture_output=False)
+    if voice_result.returncode != 0:
+        sys.exit(voice_result.returncode)
+
 
 if __name__ == "__main__":
     main()
