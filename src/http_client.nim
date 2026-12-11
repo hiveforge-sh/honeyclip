@@ -24,11 +24,13 @@ type
     calls*: seq[tuple[meth: string, url: string, body: string]]
     lastHeaders*: seq[tuple[key, val: string]]
 
-method get*(c: HttpClientLike, url: string): HttpResponse {.base.} =
+method get*(c: HttpClientLike, url: string,
+            extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse {.base.} =
   raise newException(CatchableError, "abstract")
 
 method post*(c: HttpClientLike, url: string, body: string,
-             contentType: string = "application/json"): HttpResponse {.base.} =
+             contentType: string = "application/json",
+             extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse {.base.} =
   raise newException(CatchableError, "abstract")
 
 method postMultipart*(c: HttpClientLike, url: string,
@@ -41,16 +43,30 @@ method postMultipart*(c: HttpClientLike, url: string,
 proc newRealHttpClient*(timeoutMs: int = 30_000): RealHttpClient =
   result = RealHttpClient(inner: newHttpClient(timeout = timeoutMs))
 
-method get*(c: RealHttpClient, url: string): HttpResponse =
-  let resp = c.inner.get(url)
-  result = (resp.code.int, resp.body)
+method get*(c: RealHttpClient, url: string,
+            extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
+  var hdrs = newHttpHeaders()
+  for (k, v) in extraHeaders:
+    hdrs[k] = v
+  c.inner.headers = hdrs
+  try:
+    let resp = c.inner.get(url)
+    result = (resp.code.int, resp.body)
+  finally:
+    c.inner.headers = newHttpHeaders()  # never leak API-key headers to later requests
 
 method post*(c: RealHttpClient, url: string, body: string,
-             contentType: string = "application/json"): HttpResponse =
-  c.inner.headers = newHttpHeaders({"Content-Type": contentType})
-  let resp = c.inner.post(url, body = body)
-  result = (resp.code.int, resp.body)
-  c.inner.headers = newHttpHeaders()  # reset after use to avoid leaking Content-Type to subsequent requests
+             contentType: string = "application/json",
+             extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
+  var hdrs = newHttpHeaders({"Content-Type": contentType})
+  for (k, v) in extraHeaders:
+    hdrs[k] = v
+  c.inner.headers = hdrs
+  try:
+    let resp = c.inner.post(url, body = body)
+    result = (resp.code.int, resp.body)
+  finally:
+    c.inner.headers = newHttpHeaders()  # never leak API-key headers to later requests
 
 method postMultipart*(c: RealHttpClient, url: string,
                       fieldName: string, fileBytes: string,
@@ -82,13 +98,17 @@ proc lookup(m: MockHttpClient, meth: string, url: string): HttpResponse =
       return v
   raise newException(ValueError, "MockHttpClient: no response registered for " & meth & " " & url)
 
-method get*(c: MockHttpClient, url: string): HttpResponse =
+method get*(c: MockHttpClient, url: string,
+            extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
   c.calls.add (meth: "GET", url: url, body: "")
+  c.lastHeaders = @extraHeaders
   result = c.lookup("GET", url)
 
 method post*(c: MockHttpClient, url: string, body: string,
-             contentType: string = "application/json"): HttpResponse =
+             contentType: string = "application/json",
+             extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
   c.calls.add (meth: "POST", url: url, body: body)
+  c.lastHeaders = @extraHeaders
   result = c.lookup("POST", url)
 
 method postMultipart*(c: MockHttpClient, url: string,

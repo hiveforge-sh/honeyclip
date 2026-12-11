@@ -17,7 +17,7 @@ proc elevenlabsBaseUrl*(): string =
 proc estimateElevenlabsCost*(durationSec: float): float =
   (durationSec / 60.0) * elevenlabsCostPerMin
 
-proc readAnswer(readLineFn: proc(): string): string =
+proc readAnswer*(readLineFn: proc(): string): string =
   ## One line from the prompt. EOF (Ctrl-D/Ctrl-Z, closed stdin) or a read
   ## error counts as "no" instead of escaping as an exception (WR-08).
   try:

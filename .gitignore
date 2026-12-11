@@ -43,6 +43,9 @@ tests/*
 !tests/fixtures/
 !tests/fixtures/*.nim
 !tests/*.md
+!tests/voice/
+!tests/voice/*.nim
+tests/voice/*.exe
 !tests/benchmark_results.json
 
 # Misc generated

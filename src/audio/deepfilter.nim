@@ -3,7 +3,7 @@
 import std/[osproc, os, strformat, strutils, algorithm]
 import ../analyze/audio_enhance  # findExeOnPath
 
-proc pythonExe(): string =
+proc pythonExe*(): string =
   ## Absolute path of python3 (Linux/macOS) or python (often the only one on
   ## Windows), found on PATH only, never in the current directory (CR-02).
   result = findExeOnPath("python3")
