@@ -1,0 +1,44 @@
+{
+  "en_US-lessac-medium": {
+    "key": "en_US-lessac-medium",
+    "name": "lessac",
+    "language": {"code": "en_US", "family": "en", "region": "US", "name_native": "English", "name_english": "English", "country_english": "United States"},
+    "quality": "medium",
+    "num_speakers": 1,
+    "speaker_id_map": {},
+    "files": {
+      "en/en_US/lessac/medium/en_US-lessac-medium.onnx": {"size_bytes": 63201294, "md5_digest": "1a2b3c4d5e6f708192a3b4c5d6e7f801"},
+      "en/en_US/lessac/medium/en_US-lessac-medium.onnx.json": {"size_bytes": 4885, "md5_digest": "0f1e2d3c4b5a69788796a5b4c3d2e1f0"},
+      "en/en_US/lessac/medium/MODEL_CARD": {"size_bytes": 298, "md5_digest": "aabbccddeeff00112233445566778899"}
+    },
+    "aliases": ["en-us-lessac-medium"]
+  },
+  "en_GB-alan-medium": {
+    "key": "en_GB-alan-medium",
+    "name": "alan",
+    "language": {"code": "en_GB", "family": "en", "region": "GB", "name_native": "English", "name_english": "English", "country_english": "Great Britain"},
+    "quality": "medium",
+    "num_speakers": 1,
+    "speaker_id_map": {},
+    "files": {
+      "en/en_GB/alan/medium/en_GB-alan-medium.onnx": {"size_bytes": 63201294, "md5_digest": "2a2b3c4d5e6f708192a3b4c5d6e7f802"},
+      "en/en_GB/alan/medium/en_GB-alan-medium.onnx.json": {"size_bytes": 4900, "md5_digest": "1f1e2d3c4b5a69788796a5b4c3d2e1f1"},
+      "en/en_GB/alan/medium/MODEL_CARD": {"size_bytes": 250, "md5_digest": "bbbbccddeeff00112233445566778899"}
+    },
+    "aliases": []
+  },
+  "de_DE-thorsten-medium": {
+    "key": "de_DE-thorsten-medium",
+    "name": "thorsten",
+    "language": {"code": "de_DE", "family": "de", "region": "DE", "name_native": "Deutsch", "name_english": "German", "country_english": "Germany"},
+    "quality": "medium",
+    "num_speakers": 1,
+    "speaker_id_map": {},
+    "files": {
+      "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx": {"size_bytes": 63100000, "md5_digest": "3a2b3c4d5e6f708192a3b4c5d6e7f803"},
+      "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json": {"size_bytes": 4800, "md5_digest": "2f1e2d3c4b5a69788796a5b4c3d2e1f2"},
+      "de/de_DE/thorsten/medium/MODEL_CARD": {"size_bytes": 200, "md5_digest": "ccbbccddeeff00112233445566778899"}
+    },
+    "aliases": []
+  }
+}
