@@ -174,7 +174,7 @@ Plans:
 
 ---
 
-#### Phase 20: Preview Generation
+#### Phase 20: Preview Generation ✅
 
 **Goal:** Users can generate 720p proxy previews faster than realtime
 
@@ -182,11 +182,11 @@ Plans:
 
 **Requirements:** PREV-01, PREV-02
 
-**Plans:** 2 plans
+**Plans:** 2/2 plans complete
 
 Plans:
-- [ ] 20-01-PLAN.md -- Proxy encoding pipeline with hardware encoder selection and preview CLI subcommand
-- [ ] 20-02-PLAN.md -- Unit tests for proxy generation module
+- [x] 20-01-PLAN.md -- Proxy encoding pipeline with hardware encoder selection and preview CLI subcommand
+- [x] 20-02-PLAN.md -- Unit tests for proxy generation module
 
 **Success Criteria:**
 1. User can generate 720p proxy preview of any input video
@@ -194,7 +194,7 @@ Plans:
 
 ---
 
-#### Phase 21: AI B-Roll Integration
+#### Phase 21: AI B-Roll Integration ✅
 
 **Goal:** Users can auto-insert generated B-roll at detected timeline points
 
@@ -217,7 +217,7 @@ Plans:
 
 ---
 
-#### Phase 22: AI Audio Enhancement
+#### Phase 22: AI Audio Enhancement ✅
 
 **Goal:** Users can enhance audio quality with local models or API fallback
 
@@ -228,10 +228,10 @@ Plans:
 **Plans:** 4/4 plans complete
 
 Plans:
-- [x] 22-01-PLAN.md � Wave 0+1 foundations: FFmpeg filter allowlist + multipart HTTP seam + fixtures + ElevenLabs config + auto-detect analyzer
-- [x] 22-02-PLAN.md � Wave 2: DeepFilterNet local + ElevenLabs HTTP client + AudioProvider variant
-- [x] 22-03-PLAN.md � Wave 3: FFmpeg chain orchestrator + chunking + resample + render mux + honeyclip enhance CLI
-- [x] 22-04-PLAN.md � Wave 4: Python E2E harness + README Audio Enhancement section
+- [x] 22-01-PLAN.md -- Wave 0+1 foundations: FFmpeg filter allowlist + multipart HTTP seam + fixtures + ElevenLabs config + auto-detect analyzer
+- [x] 22-02-PLAN.md -- Wave 2: DeepFilterNet local + ElevenLabs HTTP client + AudioProvider variant
+- [x] 22-03-PLAN.md -- Wave 3: FFmpeg chain orchestrator + chunking + resample + render mux + honeyclip enhance CLI
+- [x] 22-04-PLAN.md -- Wave 4: Python E2E harness + README Audio Enhancement section
 
 **Success Criteria:**
 1. User can enhance audio quality (noise reduction, normalization) with single flag
@@ -281,10 +281,10 @@ Plans:
 
 | Milestone | Phases | Plans | Status | Shipped |
 |-----------|--------|-------|--------|---------|
-| v1.0 Engagement Analysis | 1-10 | 48 | Complete | 2026-02-04 |
+| v1.0 Engagement Analysis | 1-10 | 49 | Complete | 2026-02-04 |
 | v1.1 Polish | 11-14 | 10 | Complete | 2026-02-05 |
-| v2.0 Workflow, Performance & AI Features | 15-24 | 15 | Phase 19 complete | TBD |
-| **Total** | **24** | **73** | **In Progress** | — |
+| v2.0 Workflow, Performance & AI Features | 15-24 | 24 | Phase 22 complete (8/10 phases) | TBD |
+| **Total** | **24** | **83** | **In Progress** | — |
 
 ---
-*Roadmap updated: 2026-02-15 after Phase 19 execution*
+*Roadmap updated: 2026-12-11 after Phase 22 verification*

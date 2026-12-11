@@ -43,6 +43,7 @@ Surface the most engaging moments from any video with a single command — trans
 - ✓ Render processed video/audio — existing
 - ✓ Speech-to-text via whisper.cpp — existing
 - ✓ Cross-platform support (Linux, macOS, Windows) — existing
+- ✓ AI Audio Enhancement (DeepFilterNet local, ElevenLabs API, FFmpeg-only fallback) — Phase 22
 
 ### Active
 
@@ -57,7 +58,6 @@ Surface the most engaging moments from any video with a single command — trans
 - [ ] Clip ranking/sorting by engagement score
 - [ ] Brand templates (logo, intro/outro, caption presets)
 - [ ] AI B-Roll generation (ComfyUI local or API)
-- [ ] AI Audio Enhancement (local models or API)
 - [ ] AI Voice-over (local TTS)
 - [ ] Social posting (YouTube, TikTok, Instagram Reels APIs)
 
@@ -140,4 +140,4 @@ The polish milestone (v1.1) addressed tech debt:
 - Social posting (YouTube → TikTok → Instagram Reels)
 
 ---
-*Last updated: 2026-02-05 after v2.0 milestone started*
+*Last updated: 2026-12-11 after Phase 22*

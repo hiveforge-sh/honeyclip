@@ -4,14 +4,14 @@ milestone: v2.0
 milestone_name: Workflow, Performance & AI Features
 status: ready_to_plan
 stopped_at: Phase 22 complete (4/4) — ready to discuss Phase 23
-last_updated: 2026-10-28T14:41:10.618Z
-last_activity: 2026-10-25
+last_updated: 2026-12-11T14:54:21.641Z
+last_activity: 2026-12-11
 progress:
   total_phases: 10
-  completed_phases: 2
+  completed_phases: 8
   total_plans: 24
-  completed_plans: 83
-  percent: 20
+  completed_plans: 24
+  percent: 80
 ---
 
 # Project State
@@ -29,18 +29,17 @@ See: .planning/PROJECT.md (updated 2026-02-05)
 Phase: 23
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-10-28
+Last activity: 2026-12-11
 
 Progress v1.0: [████████████████████████████████████████████████] 100%
 Progress v1.1: [████████████████████████████████████████████████] 100%
-Progress v2.0: [███████████████████████████                       ] 60% (6/10 phases)
-Progress Phase 20: [██████████████████████████████████████████████] 100% (2/2 plans)
+Progress v2.0: [████████████████████████████████████████          ] 80% (8/10 phases)
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 79
+- Total plans completed: 83
 - Average duration: 3.6 min
 - Total execution time: ~5.1 hours
 
@@ -50,8 +49,8 @@ Progress Phase 20: [████████████████████
 |-----------|--------|-------|----------|---------|
 | v1.0 Engagement Analysis | 1-10 | 49 | 4 days | 2026-02-04 |
 | v1.1 Polish | 11-14 | 10 | 1 day | 2026-02-05 |
-| v2.0 Workflow, Performance & AI | 15-24 | 13 | In progress | TBD |
-| **Total** | **24** | **72** | **5 days** | — |
+| v2.0 Workflow, Performance & AI | 15-24 | 24 | In progress (8/10) | TBD |
+| **Total** | **24** | **83** | **5 days** | — |
 
 **Recent Plans:**
 
@@ -134,9 +133,13 @@ Major architectural decisions across milestones:
 
 ### Pending Todos
 
-None currently. Phase 20 complete (2/2 plans executed).
+None currently.
 
 ### Blockers/Concerns
+
+- ⚠️ [Phases 19-22] Human-verification debt: 19 (3), 20 (3), 21 (4) items still human_needed; Phase 22 has the ElevenLabs live-key test skipped and the DeepFilterNet listening test not done. Review: /gsd-audit-uat
+- ⚠️ [Phase 22] Chunking uses a fixed -30 dB silencedetect on pre-cleanup audio, so noisy long files get hard cuts at 600 s multiples (crossfades hid them in UAT)
+- ⚠️ [Phase 22] Short noisy speech normalized to -17.4 LUFS, not -16: the -2 dB limiter takes the last dB or two on peaky speech
 
 None — all tech debt items from v1.0 addressed in v1.1.
 
@@ -144,14 +147,14 @@ None — all tech debt items from v1.0 addressed in v1.1.
 
 ## Session Continuity
 
-Last session: 2026-10-25T01:30:13.160Z
-Stopped at: Phase 21 context gathered
+Last session: 2026-12-11
+Stopped at: Phase 22 complete (UAT + security verified), ready to discuss Phase 23
 Resume file: None
-Next: /gsd-plan-phase 21
+Next: /gsd-discuss-phase 23
 
 **Project Status: v2.0 IN PROGRESS**
 
-All 38 v2.0 requirements mapped to 10 phases (15-24). Phases 15, 16, 17, 18, 19, and 20 execution complete.
+All 38 v2.0 requirements mapped to 10 phases (15-24). Phases 15-22 execution complete.
 
 - Plan 15-01: Complete (GPU Runtime Detection) ✓
 - Plan 15-02: Complete (Frame Buffer Pooling) ✓
@@ -181,5 +184,9 @@ All 38 v2.0 requirements mapped to 10 phases (15-24). Phases 15, 16, 17, 18, 19,
 
 **Phase 20 COMPLETE** - 720p proxy generation with GPU-aware encoder selection (NVENC/VideoToolbox/x264) and live progress reporting via `honeyclip preview` command. Hardware encoder selection with CPU fallback, FFmpeg stderr progress parsing, and automatic output path generation. Comprehensive unit test coverage (17 tests) for encoder selection, path building, FFmpeg argument construction, and progress parsing.
 
+**Phase 21 COMPLETE** - AI B-roll: topic-shift insertion points, ComfyUI local and API providers, duration fitting and render mux via `honeyclip broll`.
+
+**Phase 22 COMPLETE** - `honeyclip enhance`: DeepFilterNet local, ElevenLabs Voice Isolator with a cost gate, and an FFmpeg-only chain (denoise, hum notch, de-ess, linear loudness + limiter), with silence-bounded chunking for files over an hour. UAT 2 passed / 1 skipped (no ElevenLabs key); security verified with one accepted risk (AR-22-01).
+
 ---
-*Updated: 2026-02-15 after Phase 20 Plan 02 execution*
+*Updated: 2026-12-11 after Phase 22 verification*
