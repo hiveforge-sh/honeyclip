@@ -1,4 +1,4 @@
-import std/[unittest, os, osproc, strutils]
+import std/[unittest, os, osproc, strutils, json]
 import ../../src/voice/piper
 
 suite "piper command":
@@ -48,3 +48,62 @@ suite "piper detection":
     putEnv("HONEYCLIP_PIPER", getTempDir() / "no_such_piper_xyz")
     check whichPiper() == ""
     check not isPiperAvailable()
+
+proc parseJsonLine(s: string): string =
+  parseJson(s.splitLines()[0])["stdin"].getStr
+
+suite "piper run":
+  let py = block:
+    let a = findExe("python3")
+    if a != "": a else: findExe("python")
+  let dir = getTempDir() / "honeyclip_t_piper"
+  let script = absolutePath("tests/fixtures/fake_piper.py")
+  let logf = dir / "log.jsonl"
+  var prefix = ""
+  setup:
+    createDir(dir)
+    writeFile(dir / "voice.onnx", "")
+    removeFile(logf)
+    delEnv("FAKE_PIPER_FAIL"); delEnv("FAKE_PIPER_NOOUT")
+    putEnv("FAKE_PIPER_LOG", logf)
+    when defined(windows):
+      let l = dir / "fake_piper.cmd"
+      writeFile(l, "@\"" & py & "\" \"" & script & "\" %*\r\n")
+    else:
+      let l = dir / "fake_piper"
+      writeFile(l, "#!/bin/sh\nexec \"" & py & "\" \"" & script & "\" \"$@\"\n")
+      setFilePermissions(l, {fpUserExec, fpUserRead, fpUserWrite})
+    prefix = quoteShell(l)
+  teardown:
+    delEnv("FAKE_PIPER_FAIL"); delEnv("FAKE_PIPER_NOOUT"); delEnv("FAKE_PIPER_LOG")
+
+  if py == "":
+    test "skipped: no python": skip()
+  else:
+    test "writes wav, text on stdin as one line":
+      let wav = dir / "u1.wav"
+      removeFile(wav)
+      let r = runPiper(prefix, dir / "voice.onnx", wav, "Hello\nthere\r\nworld", defaultPiperOpts())
+      check r.ok
+      check fileExists(wav) and getFileSize(wav) > 44
+      let j = parseJsonLine(readFile(logf))
+      check j == "Hello there world\n"
+    test "accented text intact":
+      let wav = dir / "u2.wav"
+      let r = runPiper(prefix, dir / "voice.onnx", wav, "Café naïve", defaultPiperOpts())
+      check r.ok
+      check parseJsonLine(readFile(logf)) == "Café naïve\n"
+    test "failure includes stderr":
+      putEnv("FAKE_PIPER_FAIL", "1")
+      let r = runPiper(prefix, dir / "voice.onnx", dir / "u3.wav", "hi", defaultPiperOpts())
+      check not r.ok
+      check "forced failure" in r.err
+    test "empty prefix gives install hint":
+      let r = runPiper("", "m", "o.wav", "hi", defaultPiperOpts())
+      check not r.ok and r.err == piperInstallHint
+    test "no audio written":
+      putEnv("FAKE_PIPER_NOOUT", "1")
+      let wav = dir / "u4.wav"
+      removeFile(wav)
+      let r = runPiper(prefix, dir / "voice.onnx", wav, "hi", defaultPiperOpts())
+      check not r.ok and "wrote no audio" in r.err

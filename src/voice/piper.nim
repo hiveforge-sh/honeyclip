@@ -73,3 +73,24 @@ proc buildPiperCmd*(prefix, model, outWav: string; opts: PiperOpts): string =
   if opts.noiseW >= 0: result &= &" --noise_w {opts.noiseW:.3f}"
   if opts.sentenceSilence > 0:
     result &= &" --sentence_silence {opts.sentenceSilence:.3f}"
+
+proc runPiper*(prefix, model, outWav, text: string; opts: PiperOpts
+              ): tuple[ok: bool, err: string] =
+  ## Synthesise one unit. Text goes to Piper on stdin only (T-23-01).
+  if prefix == "":
+    return (false, piperInstallHint)
+  # The new Piper CLI treats each stdin line as its own utterance.
+  let line = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ").strip()
+  try:
+    putEnv("PYTHONUTF8", "1")
+    createDir(outWav.parentDir)
+    let (output, code) = execCmdEx(buildPiperCmd(prefix, model, outWav, opts),
+                                   input = line & "\n")
+    if code != 0:
+      let tail = if output.len > 600: output[output.len - 600 .. ^1] else: output
+      return (false, "Piper failed (exit " & $code & "): " & tail.strip())
+    if not fileExists(outWav) or getFileSize(outWav) == 0:
+      return (false, "Piper finished but wrote no audio to " & outWav)
+    return (true, "")
+  except CatchableError as e:
+    return (false, "Piper could not run: " & e.msg)
