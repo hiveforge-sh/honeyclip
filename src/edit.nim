@@ -254,7 +254,12 @@ proc editMedia*(args: var mainArgs) =
     else:
       # Make `timeline` from media file
       var container = (
-        try: av.open(args.input) except IOError: error &"Input file doesn't exist: {args.input}"
+        try: av.open(args.input)
+        except IOError as e:
+          # Only call it missing when it is (WR-02): corrupt, truncated, locked
+          # or unreadable files keep the real reason.
+          if not fileExists(args.input): error &"Input file doesn't exist: {args.input}"
+          else: error &"Could not open {args.input}: {e.msg}"
       )
       defer: container.close()
 

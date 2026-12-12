@@ -72,6 +72,9 @@ class RobustTests(_Base):
         self.assertTrue(summary, self.msg(r))
         err = summary[-1].split("bad.mp4", 1)[1].lstrip(": ").strip()
         self.assertTrue(err, f"empty error text: {summary}\n{self.msg(r)}")
+        # WR-02: a corrupt file that exists is not reported as missing.
+        self.assertNotIn("doesn't exist", r.stdout, self.msg(r))
+        self.assertIn("Could not open", r.stdout, self.msg(r))
 
     def test_brand_step_failure_counts(self):
         copy_testsrc("a.mp4", self.inp)
