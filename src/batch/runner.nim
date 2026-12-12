@@ -197,14 +197,16 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
         echo "[batch] Checkpoint unreadable; starting from scratch."
       else:
         echo "[batch] No checkpoint found. Starting from scratch."
+    else:
+      let why = state.checkpointMismatch(config.templatePath, config.inputPath)
+      if why.len > 0:
+        write(&"[batch] Warning: ignoring checkpoint {cpPath}: {why}; starting from scratch.")
+        loaded = false
   if loaded:
     pending = state.pendingFiles(allFiles, isDone)
     var retry = 0
     for f in pending:
-      for fr in state.failed:
-        if fr.path == f:
-          inc retry
-          break
+      if state.isFailed(f): inc retry
     echo &"[batch] Resuming: {pending.len} files remaining ({state.completed.len} completed, {retry} to retry)"
   else:
     state = newCheckpoint(config.templatePath, config.inputPath, allFiles.len)
@@ -251,8 +253,10 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
       if not r.success: result.failed.add r
     result.failedCount = result.failed.len
 
-  for p in state.completed:
-    if p in allFiles and isDone(p):
+  # Report completed inputs under this run's spelling of their path, so an
+  # earlier run with `vids` and this one with `.\vids\` still match (WR-08).
+  for p in allFiles:
+    if state.isCompleted(p) and isDone(p):
       result.completed.add BatchResult(path: p, success: true,
         outputPath: plannedOutput(p, inputRoot, outputDir, suffix, fmt))
   result.total = allFiles.len

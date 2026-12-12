@@ -1,4 +1,4 @@
-import std/[json, os, times, sets, strformat]
+import std/[json, os, times, sets, strformat, strutils]
 
 type
   FileResult* = object
@@ -14,20 +14,34 @@ type
     startTime*: float64
     lastUpdate*: float64
 
+proc canonPath*(p: string): string =
+  ## The form paths are stored in: absolute and normalised, so `vids`,
+  ## `.\vids\` and `C:\...\vids` all name the same files (WR-08).
+  if p.len == 0: return ""
+  normalizedPath(absolutePath(p))
+
+proc pathKey*(p: string): string =
+  ## Comparison key for stored paths (case-insensitive on Windows).
+  result = canonPath(p)
+  when defined(windows):
+    result = result.toLowerAscii()
+
+proc samePathKey*(a, b: string): bool = pathKey(a) == pathKey(b)
+
 proc checkpointPath*(inputPath: string): string =
-  ## Returns .honeyclip-batch.json in the input directory (or next to input file)
+  ## A directory run keeps `.honeyclip-batch.json` inside the directory. A
+  ## single-file run keeps `.honeyclip-batch.<file name>.json` beside the
+  ## file, so it never overwrites the directory run's checkpoint (WR-08).
   if fileExists(inputPath):
-    # Input is a file - checkpoint goes in parent directory
-    result = parentDir(inputPath) / ".honeyclip-batch.json"
+    result = parentDir(inputPath) / (".honeyclip-batch." & extractFilename(inputPath) & ".json")
   else:
-    # Input is a directory - checkpoint goes inside it
     result = inputPath / ".honeyclip-batch.json"
 
 proc newCheckpoint*(templatePath, inputPath: string, totalFiles: int): CheckpointState =
   ## Creates new checkpoint with current epochTime() as startTime
   result = CheckpointState(
-    templatePath: templatePath,
-    inputPath: inputPath,
+    templatePath: canonPath(templatePath),
+    inputPath: canonPath(inputPath),
     totalFiles: totalFiles,
     completed: @[],
     failed: @[],
@@ -75,40 +89,68 @@ proc tryLoadCheckpoint*(path: string, state: var CheckpointState): bool =
     result = false
 
 proc clearFailure*(state: var CheckpointState, filePath: string) =
-  ## Remove all failure entries for filePath.
+  ## Remove all failure entries for filePath (compared by pathKey).
+  let k = pathKey(filePath)
   var kept: seq[FileResult] = @[]
   for fr in state.failed:
-    if fr.path != filePath:
+    if pathKey(fr.path) != k:
       kept.add(fr)
   state.failed = kept
 
+proc dropCompleted(state: var CheckpointState, filePath: string) =
+  let k = pathKey(filePath)
+  var kept: seq[string] = @[]
+  for c in state.completed:
+    if pathKey(c) != k: kept.add(c)
+  state.completed = kept
+
+proc isCompleted*(state: CheckpointState, filePath: string): bool =
+  let k = pathKey(filePath)
+  for c in state.completed:
+    if pathKey(c) == k: return true
+
+proc isFailed*(state: CheckpointState, filePath: string): bool =
+  let k = pathKey(filePath)
+  for fr in state.failed:
+    if pathKey(fr.path) == k: return true
+
 proc markCompleted*(state: var CheckpointState, filePath: string) =
-  ## Add to completed list (once), drop any earlier failure, update lastUpdate
+  ## Add to completed list (once, as canonPath), drop any earlier failure.
   state.clearFailure(filePath)
-  if filePath notin state.completed:
-    state.completed.add(filePath)
+  if not state.isCompleted(filePath):
+    state.completed.add(canonPath(filePath))
   state.lastUpdate = epochTime()
 
 proc markFailed*(state: var CheckpointState, filePath: string, error: string) =
   ## Record a single failure for filePath, update lastUpdate
   state.clearFailure(filePath)
-  let idx = state.completed.find(filePath)
-  if idx >= 0:
-    state.completed.delete(idx)
-  state.failed.add(FileResult(path: filePath, error: error))
+  state.dropCompleted(filePath)
+  state.failed.add(FileResult(path: canonPath(filePath), error: error))
   state.lastUpdate = epochTime()
+
+proc checkpointMismatch*(state: CheckpointState, templatePath, inputPath: string): string =
+  ## Why a loaded checkpoint does not belong to this run, or "" when it does.
+  ## A different template would keep outputs made by the old one (WR-08).
+  if templatePath.len > 0 and state.templatePath.len > 0 and
+      not samePathKey(state.templatePath, templatePath):
+    return &"it was made with template {state.templatePath}, not {canonPath(templatePath)}"
+  if inputPath.len > 0 and state.inputPath.len > 0 and
+      not samePathKey(state.inputPath, inputPath):
+    return &"it was made for input {state.inputPath}, not {canonPath(inputPath)}"
+  ""
 
 proc pendingFiles*(state: CheckpointState, allFiles: seq[string],
                    isDone: proc (path: string): bool {.closure.} = nil): seq[string] =
   ## Files still to process: everything not completed, plus completed files
   ## whose output is gone (isDone false). Failed files are retried (D-17).
+  ## Paths are compared by pathKey, so `vids` and `.\vids\` match (WR-08).
   var done = initHashSet[string]()
   for f in state.completed:
-    done.incl(f)
+    done.incl(pathKey(f))
 
   result = @[]
   for f in allFiles:
-    if f in done and (isDone == nil or isDone(f)):
+    if pathKey(f) in done and (isDone == nil or isDone(f)):
       continue
     result.add(f)
 
