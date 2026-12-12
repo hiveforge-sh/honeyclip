@@ -4,6 +4,7 @@
 ## supporting preset loading with field-level overrides.
 
 import ../render/captions
+export CaptionPresetNames, isKnownCaptionPreset
 
 type
   CaptionOverrides* = object
@@ -13,6 +14,7 @@ type
     fontSize*: int
     color*: string
     position*: string
+    outline*, shadow*, backgroundBox*: bool  # false = keep preset value
 
 proc parseCaptionPosition*(s: string): CaptionPosition =
   ## Parse string to CaptionPosition enum
@@ -49,3 +51,10 @@ proc toCaptionStyle*(overrides: CaptionOverrides): CaptionStyle =
 
   if overrides.position != "":
     result.position = parseCaptionPosition(overrides.position)
+
+  if overrides.outline:
+    result.outline = true
+  if overrides.shadow:
+    result.shadow = true
+  if overrides.backgroundBox:
+    result.backgroundBox = true
