@@ -41,7 +41,7 @@ proc formatFailureSummary*(failed: seq[tuple[path, err: string]]): string =
   for f in failed:
     result.add &"\n  {f.path}: {f.err}"
 
-proc defaultWrite(s: string) {.gcsafe, nimcall.} =
+proc stdoutWrite*(s: string) {.gcsafe, nimcall.} =
   stdout.writeLine(s)
   stdout.flushFile()
 
@@ -52,7 +52,7 @@ proc initProgress*(p: ptr BatchProgress, total: int, tty = isatty(stdout)) =
   p.failed = 0
   p.startedAt = epochTime()
   p.tty = tty
-  p.write = defaultWrite
+  p.write = stdoutWrite
 
 proc fileDone*(p: ptr BatchProgress, name: string, ok: bool, secs: float, err: string) =
   ## Safe to call concurrently. Emits a result line then a status line,

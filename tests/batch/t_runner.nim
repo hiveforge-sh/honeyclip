@@ -158,6 +158,27 @@ suite "processOneFile":
         check ".brand" notin extractFilename(f)
 
 suite "runBatch":
+  test "checkpoint write failure warns once (WR-07)":
+    # Needs no honeyclip.exe: a missing exe fails every file quickly, and the
+    # checkpoint is still written after each one.
+    let root = freshDir("hc t25 cpwarn")
+    defer: removeDir(root)
+    for n in ["a", "b", "c"]: writeFile(root / (n & ".mp4"), "x")
+    # A directory where the checkpoint's temp file goes makes every save fail.
+    createDir(checkpointPath(root) & ".tmp")
+    gLines = @[]
+    let rep = runBatch(BatchConfig(tmpl: BatchTemplate(edit: "none", outputSuffix: "_e"),
+      inputPath: root, jobs: 2, exePath: root / "no such honeyclip.exe",
+      progressWrite: capture))
+    check rep.failedCount == 3
+    var warns = 0
+    for l in gLines:
+      if "could not write checkpoint" in l:
+        inc warns
+        check "--resume will not work" in l
+        check checkpointPath(root) in l
+    check warns == 1
+
   test "workers, progress, checkpoint, resume":
     if not haveExe:
       echo "SKIPPED: no honeyclip.exe/ffmpeg"

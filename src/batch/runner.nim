@@ -136,6 +136,21 @@ type
     results: seq[BatchResult]
     state: CheckpointState
     progress: BatchProgress
+    cpWarned: bool              ## guarded by progress.lock (WR-07)
+
+proc checkpointWarning*(path, msg: string): string =
+  &"[batch] Warning: could not write checkpoint {path}: {msg}; --resume will not work"
+
+proc trySaveCheckpoint(state: CheckpointState, path: string, warned: var bool,
+                       write: WriteProc) =
+  ## Saves the checkpoint; on failure warns once per run instead of failing
+  ## silently, so a run on a read-only folder does not look resumable (WR-07).
+  try:
+    state.saveCheckpoint(path)
+  except CatchableError as e:
+    if not warned:
+      warned = true
+      write(checkpointWarning(path, e.msg))
 
 proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
   while true:
@@ -148,10 +163,7 @@ proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
       ctx.results[i] = r
       if r.success: ctx.state.markCompleted(r.path)
       else: ctx.state.markFailed(r.path, r.error)
-      try:
-        ctx.state.saveCheckpoint(ctx.cpPath)
-      except CatchableError:
-        discard
+      trySaveCheckpoint(ctx.state, ctx.cpPath, ctx.cpWarned, ctx.progress.write)
     finally:
       release(ctx.progress.lock)
     fileDone(addr ctx.progress, extractFilename(r.path), r.success,
@@ -172,6 +184,9 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
   let isDone = proc (p: string): bool {.closure.} =
     fileExists(plannedOutput(p, inputRoot, outputDir, suffix, fmt))
 
+  let write: WriteProc = if config.progressWrite != nil: config.progressWrite
+                        else: stdoutWrite
+  var cpWarned = false
   var state: CheckpointState
   var pending: seq[string]
   var loaded = false
@@ -227,6 +242,7 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
 
     result.results = ctx.results
     state = ctx.state
+    cpWarned = ctx.cpWarned
     deinitProgress(addr ctx.progress)
     reset(ctx[])
     freeShared(ctx)
@@ -240,7 +256,4 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
       result.completed.add BatchResult(path: p, success: true,
         outputPath: plannedOutput(p, inputRoot, outputDir, suffix, fmt))
   result.total = allFiles.len
-  try:
-    state.saveCheckpoint(cpPath)
-  except CatchableError:
-    discard
+  trySaveCheckpoint(state, cpPath, cpWarned, write)
