@@ -776,6 +776,7 @@ position = "bottom"       # bottom | center | top
 - `--check` prints the files, output paths and steps (and post targets) and exits without processing.
 - `--resume` skips finished files and retries failed ones.
 - `-j N` runs exactly N files at once (up to 8).
+- There is no time limit on a step by default, so long encodes are never cut off. Set `HONEYCLIP_BATCH_STEP_TIMEOUT` to a number of minutes (for example `90`) to stop any single step (engage, edit, captions, watermark, intro/outro) that runs longer; that file then fails with `timed out after ...` and the batch moves on.
 - Exit codes: 0 all files succeeded, 1 some files failed (each listed with its error), 2 template or usage problem.
 
 ### Batch posting

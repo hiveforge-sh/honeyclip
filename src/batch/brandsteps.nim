@@ -12,6 +12,7 @@ import ../transcript/types as ttypes
 type
   BrandCtx* = object
     exePath*, ffmpeg*, whisperModel*: string
+    timeoutMs*: int     ## per subprocess; 0 = none (WR-14)
   StepResult* = tuple[ok: bool, step: string, err: string, notice: string]
     ## `notice` (on success) names steps that were skipped, e.g. captions on
     ## a clip with no speech or no audio (WR-12).
@@ -113,7 +114,7 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
           break captions
         work = createTempDir("hc_cap_", "")
         let (o1, c1) = runCaptured(ctx.exePath,
-          transcriptArgs(outputPath, ctx.whisperModel, work))
+          transcriptArgs(outputPath, ctx.whisperModel, work), timeoutMs = ctx.timeoutMs)
         if c1 != 0:
           let skip = captionSkipReason(o1)
           if skip.len > 0:
@@ -122,7 +123,8 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
           return fail("captions", failureText(o1, c1))
         let stem = splitFile(outputPath).name
         let (o2, c2) = runCaptured(ctx.exePath,
-          captionBurnArgs(outputPath, work / (stem & ".json"), tmp, brand.captionStyle))
+          captionBurnArgs(outputPath, work / (stem & ".json"), tmp, brand.captionStyle),
+          timeoutMs = ctx.timeoutMs)
         if c2 != 0:
           cleanTmp(tmp)
           return fail("captions", failureText(o2, c2))
@@ -149,7 +151,7 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       let argv = @FfmpegQuiet & @["-i", outputPath, "-i", w.imagePath,
         "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-c:a", "copy"] &
         videoEncodeArgs(tmp) & @[tmp]
-      let (o, c) = runCaptured(ctx.ffmpeg, argv)
+      let (o, c) = runCaptured(ctx.ffmpeg, argv, timeoutMs = ctx.timeoutMs)
       if c != 0:
         cleanTmp(tmp)
         return fail("watermark", failureText(o, c))
@@ -187,7 +189,7 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       argv.add videoEncodeArgs(tmp)
       if hasAudio: argv.add audioEncodeArgs(tmp)
       argv.add tmp
-      let (o, c) = runCaptured(ctx.ffmpeg, argv)
+      let (o, c) = runCaptured(ctx.ffmpeg, argv, timeoutMs = ctx.timeoutMs)
       if c != 0:
         cleanTmp(tmp)
         return fail("intro/outro", failureText(o, c))

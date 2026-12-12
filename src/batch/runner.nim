@@ -25,6 +25,7 @@ type
     exePath*: string          ## "" means getAppFilename()
     whisperModel*: string
     progressWrite*: WriteProc ## nil = stdout (test hook)
+    stepTimeoutMs*: int       ## per subprocess; 0 = from env, <0 = none (WR-14)
 
   BatchResult* = object
     path*: string
@@ -79,8 +80,23 @@ proc engageFresh*(input: string, tmpl: BatchTemplate): bool =
 proc editorArgs*(input, output: string, tmpl: BatchTemplate): seq[string] =
   result = tmpl.toArgs() & @["-o", output, "--no-open", "--progress", "none", "-q", input]
 
+const StepTimeoutEnv* = "HONEYCLIP_BATCH_STEP_TIMEOUT"
+
+proc stepTimeoutFromEnv*(value: string): tuple[ms: int, warning: string] =
+  ## Minutes (decimals allowed) from HONEYCLIP_BATCH_STEP_TIMEOUT. Unset or
+  ## empty means no timeout: a long legitimate encode must never be cut off,
+  ## so the limit is opt-in (WR-14).
+  let v = value.strip()
+  if v.len == 0: return (0, "")
+  try:
+    let m = parseFloat(v)
+    if m > 0: return (int(m * 60_000), "")
+  except ValueError:
+    discard
+  (0, &"{StepTimeoutEnv}='{v}' is not a positive number of minutes; no step timeout")
+
 proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
-                     exePath, whisperModel: string): BatchResult =
+                     exePath, whisperModel: string, timeoutMs = 0): BatchResult =
   let started = epochTime()
   var output = ""
   proc finish(ok: bool, err: string): BatchResult =
@@ -102,11 +118,11 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
     work = if branded: brandTempPath(output, 0) else: output
 
     if tmpl.engage != "" and not engageFresh(input, tmpl):
-      let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl))
+      let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl), timeoutMs = timeoutMs)
       if ec != 0:
         return finish(false, "engage: " & failureText(eo, ec))
 
-    let (o, c) = runCaptured(exePath, editorArgs(input, work, tmpl))
+    let (o, c) = runCaptured(exePath, editorArgs(input, work, tmpl), timeoutMs = timeoutMs)
     if c != 0:
       if branded: cleanTmp(work)
       return finish(false, "edit: " & failureText(o, c))
@@ -117,7 +133,8 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
 
     if branded:
       let r = runBrandSteps(work, tmpl.brand,
-        BrandCtx(exePath: exePath, ffmpeg: ffmpegBin(), whisperModel: whisperModel))
+        BrandCtx(exePath: exePath, ffmpeg: ffmpegBin(), whisperModel: whisperModel,
+                 timeoutMs: timeoutMs))
       if not r.ok:
         cleanTmp(work)
         return finish(false, r.step & ": " & r.err)
@@ -138,6 +155,7 @@ type
     files: seq[string]
     tmpl: BatchTemplate
     inputRoot, outputDir, exePath, whisperModel, cpPath: string
+    timeoutMs: int
     next: Atomic[int]
     results: seq[BatchResult]
     state: CheckpointState
@@ -163,7 +181,7 @@ proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
     let i = ctx.next.fetchAdd(1)
     if i >= ctx.files.len: break
     let r = processOneFile(ctx.files[i], ctx.tmpl, ctx.inputRoot, ctx.outputDir,
-                           ctx.exePath, ctx.whisperModel)
+                           ctx.exePath, ctx.whisperModel, ctx.timeoutMs)
     acquire(ctx.progress.lock)
     try:
       ctx.results[i] = r
@@ -227,6 +245,15 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
     var workers = if config.jobs <= 0: cpuinfo.countProcessors() else: config.jobs
     workers = max(1, min(workers, min(pending.len, ThreadPoolSize)))
     echo &"[batch] Processing {pending.len} files with {workers} worker(s)"
+    var timeoutMs = config.stepTimeoutMs
+    if timeoutMs == 0:
+      let t = stepTimeoutFromEnv(getEnv(StepTimeoutEnv))
+      if t.warning.len > 0: write("[batch] Warning: " & t.warning)
+      timeoutMs = t.ms
+    if timeoutMs > 0:
+      write(&"[batch] Notice: each step is stopped after {timeoutText(timeoutMs)} ({StepTimeoutEnv})")
+    else:
+      timeoutMs = 0
 
     let ctx = createShared(SharedCtx)
     ctx.files = pending
@@ -236,6 +263,7 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
     ctx.exePath = exePath
     ctx.whisperModel = config.whisperModel
     ctx.cpPath = cpPath
+    ctx.timeoutMs = timeoutMs
     ctx.results = newSeq[BatchResult](pending.len)
     ctx.state = state
     initProgress(addr ctx.progress, pending.len)

@@ -1,13 +1,23 @@
 ## Argv-list subprocess runner with real-error extraction (D-15, D-16).
 ## Never goes through a shell, so paths with spaces and metacharacters are safe.
 
-import std/[osproc, streams, strutils]
+import std/[osproc, streams, strutils, times, os]
 
 const FfmpegQuiet* = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
 
-proc runCaptured*(exe: string, args: seq[string], workDir = ""): tuple[output: string, code: int] =
+const TimedOutCode* = 124
+
+proc timeoutText*(ms: int): string =
+  let s = ms div 1000
+  if s >= 60 and s mod 60 == 0: $(s div 60) & " min" else: $s & "s"
+
+proc runCaptured*(exe: string, args: seq[string], workDir = "",
+                  timeoutMs = 0): tuple[output: string, code: int] =
   ## Runs `exe` (absolute path) with `args` as an argv list; stderr is merged
   ## into stdout. stdin is closed at once so the child can never block on it.
+  ## `timeoutMs` > 0 kills the child once it has run that long and returns
+  ## code 124 with a final "Error! timed out ..." line (WR-14). 0 (the
+  ## default) never times out, so long legitimate encodes are never cut.
   var p: Process
   try:
     p = startProcess(exe, workingDir = workDir, args = args, options = {poStdErrToStdOut})
@@ -22,12 +32,40 @@ proc runCaptured*(exe: string, args: seq[string], workDir = ""): tuple[output: s
     var output = ""
     var buf = newString(4096)
     let outp = p.outputStream
-    while true:
-      let n = outp.readData(addr buf[0], buf.len)
-      if n <= 0: break
-      output.add buf[0 ..< n]
-    let code = p.waitForExit()
-    result = (output, code)
+    if timeoutMs <= 0:
+      while true:
+        let n = outp.readData(addr buf[0], buf.len)
+        if n <= 0: break
+        output.add buf[0 ..< n]
+      let code = p.waitForExit()
+      result = (output, code)
+    else:
+      # Poll so a silent, hung child cannot block the read past the deadline.
+      let deadline = epochTime() + timeoutMs.float / 1000.0
+      var timedOut = false
+      while true:
+        if p.hasData:
+          let n = outp.readData(addr buf[0], buf.len)
+          if n <= 0: break
+          output.add buf[0 ..< n]
+        elif not p.running:
+          while p.hasData:
+            let n = outp.readData(addr buf[0], buf.len)
+            if n <= 0: break
+            output.add buf[0 ..< n]
+          break
+        elif epochTime() >= deadline:
+          timedOut = true
+          p.kill()
+          break
+        else:
+          sleep(25)
+      if timedOut:
+        discard p.waitForExit(5000)
+        result = (output & "\nError! timed out after " & timeoutText(timeoutMs) &
+                  " and was stopped", TimedOutCode)
+      else:
+        result = (output, p.waitForExit())
   except IOError, OSError:
     result = (getCurrentExceptionMsg(), 127)
   p.close()

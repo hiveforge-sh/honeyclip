@@ -1,4 +1,4 @@
-import std/[unittest, os, strutils]
+import std/[unittest, os, strutils, times]
 import batch/exec, util/exe
 
 suite "errorTail":
@@ -50,3 +50,30 @@ suite "failureText (WR-11)":
       "exited with exit code 0xC0000005 and no output"
   test "prefers the real error":
     check failureText("Error! bad\n", 1) == "Error! bad"
+
+suite "runCaptured timeout (WR-14)":
+  test "a hung child is stopped and reported":
+    let ff = ffmpegBin()
+    if ff == "":
+      skip()
+    else:
+      # -re reads a 30 s source in real time, printing nothing (-loglevel error).
+      let t0 = epochTime()
+      let (o, c) = runCaptured(ff, @["-hide_banner", "-loglevel", "error", "-nostdin",
+        "-re", "-f", "lavfi", "-i", "anullsrc=d=30", "-f", "null", "-"], timeoutMs = 1500)
+      check c == TimedOutCode
+      check epochTime() - t0 < 10.0
+      check errorTail(o) == "Error! timed out after 1s and was stopped"
+  test "a child that finishes in time keeps its full output":
+    let ff = ffmpegBin()
+    if ff == "":
+      skip()
+    else:
+      let (o0, c0) = runCaptured(ff, @["-hide_banner", "-version"])
+      let (o, c) = runCaptured(ff, @["-hide_banner", "-version"], timeoutMs = 60_000)
+      check c == 0
+      check c0 == 0
+      check o == o0
+  test "timeoutText":
+    check timeoutText(90_000) == "90s"
+    check timeoutText(120_000) == "2 min"

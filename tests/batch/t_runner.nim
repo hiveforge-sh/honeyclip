@@ -93,6 +93,29 @@ suite "argv builders":
     writeFile(engageJsonPath(mp4), "{}")
     check resolveEngageJson(mp4) == engageJsonPath(mp4)   # new name wins
 
+suite "step timeout (WR-14)":
+  test "opt-in from HONEYCLIP_BATCH_STEP_TIMEOUT minutes":
+    check stepTimeoutFromEnv("") == (0, "")
+    check stepTimeoutFromEnv(" 90 ").ms == 90 * 60_000
+    check stepTimeoutFromEnv("0.5").ms == 30_000
+    check stepTimeoutFromEnv("0").ms == 0
+    check "not a positive number" in stepTimeoutFromEnv("abc").warning
+    check stepTimeoutFromEnv("-3").ms == 0
+  test "runBatch announces a configured timeout":
+    let root = freshDir("hc t25 timeout")
+    defer: removeDir(root)
+    writeFile(root / "a.mp4", "x")
+    gLines = @[]
+    discard runBatch(BatchConfig(tmpl: BatchTemplate(edit: "none", outputSuffix: "_e"),
+      inputPath: root, jobs: 1, exePath: root / "no such.exe", progressWrite: capture,
+      stepTimeoutMs: 120_000))
+    check "[batch] Notice: each step is stopped after 2 min (HONEYCLIP_BATCH_STEP_TIMEOUT)" in gLines
+    gLines = @[]
+    discard runBatch(BatchConfig(tmpl: BatchTemplate(edit: "none", outputSuffix: "_e"),
+      inputPath: root, jobs: 1, exePath: root / "no such.exe", progressWrite: capture,
+      stepTimeoutMs: -1))
+    for l in gLines: check "stopped after" notin l
+
 suite "processOneFile":
   test "pipeline against built honeyclip.exe":
     if not haveExe:
