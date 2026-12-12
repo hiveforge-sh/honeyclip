@@ -3976,7 +3976,7 @@ suite "Checkpoint":
     check state.failed[0].path == "bad.mp4"
     check state.failed[0].error == "codec error"
 
-  test "pendingFiles excludes completed and failed":
+  test "pendingFiles retries failed files and skips completed":
     var state = newCheckpoint("template.toml", "/videos", 5)
     state.completed = @["a.mp4", "b.mp4"]
     state.failed = @[FileResult(path: "c.mp4", error: "fail")]
@@ -3984,7 +3984,9 @@ suite "Checkpoint":
     let allFiles = @["a.mp4", "b.mp4", "c.mp4", "d.mp4", "e.mp4"]
     let pending = pendingFiles(state, allFiles)
 
-    check pending.len == 2
+    check pending.len == 3
+    check "c.mp4" in pending
+    check "a.mp4" notin pending
     check "d.mp4" in pending
     check "e.mp4" in pending
 
