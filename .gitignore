@@ -47,6 +47,9 @@ tests/*
 !tests/voice/
 !tests/voice/*.nim
 tests/voice/*.exe
+!tests/batch/
+!tests/batch/*.nim
+tests/batch/*.exe
 !tests/social/
 !tests/social/*.nim
 tests/social/*.exe

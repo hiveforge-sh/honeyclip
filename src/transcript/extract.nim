@@ -1,7 +1,71 @@
-import std/[json, strutils, os]
+import std/[json, strutils, os, math]
 import ../ffmpeg
 import ../av
 import ./types
+
+proc addSegmentWord(t: var Transcript, text: string, startMs, endMs: int, confidence: float) =
+  var word = newWord(text, startMs, endMs, confidence)
+  if text.startsWith("[") and text.endsWith("]"):
+    word.isNonSpeech = true
+    let label = text[1 ..< text.len - 1].toLowerAscii()
+    word.label = label
+  t.addWord(word)
+
+proc nodeMs(n: JsonNode): int =
+  if n.kind == JFloat: int(round(n.getFloat())) else: n.getInt()
+
+proc parseWhisperOutput*(content: string): Transcript =
+  ## Parse whisper output: legacy whisper.cpp JSON ("transcription" key) or
+  ## FFmpeg whisper-filter NDJSON ({"start":ms,"end":ms,"text":"..."} per line).
+  result = newTranscript()
+  var legacy: JsonNode = nil
+  try:
+    let doc = parseJson(content)
+    if doc.kind == JObject and doc.hasKey("transcription"):
+      legacy = doc
+  except JsonParsingError:
+    discard
+
+  if legacy != nil:
+    let transcription = legacy["transcription"]
+    if transcription.kind == JArray:
+      for segment in transcription:
+        if not segment.hasKey("text") or not segment.hasKey("offsets"):
+          continue
+        let text = segment["text"].getStr().strip()
+        if text.len == 0:
+          continue
+        let startMs = segment["offsets"]["from"].getInt()
+        let endMs = segment["offsets"]["to"].getInt()
+        var confidence = 0.5
+        if segment.hasKey("tokens") and segment["tokens"].kind == JArray and segment["tokens"].len > 0:
+          let firstToken = segment["tokens"][0]
+          if firstToken.hasKey("p"):
+            confidence = firstToken["p"].getFloat()
+        result.addSegmentWord(text, startMs, endMs, confidence)
+    if legacy.hasKey("language"):
+      result.language = legacy["language"].getStr()
+    return
+
+  var parsedAny = false
+  for line in content.splitLines():
+    if line.strip().len == 0:
+      continue
+    var node: JsonNode
+    try:
+      node = parseJson(line)
+    except JsonParsingError:
+      continue
+    if node.kind != JObject or not node.hasKey("text") or
+       not node.hasKey("start") or not node.hasKey("end"):
+      continue
+    parsedAny = true
+    let text = node["text"].getStr().strip()
+    if text.len == 0:
+      continue
+    result.addSegmentWord(text, nodeMs(node["start"]), nodeMs(node["end"]), 0.5)
+  if not parsedAny:
+    raise newException(ValueError, "unrecognised whisper output: " & content.strip()[0 ..< min(80, content.strip().len)])
 
 proc extractTranscript*(inputPath: string, model: string, language: string = "", vadModel: string = ""): Transcript =
   ## Extract word-level transcript from audio using whisper.cpp
@@ -111,42 +175,4 @@ proc extractTranscript*(inputPath: string, model: string, language: string = "",
   if not fileExists(outputFile):
     raise newException(IOError, "Whisper did not generate output file")
 
-  let jsonContent = readFile(outputFile)
-  let jsonData = parseJson(jsonContent)
-
-  # Parse transcription from JSON
-  if jsonData.hasKey("transcription"):
-    let transcription = jsonData["transcription"]
-    if transcription.kind == JArray:
-      for segment in transcription:
-        if not segment.hasKey("text") or not segment.hasKey("offsets"):
-          continue
-
-        let text = segment["text"].getStr().strip()
-        if text.len == 0:
-          continue
-
-        let startMs = segment["offsets"]["from"].getInt()
-        let endMs = segment["offsets"]["to"].getInt()
-
-        # Get confidence from tokens if available
-        var confidence = 0.5  # Default confidence
-        if segment.hasKey("tokens") and segment["tokens"].kind == JArray and segment["tokens"].len > 0:
-          let firstToken = segment["tokens"][0]
-          if firstToken.hasKey("p"):
-            confidence = firstToken["p"].getFloat()
-
-        # Check if this is non-speech
-        var word = newWord(text, startMs, endMs, confidence)
-
-        # Detect non-speech markers
-        if text.startsWith("[") and text.endsWith("]"):
-          word.isNonSpeech = true
-          let label = text[1 ..< text.len - 1].toLowerAscii()
-          word.label = label
-
-        result.addWord(word)
-
-  # Set language if detected
-  if jsonData.hasKey("language"):
-    result.language = jsonData["language"].getStr()
+  result = parseWhisperOutput(readFile(outputFile))
