@@ -381,7 +381,26 @@ Plans:
 
 **Requirements:** BATCH-01, BATCH-02, BATCH-03, BATCH-04, BRAND-01, BRAND-02, BRAND-03, BRAND-04
 
-**Plans:** 0 plans (run /gsd-plan-phase 25)
+**Plans:** 17 plans
+
+Plans:
+- [ ] 25-01-PLAN.md — Transcript parser accepts FFmpeg whisper NDJSON (unblocks captions)
+- [ ] 25-02-PLAN.md — Raising error seam, editparse module, editor --engage input-clobber fix
+- [ ] 25-03-PLAN.md — Shared export-kind/extension table (premiere -> .xml)
+- [ ] 25-04-PLAN.md — One caption preset list (traditional, modern, tiktok); strict --style
+- [ ] 25-05-PLAN.md — Template loading: [brand.*] headers, captionStyle.enabled, defaults, template-relative paths, engage integer
+- [ ] 25-06-PLAN.md — Argv-list subprocess runner with real errors; progress/ETA formatter
+- [ ] 25-07-PLAN.md — Watermark and intro/outro join filter-graph builders (re-encode to match)
+- [ ] 25-08-PLAN.md — Checkpoint: resume retries failed files, safe load
+- [ ] 25-09-PLAN.md — Batch E2E harness, nimble and test.py wiring
+- [ ] 25-10-PLAN.md — Editor-valid toArgs, legacy syntax notices, unit test rewrite
+- [ ] 25-11-PLAN.md — Per-file brand pipeline: captions -> watermark -> join
+- [ ] 25-12-PLAN.md — Up-front template validator (all fields by name) and plannedOutput
+- [ ] 25-13-PLAN.md — Runner rewrite: engage pre-step, exact -j workers, per-file progress/checkpoint, BatchReport
+- [ ] 25-14-PLAN.md — batch command: --check, exit codes, failure summary, resume-safe post, README
+- [ ] 25-15-PLAN.md — E2E: every template field (SC1)
+- [ ] 25-16-PLAN.md — E2E: brand watermark/intro-outro/captions in output (SC2)
+- [ ] 25-17-PLAN.md — E2E: spaces, real errors, progress, resume, parallel, partial post (SC3-5)
 
 **Success Criteria:**
 
