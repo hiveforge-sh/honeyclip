@@ -1,6 +1,7 @@
-import std/[unittest, strutils]
+import std/[unittest, strutils, os, times]
 import cmds/post
-import social/types
+import social/[types, tokens, auth]
+import http_client
 
 suite "post parseArgs":
   test "upload":
@@ -93,3 +94,37 @@ suite "friendlyError":
   test "passthrough":
     check friendlyError("boom") == "boom"
     check '\n' notin friendlyError("a\nb")
+
+suite "runLogout (WR-04)":
+  proc storeWithAccount(name: string): string =
+    result = getTempDir() / ("honeyclip_t_logout_" & name) / "social-tokens.json"
+    removeDir(parentDir(result))
+    createDir(parentDir(result))
+    var s = loadTokenStore(result)
+    putAccount(s, pYoutube, "main", TokenRecord(accessToken: "AT-LOGOUT",
+                                                refreshToken: "RT-LOGOUT"))
+    saveTokenStore(s)
+
+  test "removes the account under the token lock":
+    let path = storeWithAccount("ok")
+    let m = newMockHttpClient()
+    m.register("POST", "revoke", 200, "")
+    let (c, _) = parseArgs(@["logout", "youtube"])
+    check runLogout(m, c, path) == 0
+    check not getAccount(loadTokenStore(path), pYoutube).found
+    check not dirExists(tokenLockPath(path))
+
+  test "refuses to write while another process holds the token lock":
+    let path = storeWithAccount("busy")
+    let m = newMockHttpClient()
+    m.register("POST", "revoke", 200, "")
+    createDir(tokenLockPath(path))
+    writeFile(tokenLockPath(path) / "owner",
+              $(getTime().toUnix) & " " & $getCurrentProcessId() & " other")
+    putEnv("HONEYCLIP_RETRY_SCALE", "0")
+    let (c, _) = parseArgs(@["logout", "youtube"])
+    expect IOError:
+      discard runLogout(m, c, path)
+    delEnv("HONEYCLIP_RETRY_SCALE")
+    removeDir(tokenLockPath(path))
+    check getAccount(loadTokenStore(path), pYoutube).found

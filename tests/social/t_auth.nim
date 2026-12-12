@@ -204,7 +204,7 @@ suite "ensureAccessToken":
       TokenRecord(accessToken: "o", refreshToken: "old-rt-1234", expiresAt: 1010))
     saveTokenStore(s)
     createDir(path & ".lock.d")
-    writeFile(path & ".lock.d" / "owner", $(getTime().toUnix) & " 1")
+    writeFile(path & ".lock.d" / "owner", $(getTime().toUnix) & " " & $getCurrentProcessId() & " other")
     let m = newMockHttpClient()
     let r = ensureAccessToken(m, pTiktok, "", 1000, path, proc(ms: int) = discard)
     check not r.ok
@@ -279,6 +279,24 @@ suite "runLogin":
     let all = echoed.join("\n")
     check "Logged in to YouTube as account 'default'" in all
     for s in [Sec, Code, At, Rt]: check not all.contains(s)
+
+  test "login saves under the token lock (WR-04)":
+    let path = tmpStore("loginlock")
+    let m = newMockHttpClient()
+    m.register("POST", "oauth2.googleapis.com/token", 200,
+      """{"access_token":"ACCESS-TOKEN-AAA","expires_in":3600}""")
+    createDir(tokenLockPath(path))
+    writeFile(tokenLockPath(path) / "owner",
+              $(getTime().toUnix) & " " & $getCurrentProcessId() & " other")
+    putEnv("HONEYCLIP_RETRY_SCALE", "0")   # the 30 s wait sleeps for 0 ms
+    let r = runLogin(m, LoginOptions(platform: pYoutube, paste: true), 1000,
+      (proc(s: string) = discard), (proc(): string = Code), nil, nil, path)
+    delEnv("HONEYCLIP_RETRY_SCALE")
+    removeDir(tokenLockPath(path))
+    check not r.ok
+    check "updating tokens" in r.err
+    check not fileExists(path)
+    check tokenLockStaleSec > httpTimeoutSec
 
   test "paste bare code is flagged unverified":
     let path = tmpStore("bare")

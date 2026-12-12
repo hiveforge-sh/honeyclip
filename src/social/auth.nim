@@ -11,6 +11,12 @@ const
   formType = "application/x-www-form-urlencoded"
   igDefaultLifeSec = 60'i64 * 24 * 3600
   igRefreshWindowSec = 7'i64 * 24 * 3600
+  httpTimeoutSec* = 300
+    ## Timeout of the client `honeyclip post` builds (timeoutMs = 300_000).
+  tokenLockStaleSec* = 2 * httpTimeoutSec + 30
+    ## Above the worst case of a refresh (up to two requests), so a slow but
+    ## live refresh is never treated as stale and broken by another process.
+  tokenLockWaitMs* = 30_000
 
 type
   LoginOptions* = object
@@ -144,6 +150,25 @@ proc revokeToken*(http: HttpClientLike, a: PlatformAuth, token: string): bool =
   except CatchableError:
     false
 
+# ------------------------------------------------------------ token-store lock
+
+proc tokenLockPath*(storePath: string): string = storePath & ".lock.d"
+
+proc withTokenLock*(storePath: string, body: proc() {.closure.},
+                    sleepFn: SleepFn = defaultSleep) =
+  ## Serialise a load-modify-save of the token file (login, logout, refresh),
+  ## so a concurrent refresh's rotated token is never overwritten.
+  let lock = tokenLockPath(storePath)
+  let dir = parentDir(storePath)
+  if dir.len > 0: createDir(dir)
+  if not acquireLock(lock, tokenLockStaleSec, tokenLockWaitMs, sleepFn):
+    raise newException(IOError,
+      "another honeyclip process is updating tokens; try again")
+  try:
+    body()
+  finally:
+    releaseLock(lock)
+
 # ------------------------------------------------------------ ensureAccessToken
 
 proc ensureAccessToken*(http: HttpClientLike, p: Platform, account: string,
@@ -171,8 +196,8 @@ proc ensureAccessToken*(http: HttpClientLike, p: Platform, account: string,
   proc fresh(r: TokenRecord): bool = r.expiresAt == 0 or r.expiresAt - 60 > nowUnix
   if fresh(got.rec):
     return (true, got.rec.accessToken, got.name, got.rec, "")
-  let lockPath = path & ".lock.d"
-  if not acquireLock(lockPath, 120, 30000, sleepFn):
+  let lockPath = tokenLockPath(path)
+  if not acquireLock(lockPath, tokenLockStaleSec, tokenLockWaitMs, sleepFn):
     result.err = "another honeyclip process is refreshing tokens; try again"
     return
   try:
@@ -232,9 +257,10 @@ proc finishLogin(http: HttpClientLike, a: PlatformAuth, p: Platform, account,
     let path = if storePath.len == 0: socialTokensPath() else: storePath
     if path.len == 0:
       return (false, "cannot locate the token file")
-    var store = loadTokenStore(path)
-    putAccount(store, p, account, rec)
-    saveTokenStore(store)
+    withTokenLock(path, proc() =
+      var store = loadTokenStore(path)     # re-read under the lock
+      putAccount(store, p, account, rec)
+      saveTokenStore(store))
   except CatchableError as e:
     return (false, redact(e.msg, secrets & @[rec.accessToken, rec.refreshToken]))
   echoFn("Logged in to " & platformLabel(p) & " as account '" & account & "'")

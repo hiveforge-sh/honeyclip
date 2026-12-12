@@ -249,8 +249,9 @@ proc runAccounts(): int =
          expiryLine(a.expiresAt, a.platform, now)
   0
 
-proc runLogout(http: HttpClientLike, c: PostCommand): int =
-  var store = loadTokenStore(socialTokensPath())
+proc runLogout*(http: HttpClientLike, c: PostCommand, storePath = ""): int =
+  let path = if storePath.len > 0: storePath else: socialTokensPath()
+  let store = loadTokenStore(path)
   let a = store.getAccount(c.platform, c.account)
   if not a.found:
     stderr.writeLine "Error! no " & platformLabel(c.platform) & " account '" &
@@ -260,8 +261,11 @@ proc runLogout(http: HttpClientLike, c: PostCommand): int =
   if not revokeToken(http, authFor(c.platform), tok):
     echo "Note: could not revoke the token with " & platformLabel(c.platform) &
          "; remove it in the platform's security settings if needed"
-  discard store.removeAccount(c.platform, a.name)
-  store.saveTokenStore()
+  # Re-read under the token lock so a concurrent refresh is not overwritten.
+  withTokenLock(path, proc() =
+    var s = loadTokenStore(path)
+    if s.removeAccount(c.platform, a.name):
+      s.saveTokenStore())
   echo "Logged out of " & platformLabel(c.platform) & " account '" & a.name & "'"
   0
 
