@@ -62,6 +62,38 @@ def whisper_model():
     return p if p.exists() else None
 
 
+REQUIRE_ENV = "HONEYCLIP_REQUIRE_WHISPER"
+
+
+def requires(cond, reason):
+    """Class decorator: skip when `cond` is false, except under
+    HONEYCLIP_REQUIRE_WHISPER=1 (CI), where every test in the class fails
+    loudly instead of the suite going green without them (WR-15)."""
+    if cond:
+        return lambda cls: cls
+    if os.environ.get(REQUIRE_ENV) == "1":
+        def deco(cls):
+            def setUp(self):
+                self.fail(f"missing prerequisite: {reason} ({REQUIRE_ENV}=1)")
+            cls.setUp = setUp
+            return cls
+        return deco
+    return unittest.skip(reason)
+
+
+def frame_rgb(path, t):
+    """(width, height, rgb24 bytes) of the frame at t seconds."""
+    w, h = size(path)
+    r = subprocess.run(
+        [find_ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostdin",
+         "-ss", str(t), "-i", str(path), "-frames:v", "1",
+         "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    if r.returncode != 0 or len(r.stdout) < w * h * 3:
+        raise RuntimeError(f"no frame at t={t}: {r.stderr.decode(errors='replace')}")
+    return w, h, r.stdout
+
+
 def _run(argv, **kw):
     return subprocess.run([str(a) for a in argv], stdin=subprocess.DEVNULL,
                           capture_output=True, encoding="utf-8",

@@ -4,8 +4,8 @@ real batch run and the output media (pixels, streams, duration) carries the bran
 import shutil
 from pathlib import Path
 
-from .harness import (BatchTestBase, RES, make_color_clip, make_logo,
-                      make_speech_clip, region_rgb, whisper_model)
+from .harness import (BatchTestBase, RES, frame_rgb, make_color_clip, make_logo,
+                      make_speech_clip, region_rgb, requires, whisper_model)
 
 import unittest
 
@@ -129,7 +129,7 @@ class BrandTests(_BrandBase):
         self.refused(r, "brand.captionStyle.fontPath", "missing.ttf")
 
 
-@unittest.skipUnless(whisper_model(), "whisper model not installed")
+@requires(whisper_model(), "whisper model not installed")
 class CaptionBrandTests(_BrandBase):
     HEAD = 'edit = "none"\n'
 
@@ -196,6 +196,9 @@ class CaptionBrandTests(_BrandBase):
         ok_lines = [l for l in r.stdout.splitlines() if l.startswith("[batch] OK")]
         na = [l for l in ok_lines if "noaudio.mp4" in l]
         self.assertTrue(na and "captions skipped: no audio" in na[0], self.msg(r))
+        # Whisper writes "(chimes)"-style markers for a tone, never real words.
+        tone = [l for l in ok_lines if "tone.mp4" in l]
+        self.assertTrue(tone and "captions skipped: no speech found" in tone[0], self.msg(r))
         for name in ("noaudio_q.mp4", "tone_q.mp4"):
             f = self.out / name
             self.assertTrue(f.exists(), self.msg(r))
@@ -224,8 +227,38 @@ class CaptionBrandTests(_BrandBase):
         self.assertFalse(rr > 150 and b < 100, f"intro is watermarked: {(rr, g, b)}")
 
 
-@unittest.skipUnless(whisper_model() and find_font(),
-                     "needs a whisper model and a system TTF font")
+def yellow_stats(path, times):
+    """(yellow pixel count, yellow row count) summed over `times`: pixels that
+    read as the #ffff00 caption text (high R and G, low B). The row count is the
+    text's vertical extent, which grows with fontSize."""
+    px = rows = 0
+    for t in times:
+        w, h, data = frame_rgb(path, t)
+        for y in range(h):
+            row = data[y * w * 3:(y + 1) * w * 3]
+            n = sum(1 for i in range(0, len(row), 3)
+                    if row[i] > 170 and row[i + 1] > 170 and row[i + 2] < 110)
+            px += n
+            if n >= 2:
+                rows += 1
+    return px, rows
+
+
+def yellow_mask_diff(a, b, times):
+    """Pixels whose yellow/non-yellow class differs between two renders."""
+    diff = 0
+    for t in times:
+        _, _, da = frame_rgb(a, t)
+        _, _, db = frame_rgb(b, t)
+        for i in range(0, min(len(da), len(db)), 3):
+            ya = da[i] > 170 and da[i + 1] > 170 and da[i + 2] < 110
+            yb = db[i] > 170 and db[i + 1] > 170 and db[i + 2] < 110
+            if ya != yb:
+                diff += 1
+    return diff
+
+
+@requires(whisper_model() and find_font(), "needs a whisper model and a system TTF font")
 class FullFieldBrandTests(_BrandBase):
     def setUp(self):
         super().setUp()
@@ -278,6 +311,37 @@ class FullFieldBrandTests(_BrandBase):
                                                    region_rgb(full, t, x, 222, 40, 18)))
                    for t in self.times for x in range(0, 320, 40))
         self.assertLess(edge, 12, f"captions reach the bottom edge (diff {edge})")
+
+        # WR-15: the style fields themselves must show in the pixels, not just
+        # "something changed at the bottom".
+        # Colour: #ffff00 text is present with captions and absent without.
+        ypx, yrows = yellow_stats(full, self.times)
+        wpx, _ = yellow_stats(wm, self.times)
+        self.assertGreater(ypx, 40, f"no yellow caption text (color ignored?): {ypx} px")
+        self.assertLess(wpx, 5, f"yellow pixels without captions: {wpx}")
+        # Size: fontSize 48 covers clearly more rows than fontSize 24. (Going up
+        # instead does not work at 240p: 48 already wraps to fill the lower half,
+        # so a bigger size cannot add rows.)
+        small = self.run_to(self.WM + self.CAP.replace("fontSize = 48", "fontSize = 24"),
+                            "_small", self.tmp / "small out")
+        _, srows = yellow_stats(small, self.times)
+        self.assertGreater(yrows, srows * 1.4,
+                           f"fontSize 48 not taller than 24 (rows {yrows} vs {srows})")
+        # Font: another TTF renders different glyphs; the same TTF renders the same.
+        other = next((f for f in ("C:/Windows/Fonts/times.ttf",
+                                  "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+                                  "/Library/Fonts/Times New Roman.ttf")
+                      if Path(f).exists()), None)
+        if other is not None:
+            shutil.copyfile(other, self.tpld / "other font.ttf")
+            alt = self.run_to(self.WM + self.CAP.replace("brand font.ttf", "other font.ttf"),
+                              "_alt", self.tmp / "alt out")
+            again = self.run_to(self.WM + self.CAP, "_again", self.tmp / "again out")
+            same = yellow_mask_diff(full, again, self.times)
+            diff = yellow_mask_diff(full, alt, self.times)
+            self.assertLess(same, 20, f"same font rendered differently ({same} px)")
+            self.assertGreater(diff, max(60, 4 * same),
+                               f"fontPath ignored: other font differs by {diff} px")
 
 
 def find_font_pair():
