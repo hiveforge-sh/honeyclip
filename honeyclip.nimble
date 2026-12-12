@@ -146,6 +146,10 @@ task test, "Run unit tests":
       for f in listFiles("tests/social"):
         if f.extractFilename.startsWith("t_") and f.endsWith(".nim"):
           exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r {f}"
+    if dirExists("tests/batch"):
+      for f in listFiles("tests/batch"):
+        if f.extractFilename.startsWith("t_") and f.endsWith(".nim"):
+          exec &"nim c {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --path:src -r {f}"
   else:
     exec &"nim c {flags} -r tests/unit"
     exec &"nim c {flags} --path:src -r tests/unit_broll"
@@ -153,6 +157,10 @@ task test, "Run unit tests":
     exec &"nim c {flags} --path:src -r tests/unit_voice"
     if dirExists("tests/social"):
       for f in listFiles("tests/social"):
+        if f.extractFilename.startsWith("t_") and f.endsWith(".nim"):
+          exec &"nim c {flags} --path:src -r {f}"
+    if dirExists("tests/batch"):
+      for f in listFiles("tests/batch"):
         if f.extractFilename.startsWith("t_") and f.endsWith(".nim"):
           exec &"nim c {flags} --path:src -r {f}"
 

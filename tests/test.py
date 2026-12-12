@@ -780,6 +780,14 @@ def main():
     if social_result.returncode != 0:
         sys.exit(social_result.returncode)
 
+    # Phase 25 - batch and brand E2E
+    print("\nRunning Phase 25 batch and brand E2E...")
+    batch_result = subprocess.run(
+        [sys.executable, str(Path(__file__).parent / "test_batch.py")],
+        capture_output=False)
+    if batch_result.returncode != 0:
+        sys.exit(batch_result.returncode)
+
 
 if __name__ == "__main__":
     main()
