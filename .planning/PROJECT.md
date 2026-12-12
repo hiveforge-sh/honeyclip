@@ -46,19 +46,19 @@ Surface the most engaging moments from any video with a single command — trans
 - ✓ AI Audio Enhancement (DeepFilterNet local, ElevenLabs API, FFmpeg-only fallback) — Phase 22
 - ✓ AI Voice-over (Piper local TTS, ElevenLabs TTS fallback, ducking/replace/track mixing) — Phase 23
 - ✓ Social posting (YouTube, TikTok Direct Post, Instagram Reels; native or queued scheduling; template metadata; batch --post) — Phase 24
+- ✓ Template-based batch processing (every template field works, up-front checks and --check, progress with ETA, --resume retries failures, exit 1 on any failure) — Phases 16, 25
+- ✓ Brand templates in batch (watermark, intro/outro re-encoded to match, burned caption presets) — Phases 19, 25
 
 ### Active
 
 <!-- v2.0 Workflow, Performance & AI Features -->
 
-- [ ] Template-based batch processing (process folder with same settings)
 - [ ] Automatic chapter markers from transcript structure
 - [ ] Preview generation (quick low-res before full render)
 - [ ] GPU acceleration for face detection (CUDA on Linux, Metal on macOS)
 - [ ] Memory optimization for 4K+ content
 - [ ] Virality score exposure with component breakdown
 - [ ] Clip ranking/sorting by engagement score
-- [ ] Brand templates (logo, intro/outro, caption presets)
 - [ ] AI B-Roll generation (ComfyUI local or API)
 
 ### Out of Scope

@@ -9,10 +9,10 @@ Requirements for v2.0 major release. Full OpusClip feature parity with local-fir
 
 ### Batch Processing
 
-- [ ] **BATCH-01**: User can create TOML template files defining processing settings
-- [ ] **BATCH-02**: User can process entire folder with single command using template
-- [ ] **BATCH-03**: User sees progress reporting (file X/N, percentage, ETA)
-- [ ] **BATCH-04**: User can resume failed batch jobs without reprocessing completed files
+- [x] **BATCH-01**: User can create TOML template files defining processing settings
+- [x] **BATCH-02**: User can process entire folder with single command using template
+- [x] **BATCH-03**: User sees progress reporting (file X/N, percentage, ETA)
+- [x] **BATCH-04**: User can resume failed batch jobs without reprocessing completed files
 - [x] **BATCH-05**: Batch processing utilizes multiple CPU cores in parallel
 
 ### Chapter Detection
@@ -46,10 +46,10 @@ Requirements for v2.0 major release. Full OpusClip feature parity with local-fir
 
 ### Brand Templates
 
-- [ ] **BRAND-01**: User can define brand template with logo watermark position
-- [ ] **BRAND-02**: User can define intro/outro clips to prepend/append
-- [ ] **BRAND-03**: User can save caption styling presets (font, color, position)
-- [ ] **BRAND-04**: Brand template applies consistently across batch processing
+- [x] **BRAND-01**: User can define brand template with logo watermark position
+- [x] **BRAND-02**: User can define intro/outro clips to prepend/append
+- [x] **BRAND-03**: User can save caption styling presets (font, color, position)
+- [x] **BRAND-04**: Brand template applies consistently across batch processing
 
 ### AI B-Roll
 
@@ -118,10 +118,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | GPU-03 | Phase 26 (gap from 15) | Pending |
 | MEM-01 | Phase 26 (gap from 15) | Pending |
 | MEM-02 | Phase 26 (gap from 15) | Pending |
-| BATCH-01 | Phase 25 (gap from 16/19) | Pending |
-| BATCH-02 | Phase 25 (gap from 16/19) | Pending |
-| BATCH-03 | Phase 25 (gap from 16/19) | Pending |
-| BATCH-04 | Phase 25 (gap from 16/19) | Pending |
+| BATCH-01 | Phase 25 (gap from 16/19) | Complete |
+| BATCH-02 | Phase 25 (gap from 16/19) | Complete |
+| BATCH-03 | Phase 25 (gap from 16/19) | Complete |
+| BATCH-04 | Phase 25 (gap from 16/19) | Complete |
 | BATCH-05 | Phase 16 | Complete |
 | VIRAL-01 | Phase 17 | Complete |
 | VIRAL-02 | Phase 17 | Complete |
@@ -130,10 +130,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CHAP-02 | Phase 18 | Complete |
 | CHAP-03 | Phase 18 | Complete |
 | CHAP-04 | Phase 18 | Complete |
-| BRAND-01 | Phase 25 (gap from 16/19) | Pending |
-| BRAND-02 | Phase 25 (gap from 16/19) | Pending |
-| BRAND-03 | Phase 25 (gap from 16/19) | Pending |
-| BRAND-04 | Phase 25 (gap from 16/19) | Pending |
+| BRAND-01 | Phase 25 (gap from 16/19) | Complete |
+| BRAND-02 | Phase 25 (gap from 16/19) | Complete |
+| BRAND-03 | Phase 25 (gap from 16/19) | Complete |
+| BRAND-04 | Phase 25 (gap from 16/19) | Complete |
 | PREV-01 | Phase 20 | Complete |
 | PREV-02 | Phase 20 | Pending |
 | BROLL-01 | Phase 21 | Complete |
