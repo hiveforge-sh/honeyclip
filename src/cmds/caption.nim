@@ -15,7 +15,7 @@ Subcommands:
 Common options:
   --input, -i <file>      Input video or JSON transcript
   --transcript, -t <file> Transcript JSON file (if input is video)
-  --style <preset>        Style preset: traditional, modern (default: traditional)
+  --style <preset>        Style preset: traditional, modern, tiktok (default: traditional)
   --highlight             Enable word-by-word highlight effect
 
 Burn options:
@@ -101,6 +101,9 @@ proc parseCaptionStyle*(args: seq[string]): CaptionStyle =
         of "font":
           fontPath = key
         expecting = ""
+
+  if not isKnownCaptionPreset(styleName):
+    error &"Unknown caption style: {styleName}. Choices: " & CaptionPresetNames.join(", ")
 
   # Start with preset
   result = getPreset(styleName)

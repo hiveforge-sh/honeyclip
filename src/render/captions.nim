@@ -82,11 +82,20 @@ proc getDefaultFontPath*(): string =
   else:
     result = ""
 
+const CaptionPresetNames* = ["traditional", "modern", "tiktok"]
+
+proc isKnownCaptionPreset*(name: string): bool =
+  ## True when name (case-insensitive) is one of CaptionPresetNames
+  let n = name.strip().toLowerAscii()
+  for p in CaptionPresetNames:
+    if p == n: return true
+  false
+
 proc getPreset*(name: string): CaptionStyle =
   ## Get predefined caption style
   ## Available presets: "traditional", "modern", "tiktok" (alias for modern)
 
-  case name
+  case name.strip().toLowerAscii()
   of "traditional":
     result = CaptionStyle(
       fontPath: getDefaultFontPath(),
