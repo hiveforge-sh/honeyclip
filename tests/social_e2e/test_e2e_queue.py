@@ -2,6 +2,7 @@
 the run lock, on the real binary with a TikTok mock standing by."""
 
 import json
+import os
 import re
 import shutil
 import unittest
@@ -105,12 +106,39 @@ class QueueE2ETests(TiktokBase):
         lock = self.post_dir / "queue-run.lock.d"
         lock.mkdir()
         import time
-        (lock / "owner").write_text(f"{int(time.time())} 1", encoding="utf-8")
+        # A live holder: this test process's own pid (a dead pid is broken).
+        (lock / "owner").write_text(f"{int(time.time())} {os.getpid()} e2e",
+                                    encoding="utf-8")
         r = self.run_hc("post", "queue", "run")
         self.assertEqual(r.returncode, 0, self.text(r))
         self.assertIn("another queue run is in progress", self.text(r))
         self.assertEqual(self.queue_file.read_bytes(), before)
         self.assertEqual(self.tt.requests, [])
+
+    def test_g_lock_of_crashed_run_is_broken(self):
+        self.queue_post(self.clip_copy())
+        self.make_due()
+        lock = self.post_dir / "queue-run.lock.d"
+        lock.mkdir()
+        import time
+        (lock / "owner").write_text(f"{int(time.time())} 2147483600 dead",
+                                    encoding="utf-8")
+        r = self.run_hc("post", "queue", "run")
+        out = self.text(r)
+        self.assertEqual(r.returncode, 0, out)
+        self.assertEqual(self.load()[0]["state"], "posted")
+        self.assertFalse(lock.exists())
+
+    def test_h_second_at_for_same_clip_is_not_queued_twice(self):
+        clip = self.clip_copy()
+        self.queue_post(clip)
+        r, _ = self.queue_post(clip)
+        self.assertIn("already queued", self.text(r))
+        self.assertEqual(len(self.load()), 1)
+        r, _ = self.queue_post(clip, extra=("--force",))
+        q = self.load()
+        self.assertEqual(len(q), 2)
+        self.assertTrue(q[1]["force"])
 
 
 if __name__ == "__main__":
