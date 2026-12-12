@@ -2,7 +2,7 @@
 
 import std/[json, os, strutils, times, sysrand]
 import checksums/sha2
-import types, schedule
+import types, schedule, filelock
 
 type
   LogEntry* = object
@@ -19,6 +19,12 @@ type
 const
   postLogName = "post-log.json"
   queueName = "post-queue.json"
+  fileLockStaleSec* = 120
+    ## Short "file" locks guard one load-modify-save of the queue or the post
+    ## log; they are held for milliseconds, never across an upload.
+
+var fileLockWaitMs* = 10_000
+  ## How long enqueue/cancel/record wait for a busy queue or post log.
 
 proc sha256File*(path: string): string =
   var ctx = initSha_256()
@@ -33,7 +39,10 @@ proc sha256File*(path: string): string =
 
 proc atomicWrite(path, content: string) =
   createDir(parentDir(path))
-  let tmp = path & ".tmp"
+  # Unique temp name, so two writers never collide on the same .tmp file.
+  var tag = ""
+  for c in urandom(6): tag.add toHex(int(c), 2).toLowerAscii()
+  let tmp = path & "." & tag & ".tmp"
   writeFile(tmp, content)
   when not defined(windows):
     setFilePermissions(tmp, {fpUserRead, fpUserWrite})
@@ -84,19 +93,32 @@ proc findPosted*(log: seq[LogEntry], hash: string, p: Platform,
       return (true, e)
   (false, LogEntry())
 
+proc withFileLock(lock, what: string, body: proc() {.closure.}) =
+  createDir(parentDir(lock))
+  if not acquireLock(lock, fileLockStaleSec, fileLockWaitMs):
+    raise newException(IOError, what & " is busy (another honeyclip process " &
+      "is updating it); try again")
+  try:
+    body()
+  finally:
+    releaseLock(lock)
+
+proc postLogLockPath*(dir: string): string = dir / "post-log.lock.d"
+
 proc recordPosted*(dir: string, e: LogEntry) =
-  var log = loadPostLog(dir)
-  var done = false
-  for x in log.mitems:
-    if x.fileHash == e.fileHash and x.platform == e.platform and
-       x.account == e.account and x.postId == e.postId:
-      x = e
-      done = true
-      break
-  if not done: log.add e
-  var arr = newJArray()
-  for x in log: arr.add toJson(x)
-  atomicWrite(dir / postLogName, pretty(arr))
+  withFileLock(postLogLockPath(dir), postLogName, proc() =
+    var log = loadPostLog(dir)
+    var done = false
+    for x in log.mitems:
+      if x.fileHash == e.fileHash and x.platform == e.platform and
+         x.account == e.account and x.postId == e.postId:
+        x = e
+        done = true
+        break
+    if not done: log.add e
+    var arr = newJArray()
+    for x in log: arr.add toJson(x)
+    atomicWrite(dir / postLogName, pretty(arr)))
 
 # ---- queue ----
 
@@ -105,6 +127,11 @@ proc newQueueId*(): string =
   for c in b: result.add toHex(int(c), 2).toLowerAscii()
 
 proc queueLockPath*(dir: string): string = dir / "queue-run.lock.d"
+  ## Long lock: one `queue run` at a time.
+
+proc queueFileLockPath*(dir: string): string = dir / "queue.lock.d"
+  ## Short lock: every load-modify-save of the queue file (enqueue, cancel,
+  ## and each state change made by a queue run).
 
 proc toJson(e: QueueEntry): JsonNode =
   let p = e.payload
@@ -148,32 +175,47 @@ proc saveQueue*(dir: string, q: seq[QueueEntry]) =
   for x in q: arr.add toJson(x)
   atomicWrite(dir / queueName, pretty(arr))
 
+proc updateQueue*(dir: string,
+                  f: proc(q: var seq[QueueEntry]): bool {.closure.}) =
+  ## Load, modify and save the queue under the queue file lock. `f` returns
+  ## true when it changed something. Raises IOError when the queue stays busy.
+  withFileLock(queueFileLockPath(dir), queueName, proc() =
+    var q = loadQueue(dir)
+    if f(q): saveQueue(dir, q))
+
 proc enqueuePost*(dir: string, e: QueueEntry): string =
   if not isAbsolute(e.path):
     raise newException(ValueError, "queued clip path must be absolute")
-  var q = loadQueue(dir)
   var x = e
   if x.id == "": x.id = newQueueId()
   if x.state == "": x.state = "queued"
   if x.createdAt == "": x.createdAt = toRfc3339Utc(getTime())
-  q.add x
-  saveQueue(dir, q)
+  updateQueue(dir, proc(q: var seq[QueueEntry]): bool =
+    q.add x
+    true)
   x.id
 
 proc cancelQueued*(dir, id: string): tuple[ok: bool, msg: string] =
-  var q = loadQueue(dir)
-  var hits: seq[int]
-  for i, x in q:
-    if x.id == id or (id.len >= 4 and x.id.startsWith(id)):
-      hits.add i
-  if hits.len == 0: return (false, "no queued post with id " & id)
-  if hits.len > 1: return (false, "id " & id & " is ambiguous")
-  if q[hits[0]].state != "queued":
-    return (false, "post " & q[hits[0]].id & " is " & q[hits[0]].state &
-            ", only queued posts can be cancelled")
-  q[hits[0]].state = "cancelled"
-  saveQueue(dir, q)
-  (true, "cancelled " & q[hits[0]].id)
+  var res: tuple[ok: bool, msg: string]
+  updateQueue(dir, proc(q: var seq[QueueEntry]): bool =
+    var hits: seq[int]
+    for i, x in q:
+      if x.id == id or (id.len >= 4 and x.id.startsWith(id)):
+        hits.add i
+    if hits.len == 0:
+      res = (false, "no queued post with id " & id)
+      return false
+    if hits.len > 1:
+      res = (false, "id " & id & " is ambiguous")
+      return false
+    if q[hits[0]].state != "queued":
+      res = (false, "post " & q[hits[0]].id & " is " & q[hits[0]].state &
+             ", only queued posts can be cancelled")
+      return false
+    q[hits[0]].state = "cancelled"
+    res = (true, "cancelled " & q[hits[0]].id)
+    true)
+  res
 
 proc dueEntries*(q: seq[QueueEntry], now: Time): seq[int] =
   for i, x in q:

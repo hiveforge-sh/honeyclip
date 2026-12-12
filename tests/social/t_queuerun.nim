@@ -170,3 +170,67 @@ suite "listPosts / cancelQueue":
     check cancelQueue(d, "zzzz") == 1
     check cancelQueue(d, "cc22") == 1
     check "Error!" in joined()
+
+suite "queue writes during a run (CR-02)":
+  test "a cancel during the run stops that entry from posting":
+    let dir = tmpDir("qc1")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    let b = mkClip(dir, "b.mp4", "bbb")
+    discard enqueuePost(dir, entry(c.path, c.hash, -20, id = "first1"))
+    discard enqueuePost(dir, entry(b.path, b.hash, -10, pInstagram, id = "second2"))
+    var d = mkDeps(dir)
+    var cancelled = false
+    d.publish = proc(p: Platform, tok: TokenResult, path: string,
+        payload: PostPayload, facts: ClipFacts, onPostId: OnPostId): UploadOutcome =
+      inc publishCalls
+      if not cancelled:
+        # The user cancels the second post while the first is uploading.
+        check cancelQueued(dir, "second2").ok
+        cancelled = true
+      UploadOutcome(ok: true, postId: "id-" & $p, link: "https://x/" & $p)
+    check runQueue(d) == 0
+    check publishCalls == 1
+    let q = loadQueue(dir)
+    check q[0].state == "posted"
+    check q[1].state == "cancelled"
+    check "skipping" in joined()
+  test "a post --at during the run is not lost":
+    let dir = tmpDir("qc2")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "run1"))
+    var d = mkDeps(dir)
+    d.publish = proc(p: Platform, tok: TokenResult, path: string,
+        payload: PostPayload, facts: ClipFacts, onPostId: OnPostId): UploadOutcome =
+      inc publishCalls
+      discard enqueuePost(dir, entry(c.path, c.hash, 3600, pInstagram, id = "new1"))
+      UploadOutcome(ok: true, postId: "id-" & $p, link: "https://x/" & $p)
+    check runQueue(d) == 0
+    let q = loadQueue(dir)
+    check q.len == 2
+    check q[0].id == "run1" and q[0].state == "posted"
+    check q[1].id == "new1" and q[1].state == "queued"
+  test "enqueue and cancel refuse to write while the queue file is busy":
+    let dir = tmpDir("qc3")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, 3600, id = "busy1"))
+    createDir(queueFileLockPath(dir))
+    writeFile(queueFileLockPath(dir) / "owner",
+              $(getTime().toUnix) & " " & $getCurrentProcessId() & " other")
+    let saved = fileLockWaitMs
+    fileLockWaitMs = 0
+    expect IOError:
+      discard enqueuePost(dir, entry(c.path, c.hash, 7200, id = "busy2"))
+    expect IOError:
+      discard cancelQueued(dir, "busy1")
+    fileLockWaitMs = saved
+    removeDir(queueFileLockPath(dir))
+    let q = loadQueue(dir)
+    check q.len == 1 and q[0].state == "queued"
+  test "no temp files or file locks are left behind":
+    let dir = tmpDir("qc4")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "tmp1"))
+    check runQueue(mkDeps(dir)) == 0
+    for k, f in walkDir(dir):
+      check not f.endsWith(".tmp")
+      check not f.endsWith(".lock.d")

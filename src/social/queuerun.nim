@@ -15,25 +15,62 @@ proc say(d: RunnerDeps, s: string) =
 proc short(s: string): string =
   if s.len > 8: s[0 ..< 8] else: s
 
+proc claimQueued(d: RunnerDeps, id: string,
+                 f: proc(x: var QueueEntry) {.closure.}): bool =
+  ## Apply `f` to entry `id` under the queue file lock, but only while it is
+  ## still queued (a concurrent `queue cancel` wins). False when it is not.
+  var ok = false
+  updateQueue(d.dataDir, proc(q: var seq[QueueEntry]): bool =
+    for x in q.mitems:
+      if x.id == id and x.state == "queued":
+        f(x)
+        ok = true
+        return true
+    false)
+  ok
+
+proc updateEntry(d: RunnerDeps, id: string, f: proc(x: var QueueEntry) {.closure.}) =
+  ## Apply `f` to entry `id` under the queue file lock (re-read first).
+  updateQueue(d.dataDir, proc(q: var seq[QueueEntry]): bool =
+    for x in q.mitems:
+      if x.id == id:
+        f(x)
+        return true
+    false)
+
+proc currentEntry(d: RunnerDeps, id: string): tuple[found: bool, e: QueueEntry] =
+  for x in loadQueue(d.dataDir):
+    if x.id == id: return (true, x)
+
 proc runQueueLocked(d: RunnerDeps): int =
-  var q = loadQueue(d.dataDir)
-  let reset = resetStaleUploading(q, d.now(), lockStaleSec)
-  if reset > 0: saveQueue(d.dataDir, q)
-  let due = dueEntries(q, d.now())
-  if due.len == 0:
+  # The queue file is never held in memory across an upload: every change is
+  # a short locked re-read + update of one entry, so a concurrent
+  # `queue cancel` or `post --at` is never overwritten (CR-02).
+  var dueIds: seq[string]
+  updateQueue(d.dataDir, proc(q: var seq[QueueEntry]): bool =
+    result = resetStaleUploading(q, d.now(), lockStaleSec) > 0
+    for i in dueEntries(q, d.now()): dueIds.add q[i].id)
+  if dueIds.len == 0:
     say d, "no posts are due"
     return 0
   var failed = 0
   var posted = 0
-  for i in due:
-    var e = q[i]
+  var skipped = 0
+  for id in dueIds:
+    let cur = currentEntry(d, id)
+    if not cur.found or cur.e.state != "queued":
+      say d, id & ": " & (if cur.found: "now " & cur.e.state else: "removed") &
+        ", skipping"
+      inc skipped
+      continue
+    let e = cur.e
     let label = platformLabel(e.platform) & " " & e.id
     # Late notice (D-08): post anyway, but say so.
     try:
-      let due = parseRfc3339(e.dueAt)
-      if (d.now() - due).inSeconds > lateNoticeSec:
-        say d, label & ": posting late, it was due " & formatLocal(due) &
-          " (late by " & lateBy(due, d.now()) & ")"
+      let dueAt = parseRfc3339(e.dueAt)
+      if (d.now() - dueAt).inSeconds > lateNoticeSec:
+        say d, label & ": posting late, it was due " & formatLocal(dueAt) &
+          " (late by " & lateBy(dueAt, d.now()) & ")"
     except CatchableError:
       discard
     # Re-verify the clip (T-24-10).
@@ -47,27 +84,38 @@ proc runQueueLocked(d: RunnerDeps): int =
       except CatchableError as ex:
         bad = "cannot read clip: " & ex.msg
     if bad != "":
-      q[i].state = "failed"
-      q[i].lastError = bad
-      saveQueue(d.dataDir, q)
-      say d, label & ": failed - " & bad
-      inc failed
+      if claimQueued(d, id, proc(x: var QueueEntry) =
+          x.state = "failed"
+          x.lastError = bad):
+        say d, label & ": failed - " & bad
+        inc failed
+      else:
+        say d, label & ": cancelled meanwhile, skipping"
+        inc skipped
       continue
     # Dedupe against the post log (T-24-11).
     let dup = findPosted(loadPostLog(d.dataDir), e.fileHash, e.platform, e.account)
     if dup.found and dup.entry.state == "posted":
-      q[i].state = "posted"
-      q[i].postId = dup.entry.postId
-      q[i].link = dup.entry.link
-      saveQueue(d.dataDir, q)
-      say d, label & ": already posted " & dup.entry.link & ", not uploading again"
-      inc posted
+      if claimQueued(d, id, proc(x: var QueueEntry) =
+          x.state = "posted"
+          x.postId = dup.entry.postId
+          x.link = dup.entry.link):
+        say d, label & ": already posted " & dup.entry.link & ", not uploading again"
+        inc posted
+      else:
+        say d, label & ": cancelled meanwhile, skipping"
+        inc skipped
       continue
-    # Mark uploading before publishing so a crash is detectable.
-    q[i].state = "uploading"
-    q[i].startedAt = toRfc3339Utc(d.now())
-    q[i].attempts = e.attempts + 1
-    saveQueue(d.dataDir, q)
+    # Claim it (queued -> uploading) before publishing, so a crash is
+    # detectable and a cancel that arrives first prevents the upload.
+    let startedAt = toRfc3339Utc(d.now())
+    if not claimQueued(d, id, proc(x: var QueueEntry) =
+        x.state = "uploading"
+        x.startedAt = startedAt
+        x.attempts = x.attempts + 1):
+      say d, label & ": cancelled meanwhile, skipping"
+      inc skipped
+      continue
     var r: PostResult
     try:
       r = publishOne(d, e.platform, e.account, e.path, e.fileHash, e.payload,
@@ -76,20 +124,22 @@ proc runQueueLocked(d: RunnerDeps): int =
       r = PostResult(platform: e.platform, account: e.account,
                      status: rsFailed, message: ex.msg)
     if r.status == rsPosted:
-      q[i].state = "posted"
-      q[i].postId = r.postId
-      q[i].link = r.link
-      q[i].lastError = ""
+      updateEntry(d, id, proc(x: var QueueEntry) =
+        x.state = "posted"
+        x.postId = r.postId
+        x.link = r.link
+        x.lastError = "")
       inc posted
       say d, label & ": posted " & r.link
     else:
-      q[i].state = "failed"
-      q[i].lastError = r.message
-      if r.postId != "": q[i].postId = r.postId
+      updateEntry(d, id, proc(x: var QueueEntry) =
+        x.state = "failed"
+        x.lastError = r.message
+        if r.postId != "": x.postId = r.postId)
       inc failed
       say d, label & ": failed - " & r.message
-    saveQueue(d.dataDir, q)
-  say d, "queue run done: " & $posted & " posted, " & $failed & " failed"
+  say d, "queue run done: " & $posted & " posted, " & $failed & " failed" &
+    (if skipped > 0: ", " & $skipped & " skipped" else: "")
   if failed > 0: 1 else: 0
 
 proc runQueue*(d: RunnerDeps): int =
