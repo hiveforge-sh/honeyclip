@@ -4060,21 +4060,23 @@ suite "Checkpoint":
     check state.totalFiles == 10
     check state.completed.len == 0
     check state.failed.len == 0
-    check state.templatePath == "template.toml"
-    check state.inputPath == "/videos"
+    # Stored absolute and normalised so resume matches any spelling (WR-08).
+    check state.templatePath == canonPath("template.toml")
+    check state.inputPath == canonPath("/videos")
     check state.startTime > 0.0
 
   test "markCompleted updates state":
     var state = newCheckpoint("template.toml", "/videos", 5)
     state.markCompleted("file1.mp4")
     check state.completed.len == 1
-    check "file1.mp4" in state.completed
+    check state.isCompleted("file1.mp4")
+    check state.completed[0] == canonPath("file1.mp4")
 
   test "markFailed updates state":
     var state = newCheckpoint("template.toml", "/videos", 5)
     state.markFailed("bad.mp4", "codec error")
     check state.failed.len == 1
-    check state.failed[0].path == "bad.mp4"
+    check state.failed[0].path == canonPath("bad.mp4")
     check state.failed[0].error == "codec error"
 
   test "pendingFiles retries failed files and skips completed":
