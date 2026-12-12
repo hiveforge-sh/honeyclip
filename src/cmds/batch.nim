@@ -135,7 +135,15 @@ proc main*(cArgs: seq[string]) =
   let outputDir = if args.outputDir != "": args.outputDir else: tmpl.outputDir
   let inputRoot = if dirExists(args.inputPath): args.inputPath
                   else: parentDir(args.inputPath)
-  let files = filterBatchInputs(findVideoFiles(args.inputPath), inputRoot, outputDir,
+  # A missing input or an unreadable folder is a usage problem: one Error!
+  # line and exit 2, never a traceback (WR-10).
+  var found: seq[string]
+  try:
+    found = findVideoFiles(args.inputPath)
+  except OSError, IOError:
+    echo &"Error! {getCurrentExceptionMsg()}"
+    quit 2
+  let files = filterBatchInputs(found, inputRoot, outputDir,
                                 tmpl.outputSuffix, tmpl.outputFormat)
   if files.len == 0:
     echo &"Error! No video files found at: {args.inputPath}"

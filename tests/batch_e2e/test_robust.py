@@ -151,6 +151,15 @@ class ResumeParallelTests(_Base):
         for n in n1:
             self.assertAlmostEqual(duration(o1 / n), duration(o2 / n), delta=0.05)
 
+    def test_missing_input_is_usage_error(self):
+        # WR-10: a missing input path is one Error! line and exit 2, no traceback.
+        r = self.run_hc("batch", self.tmp / "no such dir", "--template",
+                        self.write_template(TPL))
+        self.assertEqual(r.returncode, 2, self.msg(r))
+        self.assertIn("Error! Path does not exist", r.stdout, self.msg(r))
+        self.assertNotIn("unhandled exception", r.stdout + r.stderr, self.msg(r))
+        self.assertNotIn("Traceback", r.stdout + r.stderr, self.msg(r))
+
     def test_jobs_zero_auto(self):
         copy_testsrc("a.mp4", self.inp)
         r = self.run_hc("batch", self.inp, "--template", self.write_template(TPL),
