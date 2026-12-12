@@ -137,31 +137,54 @@ proc resolveVoicesDir*(pathOverride: string = ""): string =
     let base = if xdg != "": xdg else: getHomeDir() / ".local" / "share"
     result = base / "honeyclip" / "voices"
 
-proc safeConfig(pathOverride: string): HoneyclipConfig =
+type ConfigError* = object of ValueError
+  ## config.toml exists but cannot be parsed.
+
+proc loadConfigStrict*(pathOverride: string = ""): HoneyclipConfig =
+  ## Like loadConfig, but a config.toml that exists and cannot be parsed raises
+  ## ConfigError ("cannot read config.toml: <reason>") instead of being
+  ## silently replaced by defaults. Used by the social-posting settings, where
+  ## a silent fallback would move the post log and queue and turn off dedupe.
+  let path = if pathOverride != "": pathOverride else: configPath()
+  if path == "" or not fileExists(path):
+    return
   try:
-    result = loadConfig(pathOverride)
-  except CatchableError:
-    discard
+    result = Toml.loadFile(path, HoneyclipConfig)
+  except CatchableError as e:
+    # Never include the full path (reveals home dir / username).
+    var reason = e.msg.replace(path, "config.toml").replace("\r\n", " ").replace('\n', ' ')
+    if reason.len > 300: reason = reason[0 ..< 300] & "..."
+    raise newException(ConfigError, "cannot read config.toml: " & reason)
+
+proc safeConfig(pathOverride: string): HoneyclipConfig =
+  loadConfigStrict(pathOverride)
 
 proc resolveSocialClient*(platform: string, pathOverride: string = ""): tuple[id, secret: string] =
   ## Client id/secret: env first (per field), then config.toml. Never logged.
-  let cfg = safeConfig(pathOverride)
+  ## config.toml is only read when a field is missing from the environment;
+  ## a broken config.toml then raises ConfigError.
   case platform.toLowerAscii()
   of "youtube":
     result.id = getEnv("HONEYCLIP_YOUTUBE_CLIENT_ID")
     result.secret = getEnv("HONEYCLIP_YOUTUBE_CLIENT_SECRET")
-    if result.id == "": result.id = cfg.youtube.clientId
-    if result.secret == "": result.secret = cfg.youtube.clientSecret
+    if result.id == "" or result.secret == "":
+      let cfg = safeConfig(pathOverride)
+      if result.id == "": result.id = cfg.youtube.clientId
+      if result.secret == "": result.secret = cfg.youtube.clientSecret
   of "tiktok":
     result.id = getEnv("HONEYCLIP_TIKTOK_CLIENT_KEY")
     result.secret = getEnv("HONEYCLIP_TIKTOK_CLIENT_SECRET")
-    if result.id == "": result.id = cfg.tiktok.clientKey
-    if result.secret == "": result.secret = cfg.tiktok.clientSecret
+    if result.id == "" or result.secret == "":
+      let cfg = safeConfig(pathOverride)
+      if result.id == "": result.id = cfg.tiktok.clientKey
+      if result.secret == "": result.secret = cfg.tiktok.clientSecret
   of "instagram":
     result.id = getEnv("HONEYCLIP_INSTAGRAM_APP_ID")
     result.secret = getEnv("HONEYCLIP_INSTAGRAM_APP_SECRET")
-    if result.id == "": result.id = cfg.instagram.appId
-    if result.secret == "": result.secret = cfg.instagram.appSecret
+    if result.id == "" or result.secret == "":
+      let cfg = safeConfig(pathOverride)
+      if result.id == "": result.id = cfg.instagram.appId
+      if result.secret == "": result.secret = cfg.instagram.appSecret
   else:
     raise newException(ValueError, "unknown platform '" & platform &
       "' (expected: youtube, tiktok, instagram)")

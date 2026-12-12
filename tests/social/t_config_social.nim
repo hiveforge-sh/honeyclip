@@ -70,3 +70,35 @@ suite "social config":
     let p = writeCfg("i.toml", "[elevenlabs]\napiKey = \"k\"\n")
     check resolveElevenlabsKey(p) == "k"
     check resolveSocialClient("youtube", p) == (id: "", secret: "")
+
+suite "broken config.toml is an error, not a silent fallback (WR-07)":
+  setup: clearEnv()
+  teardown:
+    clearEnv()
+    removeDir(tmp)
+  test "post data dir":
+    let p = writeCfg("bad1.toml", "[post]\ndataDir = \"C:/mine\"\n[post\n")
+    var msg = ""
+    try:
+      discard resolvePostDataDir(p)
+      check false
+    except ConfigError as e:
+      msg = e.msg
+    check msg.startsWith("cannot read config.toml: ")
+    check tmp notin msg
+    check '\n' notin msg
+  test "env HONEYCLIP_POST_DIR still wins without reading the file":
+    let p = writeCfg("bad2.toml", "this is = = not toml")
+    putEnv("HONEYCLIP_POST_DIR", "/from/env")
+    check resolvePostDataDir(p) == "/from/env"
+  test "client credentials":
+    let p = writeCfg("bad3.toml", "[tiktok\nclientKey = \"x\"\n")
+    expect ConfigError:
+      discard resolveSocialClient("tiktok", p)
+    putEnv("HONEYCLIP_TIKTOK_CLIENT_KEY", "k")
+    putEnv("HONEYCLIP_TIKTOK_CLIENT_SECRET", "s")
+    check resolveSocialClient("tiktok", p) == (id: "k", secret: "s")
+  test "other social settings":
+    let p = writeCfg("bad4.toml", "[instagram]\napiVersion = \n")
+    expect ConfigError: discard resolveInstagramApiVersion(p)
+    expect ConfigError: discard resolveRedirect("tiktok", p)

@@ -1,6 +1,7 @@
 import std/[strformat, strutils, os, times]
 import ../log
 import ../http_client
+import ../config as hcconfig
 import ../batch/[templates, discover, runner, checkpoint]
 import ../social/[types, runner as postrunner, batchpost, probe]
 
@@ -141,8 +142,12 @@ proc main*(cArgs: seq[string]) =
       quit 2
     for w in planned.warnings:
       echo &"[batch] Warning: {w}"
-    let code = runBatchPosts(planned.opts,
-      defaultDeps(newLazyHttpClient(timeoutMs = 300_000), factsFromMedia),
-      postDryRun, yes)
+    var deps: postrunner.RunnerDeps
+    try:
+      deps = defaultDeps(newLazyHttpClient(timeoutMs = 300_000), factsFromMedia)
+    except hcconfig.ConfigError as e:
+      echo &"Error! {e.msg}"
+      quit 1
+    let code = runBatchPosts(planned.opts, deps, postDryRun, yes)
     if code != 0:
       quit code
