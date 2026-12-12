@@ -128,3 +128,25 @@ suite "runLogout (WR-04)":
     delEnv("HONEYCLIP_RETRY_SCALE")
     removeDir(tokenLockPath(path))
     check getAccount(loadTokenStore(path), pYoutube).found
+
+suite "logout leaves no secrets behind (WR-06)":
+  test "no file in the config folder still holds the removed tokens":
+    let path = getTempDir() / "honeyclip_t_logout_bak" / "social-tokens.json"
+    removeDir(parentDir(path))
+    createDir(parentDir(path))
+    var s = loadTokenStore(path)
+    putAccount(s, pTiktok, "main", TokenRecord(accessToken: "AT-GONE-1",
+                                               refreshToken: "RT-GONE-1"))
+    saveTokenStore(s)
+    putAccount(s, pYoutube, "keep", TokenRecord(accessToken: "AT-KEEP"))
+    saveTokenStore(s)                          # a second save used to leave a .bak
+    let m = newMockHttpClient()
+    m.register("POST", "revoke", 500, "")      # revoke fails: token still valid
+    let (c, _) = parseArgs(@["logout", "tiktok"])
+    check runLogout(m, c, path) == 0
+    for k, f in walkDir(parentDir(path)):
+      if fileExists(f):
+        let body = readFile(f)
+        check "RT-GONE-1" notin body
+        check "AT-GONE-1" notin body
+    check getAccount(loadTokenStore(path), pYoutube, "keep").found

@@ -11,13 +11,21 @@ suite "secret file":
   teardown:
     removeDir(tdir)
 
-  test "atomic write keeps bak":
+  test "atomic write keeps no backup of old secrets (WR-06)":
     let p = tdir / "s.json"
     writeSecretFileAtomic(p, "one")
     check readFile(p) == "one"
     writeSecretFileAtomic(p, "two")
     check readFile(p) == "two"
-    check readFile(p & ".bak") == "one"
+    check not fileExists(p & ".bak")
+    for k, f in walkDir(tdir):
+      check not f.endsWith(".tmp")
+
+  test "a .bak left by an older version is removed":
+    let p = tdir / "s.json"
+    writeFile(p & ".bak", "OLD-REFRESH-TOKEN")
+    writeSecretFileAtomic(p, "new")
+    check not fileExists(p & ".bak")
 
   test "stale tmp replaced":
     let p = tdir / "s.json"

@@ -1,7 +1,7 @@
 ## Owner-only token store with named accounts (D-03, D-04).
 ## Never logs or echoes token material.
 
-import std/[os, osproc, streams, json, algorithm]
+import std/[os, osproc, streams, json, algorithm, sysrand, strutils]
 import types
 import ../config
 
@@ -34,20 +34,28 @@ proc hardenOwnerOnly*(path: string): bool =
       result = false
 
 proc writeSecretFileAtomic*(path, content: string) =
-  ## tmp is created and hardened BEFORE content lands; previous file kept as .bak.
+  ## tmp is created and hardened BEFORE content lands, then renamed over the
+  ## file (the rename protects against torn writes). No backup copy is kept:
+  ## a .bak would leave a logged-out account's or a rotated refresh token on
+  ## disk (WR-06); a .bak left by older versions is removed.
   let dir = parentDir(path)
   if dir.len > 0: createDir(dir)
-  let tmp = path & ".tmp"
+  var tag = ""
+  for c in urandom(6): tag.add toHex(int(c), 2).toLowerAscii()
+  let tmp = path & "." & tag & ".tmp"
   let bak = path & ".bak"
-  if fileExists(tmp): removeFile(tmp)
   writeFile(tmp, "")
   if not hardenOwnerOnly(tmp): warnHardenOnce()
-  writeFile(tmp, content)
-  if fileExists(path):
-    copyFile(path, bak)
-    if not hardenOwnerOnly(bak): warnHardenOnce()
-  moveFile(tmp, path)
+  try:
+    writeFile(tmp, content)
+    moveFile(tmp, path)
+  except CatchableError:
+    try: removeFile(tmp) except CatchableError: discard
+    raise
   if not hardenOwnerOnly(path): warnHardenOnce()
+  for old in [bak, path & ".tmp"]:           # leftovers of older versions
+    if fileExists(old):
+      try: removeFile(old) except CatchableError: discard
 
 # ---------------------------------------------------------------- store
 

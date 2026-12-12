@@ -180,7 +180,7 @@ suite "ensureAccessToken":
     check r.account == "main"
     check m.calls.len == 0
 
-  test "tiktok refresh persists rotation and bak before returning":
+  test "tiktok refresh persists rotation before returning":
     let path = tmpStore("rotate")
     var s = loadTokenStore(path)
     putAccount(s, pTiktok, "default",
@@ -194,7 +194,7 @@ suite "ensureAccessToken":
     check r.token == "new-at-1"
     let s2 = loadTokenStore(path)
     check getAccount(s2, pTiktok).rec.refreshToken == "new-rt-1234"
-    check readFile(path & ".bak").contains("old-rt-1234")
+    check not fileExists(path & ".bak")          # no copy of the old token (WR-06)
     check not dirExists(path & ".lock.d")
 
   test "lock contention":
