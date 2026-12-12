@@ -409,3 +409,42 @@ suite "runLogin":
       path)
     check r.ok
     check opened == 0
+
+suite "no redirects on token requests (WR-11)":
+  setup: setCreds()
+
+  test "exchange: a 307 is an error and the body is sent only once":
+    let m = newMockHttpClient()
+    m.registerEx("POST", "oauth2.googleapis.com/token", 307, "",
+                 @[("Location", "http://evil.example/steal")])
+    let r = exchangeCode(m, authFor(pYoutube), "yt-id", Sec, Code, "VERIF",
+                         "http://127.0.0.1:1/", 1000)
+    check not r.ok
+    check "HTTP 307" in r.err
+    check not r.err.contains(Sec)
+    check m.requests.len == 1
+    check m.requests[0].meth == "POST"
+    check m.requests[0].url.startsWith("https://oauth2.googleapis.com/")
+    var ct = ""
+    for (k, v) in m.requests[0].headers:
+      if k == "Content-Type": ct = v
+    check ct == "application/x-www-form-urlencoded"
+    check m.callCount("POST", "evil.example") == 0
+
+  test "refresh: a 308 is an error, the record is unchanged":
+    let m = newMockHttpClient()
+    m.registerEx("POST", "open.tiktokapis.com", 308, "",
+                 @[("Location", "https://evil.example/")])
+    let rec = TokenRecord(accessToken: "o", refreshToken: Rt, expiresAt: 10)
+    let r = refreshAccessToken(m, authFor(pTiktok), "tt-key", Sec, rec, 1000)
+    check not r.ok
+    check r.rec.refreshToken == Rt
+    check m.requests.len == 1
+    check not r.err.contains(Rt)
+
+  test "revoke: a redirect counts as failure":
+    let m = newMockHttpClient()
+    m.registerEx("POST", "oauth2.googleapis.com/revoke", 302, "",
+                 @[("Location", "https://evil.example/")])
+    check not revokeToken(m, authFor(pYoutube), "TOK")
+    check m.requests.len == 1

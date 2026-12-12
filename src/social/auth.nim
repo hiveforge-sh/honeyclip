@@ -57,7 +57,13 @@ proc secretsOf(clientSecret, a, b, c: string): seq[string] =
 
 proc postForm(http: HttpClientLike, url: string, fields: openArray[(string, string)]
              ): tuple[status: int, j: JsonNode] =
-  let r = http.post(url, formBody(fields), formType)
+  ## request() never follows redirects, so a 3xx from the token endpoint comes
+  ## back as an error status and the body (client_secret, refresh_token, code,
+  ## code_verifier) is never re-sent to the Location host (WR-11).
+  let r = http.request("POST", url, formBody(fields),
+                       @[(key: "Content-Type", val: formType)])
+  if r.statusCode in 300 .. 399:
+    return (r.statusCode, nil)
   var j: JsonNode = nil
   try:
     j = parseJson(r.body)
@@ -145,7 +151,9 @@ proc revokeToken*(http: HttpClientLike, a: PlatformAuth, token: string): bool =
   ## Best effort; the caller ignores failure. Instagram has no revoke endpoint.
   if a.revokeUrl.len == 0 or token.len == 0: return true
   try:
-    let r = http.post(a.revokeUrl, encodeQuery([("token", token)]), formType)
+    # No redirects: a 3xx is a failure and the token is not re-sent (WR-11).
+    let r = http.request("POST", a.revokeUrl, encodeQuery([("token", token)]),
+                         @[(key: "Content-Type", val: formType)])
     r.statusCode in 200 .. 299
   except CatchableError:
     false
