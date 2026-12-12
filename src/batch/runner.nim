@@ -135,7 +135,9 @@ proc processOneFile(inputFile: string, tmpl: BatchTemplate, inputRoot: string, o
   var args = tmpl.toArgs()
 
   # Prepend input file and append output
-  var fullArgs = @[inputFile] & args & @["-o", outputPath]
+  # --no-open: a batch must never launch the default media player for each
+  # output (unattended runs, and test temp dirs that are deleted afterwards).
+  var fullArgs = @[inputFile] & args & @["-o", outputPath, "--no-open"]
 
   # Get honeyclip executable path
   let exePath = getAppFilename()
