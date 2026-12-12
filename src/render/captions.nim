@@ -9,6 +9,7 @@
 import std/[strformat, strutils, os, random, osproc]
 import ../transcript/grouping
 import ../util/exe
+import ./fontname
 
 type
   CaptionPosition* = enum
@@ -22,7 +23,9 @@ type
 
     # Font settings
     fontPath*: string        # Full path to TTF/OTF file
-    fontName*: string        # Font name for NLE export
+    fontName*: string        # Font name for NLE export and the ASS Style line
+    fontFile*: string        # Font file the user chose (--font): the ASS burn
+                             # loads exactly this file ("" = system font fontName)
     fontSize*: int           # Font size in pixels (48-72 typical)
 
     # Colors
@@ -325,11 +328,34 @@ proc escapeFilterPath*(path: string): string =
   result = result.replace(":", "\\:")
   result = result.replace("'", "\\'")
 
-proc buildASSFilter*(assPath: string): string =
+proc buildASSFilter*(assPath: string, fontsDir = ""): string =
   ## Build FFmpeg ass filter string
   ## Example output: "ass=filename='C\\:/temp/captions.ass'"
+  ## With fontsDir, libass also loads the fonts in that directory (CR-03).
   let escapedPath = escapeFilterPath(assPath)
   result = &"ass=filename='{escapedPath}'"
+  if fontsDir.len > 0:
+    result.add &":fontsdir='{escapeFilterPath(fontsDir)}'"
+
+proc fontsDirFor*(assTempFile: string): string =
+  ## Private font directory that goes with one ASS temp file.
+  assTempFile & ".fonts"
+
+proc stageCaptionFont*(style: var CaptionStyle, fontsDir: string) =
+  ## Makes the ASS burn use exactly style.fontFile (CR-03): copies it alone into
+  ## fontsDir (libass reads every file in a fonts dir, so never point it at the
+  ## user's folder) and names its family in the Style line.
+  ## Raises ValueError when the file is missing or its name cannot be read.
+  if style.fontFile.len == 0: return
+  if not fileExists(style.fontFile):
+    raise newException(ValueError, &"font file not found: {style.fontFile}")
+  let family = fontFamilyName(style.fontFile)
+  if family.len == 0:
+    raise newException(ValueError,
+      &"could not read the font name from {style.fontFile} (use a .ttf, .otf or .ttc file)")
+  createDir(fontsDir)
+  copyFile(style.fontFile, fontsDir / extractFilename(style.fontFile))
+  style.fontName = family
 
 proc escapeDrawtextText*(text: string): string =
   ## Escape text for drawtext filter
@@ -411,20 +437,34 @@ proc prepareCaptionFilter*(captions: seq[Caption], config: CaptionBurnConfig): t
   # Generate and write ASS content
   var style = config.style
   style.highlightEnabled = config.useHighlight
+  var fontsDir = ""
+  if style.fontFile.len > 0:
+    fontsDir = fontsDirFor(tempFile)
+    try:
+      stageCaptionFont(style, fontsDir)
+    except CatchableError:
+      try: removeDir(fontsDir)
+      except CatchableError: discard
+      raise
   let assContent = generateASS(captions, style, config.width, config.height)
   writeFile(tempFile, assContent)
 
   # Build filter string
-  let filterString = buildASSFilter(tempFile)
+  let filterString = buildASSFilter(tempFile, fontsDir)
 
   result = (filterString, tempFile)
 
 proc cleanupCaptionTemp*(tempFile: string) =
-  ## Remove temp ASS file
+  ## Remove temp ASS file (and its private font directory, if any)
   ## Ignores errors if file doesn't exist
   try:
     if fileExists(tempFile):
       removeFile(tempFile)
+  except:
+    discard
+  try:
+    if dirExists(fontsDirFor(tempFile)):
+      removeDir(fontsDirFor(tempFile))
   except:
     discard
 

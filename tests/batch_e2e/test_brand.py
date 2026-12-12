@@ -251,3 +251,68 @@ class FullFieldBrandTests(_BrandBase):
         self.assertGreater(b, 200, f"top-right should stay blue: {(r, g, b)}")
         d = self.caption_diff(wm, full, self.times, "bottom")
         self.assertGreater(d, 25, f"styled captions not burned at the bottom (diff {d})")
+
+
+def find_font_pair():
+    """Two visibly different system fonts (sans, serif), or None."""
+    for a, b in (("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/times.ttf"),
+                 ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"),
+                 ("/Library/Fonts/Arial.ttf", "/Library/Fonts/Times New Roman.ttf")):
+        if Path(a).exists() and Path(b).exists():
+            return a, b
+    return None
+
+
+@unittest.skipUnless(find_font_pair(), "needs two system TTF fonts")
+class CaptionFontTests(_BrandBase):
+    """CR-03: `caption burn --font` (and so brand.captionStyle.fontPath) renders with
+    that exact file. No whisper needed: the transcript is written by hand."""
+
+    def setUp(self):
+        super().setUp()
+        self.clip = make_color_clip(self.inp / "blue.mp4", "blue", "640x360", 25, 2.0, "mono44")
+        self.tr = self.tmp / "t.json"
+        words = [{"text": w, "start_ms": s, "end_ms": s + 600, "confidence": 0.9,
+                  "speaker": 0}
+                 for w, s in (("Hamburgefonstiv", 0), ("quick", 600), ("WAVY", 1200))]
+        import json
+        self.tr.write_text(json.dumps({"language": "en", "duration_ms": 2000,
+                                       "words": words}), encoding="utf-8")
+        sans, serif = find_font_pair()
+        self.fd = self.tmp / "font dir"
+        self.fd.mkdir()
+        self.sans = self.fd / "brand sans.ttf"
+        self.serif = self.fd / "brand serif.ttf"
+        shutil.copyfile(sans, self.sans)
+        shutil.copyfile(serif, self.serif)
+
+    def burn(self, font, name):
+        out = self.out / name
+        self.out.mkdir(parents=True, exist_ok=True)
+        r = self.run_hc("caption", "burn", "-i", self.clip, "-t", self.tr, "-o", out,
+                        "--position", "center", "--font", font)
+        self.ok(r)
+        return out
+
+    def test_font_file_changes_rendering(self):
+        a = self.burn(self.sans, "sans.mp4")
+        a2 = self.burn(self.sans, "sans2.mp4")
+        b = self.burn(self.serif, "serif.mp4")
+        times = [0.3, 0.9]
+        same = self.caption_diff(a, a2, times, "centre")
+        diff = self.caption_diff(a, b, times, "centre")
+        # Tile means are coarse: Arial vs Times measures ~20 here, a repeat run 0.
+        self.assertLess(same, 3, f"same font should render the same (diff {same})")
+        self.assertGreater(diff, 8, f"a different --font file rendered the same (diff {diff})")
+        # The private font dir next to the ASS temp file is cleaned up.
+        self.assertEqual(sorted(p.name for p in self.fd.iterdir()),
+                         ["brand sans.ttf", "brand serif.ttf"])
+
+    def test_unreadable_font_is_refused(self):
+        bad = self.fd / "bad.ttf"
+        bad.write_bytes(b"not a font")
+        r = self.run_hc("caption", "burn", "-i", self.clip, "-t", self.tr,
+                        "-o", self.out / "x.mp4", "--font", bad)
+        self.assertNotEqual(r.returncode, 0, self.msg(r))
+        self.assertIn("font name", r.stdout + r.stderr, self.msg(r))

@@ -137,6 +137,7 @@ proc parseCaptionStyle*(args: seq[string]): CaptionStyle =
     result.backgroundBox = false
   if fontPath != "":
     result.fontPath = fontPath
+    result.fontFile = fontPath  # the ASS burn loads exactly this file (CR-03)
   result.highlightEnabled = highlight
 
 proc loadTranscriptFromJSON*(path: string): Transcript =
@@ -256,7 +257,11 @@ proc runCaptionBurn(args: seq[string]) =
 
   # Burn captions
   conwrite(&"Burning captions into {outputPath}...")
-  let exitCode = burnCaptions(inputPath, outputPath, captions, config)
+  var exitCode = 0
+  try:
+    exitCode = burnCaptions(inputPath, outputPath, captions, config)
+  except ValueError as e:
+    error e.msg
 
   if exitCode == 0:
     conwrite("")

@@ -123,6 +123,13 @@ suite "brand, whisper, outputs":
     check validateAll(t, ctxOk).has("brand.captionStyle.position")
     t.brand.captionStyle = CaptionStyleConfig(enabled: true, fontPath: tmp / "f.ttf")
     check validateAll(t, ctxOk).has("brand.captionStyle.fontPath")
+    # CR-03: an existing file that is not a readable font is refused up front.
+    writeFile(tmp / "notafont.ttf", "x")
+    t.brand.captionStyle = CaptionStyleConfig(enabled: true, fontPath: tmp / "notafont.ttf")
+    check "font name" in validateAll(t, ctxOk).msgOf("brand.captionStyle.fontPath")
+    if fileExists("C:/Windows/Fonts/arial.ttf"):
+      t.brand.captionStyle = CaptionStyleConfig(enabled: true, fontPath: "C:/Windows/Fonts/arial.ttf")
+      check not validateAll(t, ctxOk).has("brand.captionStyle.fontPath")
     t.brand.captionStyle = CaptionStyleConfig(enabled: true, preset: "modern", color: "#FFAA00")
     check validateAll(t, ctxOk).problems.len == 0
     r = validateAll(t, ValidateCtx(whisperFilter: false, whisperModel: "x"))

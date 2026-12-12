@@ -42,6 +42,7 @@ proc toCaptionStyle*(overrides: CaptionOverrides): CaptionStyle =
   # Apply overrides
   if overrides.fontPath != "":
     result.fontPath = overrides.fontPath
+    result.fontFile = overrides.fontPath
 
   if overrides.fontSize > 0:
     result.fontSize = overrides.fontSize

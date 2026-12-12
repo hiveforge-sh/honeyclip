@@ -14,6 +14,7 @@ import ../src/cmds/transcript as transcriptCmd
 import ../src/cmds/caption as captionCmd
 import ../src/cmds/engagement as engagementCmd
 import ../src/render/captions
+import ../src/render/fontname
 import ../src/analyze/engagement_types
 import ../src/analyze/hooks
 import ../src/analyze/clips
@@ -655,6 +656,65 @@ test "caption-prepareCaptionFilter":
   # Cleanup
   cleanupCaptionTemp(tempFile)
   check not fileExists(tempFile)
+
+proc firstSystemFont(names: openArray[string]): string =
+  for n in names:
+    for d in ["C:/Windows/Fonts", "/usr/share/fonts/truetype/dejavu",
+              "/Library/Fonts", "/System/Library/Fonts/Supplemental"]:
+      if fileExists(d / n): return d / n
+  ""
+
+test "caption-fontFamilyName (CR-03)":
+  check fontFamilyName("/no/such/font.ttf") == ""
+  let tmpNot = getTempDir() / "hc_not_a_font.ttf"
+  writeFile(tmpNot, "not a font at all")
+  check fontFamilyName(tmpNot) == ""
+  removeFile(tmpNot)
+  let arial = firstSystemFont(["arial.ttf", "Arial.ttf"])
+  if arial != "": check fontFamilyName(arial) == "Arial"
+  let times = firstSystemFont(["times.ttf", "Times New Roman.ttf"])
+  if times != "": check fontFamilyName(times) == "Times New Roman"
+  let dejavu = firstSystemFont(["DejaVuSans.ttf"])
+  if dejavu != "": check fontFamilyName(dejavu) == "DejaVu Sans"
+
+test "caption-prepareCaptionFilter loads the --font file (CR-03)":
+  let font = firstSystemFont(["times.ttf", "Times New Roman.ttf", "DejaVuSans.ttf"])
+  if font == "":
+    skip()
+  else:
+    var transcript = newTranscript()
+    transcript.addWord(newWord("Hello", 0, 500, 0.9))
+    let captions = groupIntoCaptions(transcript)
+    var style = captionCmd.parseCaptionStyle(@["--font", font])
+    check style.fontFile == font
+    let config = CaptionBurnConfig(style: style, width: 640, height: 360)
+    let (filter, tempFile) = prepareCaptionFilter(captions, config)
+    let dir = fontsDirFor(tempFile)
+    # libass gets a private dir holding only that font, and the Style names it.
+    check ":fontsdir='" in filter
+    check escapeFilterPath(dir) in filter
+    check fileExists(dir / extractFilename(font))
+    var n = 0
+    for k, f in walkDir(dir): inc n
+    check n == 1
+    let content = readFile(tempFile)
+    check ("Style: Default," & fontFamilyName(font) & ",") in content
+    check "Arial Bold" notin content
+    cleanupCaptionTemp(tempFile)
+    check not dirExists(dir)
+    # Without --font: no fontsdir, the preset's system font name.
+    let (f2, t2) = prepareCaptionFilter(captions,
+      CaptionBurnConfig(style: getPreset("traditional"), width: 640, height: 360))
+    check "fontsdir" notin f2
+    cleanupCaptionTemp(t2)
+    # An unreadable font is refused, and nothing is left behind.
+    let bad = getTempDir() / "hc bad font.ttf"
+    writeFile(bad, "nope")
+    var bs = getPreset("traditional")
+    bs.fontFile = bad
+    expect ValueError:
+      discard prepareCaptionFilter(captions, CaptionBurnConfig(style: bs, width: 640, height: 360))
+    removeFile(bad)
 
 # NLE Caption Export Tests
 

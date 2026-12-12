@@ -10,6 +10,7 @@ import ../analyze/presets
 import ../palet/lexer
 import ../palet/edit
 import ../brand/styles
+import ../render/fontname
 import ./templates
 import ./discover
 
@@ -159,6 +160,9 @@ proc validateBrand(tmpl: BatchTemplate, ctx: ValidateCtx, r: var ValidationRepor
     if c.fontSize < 0:
       r.problems.add(("brand.captionStyle.fontSize", "must not be negative"))
     checkFile(r, "brand.captionStyle.fontPath", c.fontPath)
+    if c.fontPath != "" and fileExists(c.fontPath) and fontFamilyName(c.fontPath) == "":
+      r.problems.add(("brand.captionStyle.fontPath",
+        "could not read a font name from " & c.fontPath & " (use a .ttf, .otf or .ttc file)"))
     if not ctx.whisperFilter:
       r.problems.add(("brand.captionStyle", "captions need the whisper filter in this build"))
     if ctx.whisperModel == "":
