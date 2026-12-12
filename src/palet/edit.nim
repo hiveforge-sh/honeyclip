@@ -56,7 +56,7 @@ proc parseThres(val: string): float32 =
   if result < 0 or result > 1:
     error &"Threshold not in range: {val} ({result})"
 
-proc parseFloatInRange(val: string, min, max: float32): float32 {.raises:[].} =
+proc parseFloatInRange(val: string, min, max: float32): float32 =
   try:
     result = parseFloat(val)
   except ValueError:

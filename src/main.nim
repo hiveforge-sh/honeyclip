@@ -454,6 +454,7 @@ For full options: honeyclip --help
           args.engageThreshold = parsed.threshold
           args.engagePreset = (if value in Presets: value else: "")
         # else use default threshold 50.0 already set in mainArgs
+        continue  # fully handled: must not fall through to args.input = key
       elif key.startsWith("--"):
         error(&"Unknown option: {key}")
 
