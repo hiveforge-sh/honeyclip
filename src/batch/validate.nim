@@ -1,6 +1,6 @@
 ## Up-front batch template validation (D-11). Every problem is listed by field
 ## and the editor's own parsers are reused so batch and editor cannot drift.
-import std/[os, strutils]
+import std/[os, strutils, tables]
 import ../log
 import ../ffmpeg
 import ../exportkinds
@@ -202,13 +202,28 @@ proc samePath(a, b: string): bool =
   else:
     x == y
 
+proc pathKey(p: string): string =
+  result = normalizedPath(absolutePath(p))
+  when defined(windows):
+    result = result.toLowerAscii()
+
 proc checkOutputs*(files: seq[string], tmpl: BatchTemplate,
     inputRoot, outputDir: string): seq[Problem] =
+  ## Refuses an output that would overwrite its own input, and two inputs that
+  ## would write the same output (CR-01): parallel workers would race on one
+  ## file and its brand temps, and the second result would clobber the first.
   result = @[]
+  var seen = initTable[string, string]()
   for f in files:
     let planned = plannedOutput(f, inputRoot, outputDir, tmpl.outputSuffix, tmpl.outputFormat)
     if samePath(planned, f):
       result.add(("outputSuffix", "output would overwrite the input " & f))
+    let k = pathKey(planned)
+    if k in seen:
+      result.add(("output", seen[k] & " and " & f & " would both write " & planned &
+        " (rename one, or change outputFormat/outputSuffix)"))
+    else:
+      seen[k] = f
 
 proc formatProblems*(r: ValidationReport): string =
   var lines: seq[string] = @[]

@@ -159,6 +159,27 @@ suite "brand, whisper, outputs":
     check checkOutputs(@[inp], BatchTemplate(), tmp, "")[0].field == "outputSuffix"
     check inp in checkOutputs(@[inp], BatchTemplate(), tmp, "")[0].msg
     check checkOutputs(@[inp], BatchTemplate(outputSuffix: "_e"), tmp, "").len == 0
+  test "checkOutputs rejects shared outputs (CR-01)":
+    let a = tmp / "clip.mov"
+    let b = tmp / "clip.mp4"
+    let c = tmp / "clip.mkv"
+    # Different extensions kept: no collision.
+    check checkOutputs(@[a, b], BatchTemplate(outputSuffix: "_e"), tmp, "").len == 0
+    # Same container: both map to clip_e.mp4.
+    var ps = checkOutputs(@[a, b], BatchTemplate(outputSuffix: "_e", outputFormat: "mp4"), tmp, "")
+    check ps.len == 1
+    check ps[0].field == "output"
+    check a in ps[0].msg and b in ps[0].msg and "clip_e.mp4" in ps[0].msg
+    # Every collision is listed.
+    ps = checkOutputs(@[a, b, c], BatchTemplate(outputSuffix: "_e", outputFormat: "mp4"), tmp, "")
+    check ps.len == 2
+    # NLE kinds collide too, also under an output dir.
+    ps = checkOutputs(@[a, b], BatchTemplate(outputSuffix: "_e", outputFormat: "premiere"),
+                      tmp, tmp / "out")
+    check ps.len == 1 and "clip_e.xml" in ps[0].msg
+    # Different folders do not collide.
+    check checkOutputs(@[tmp / "x" / "clip.mov", tmp / "y" / "clip.mp4"],
+      BatchTemplate(outputSuffix: "_e", outputFormat: "mp4"), tmp, tmp / "out").len == 0
   test "outputSuffix separators":
     for s in ["/x", "\\x", "a/b", "..x", "a..b"]:
       check validateAll(BatchTemplate(outputSuffix: s), ctxOk).has("outputSuffix")
