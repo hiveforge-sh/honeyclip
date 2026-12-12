@@ -126,11 +126,11 @@ proc main*(cArgs: seq[string]) =
     jobs: jobs,
     resume: resume
   )
-  let results = runBatch(config)
+  let report = runBatch(config)
 
   if postFlag or tmpl.post.enabled:
     var outputs: seq[BatchOutput]
-    for r in results:
+    for r in report.completed:
       if r.success and r.outputPath != "":
         outputs.add (input: r.path, output: r.outputPath)
     if outputs.len == 0:

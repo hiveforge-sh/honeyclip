@@ -1,11 +1,17 @@
-import std/[os, strformat, strutils, cpuinfo, times, osproc, random]
+## Batch runner: per-file pipeline (engage pre-step -> edit -> brand steps) as
+## argv-list subprocesses, exactly `-j` workers, per-file progress and
+## checkpointing, and a BatchReport for the posting handoff.
+
+import std/[os, strformat, strutils, cpuinfo, times, atomics, locks]
 import malebolgia
 import ./templates
 import ./checkpoint
 import ./discover
-import ../log
+import ./exec
+import ./progress
+import ./brandsteps
 import ../util/exe
-import ../brand/[watermark, concat]
+import ../exportkinds
 
 type
   BatchConfig* = object
@@ -14,6 +20,10 @@ type
     outputDir*: string
     jobs*: int
     resume*: bool
+    templatePath*: string
+    exePath*: string          ## "" means getAppFilename()
+    whisperModel*: string
+    progressWrite*: WriteProc ## nil = stdout (test hook)
 
   BatchResult* = object
     path*: string
@@ -21,242 +31,178 @@ type
     error*: string
     durationMs*: int64
     outputPath*: string
+    startedAt*, endedAt*: float
 
-proc findFFmpegPath(): string =
-  ## FFmpeg executable via util/exe (never the current directory).
-  ffmpegBin()
+  BatchReport* = object
+    results*: seq[BatchResult]    ## this run's results, in input order
+    completed*: seq[BatchResult]  ## every completed input (this and earlier runs)
+    failed*: seq[BatchResult]
+    failedCount*, total*: int
 
-proc applyWatermark(outputPath: string, tmpl: BatchTemplate): bool =
-  ## Apply watermark overlay to output video as post-processing
-  ## Returns true on success or if no watermark needed, false on failure
-  if not tmpl.brand.watermark.enabled or tmpl.brand.watermark.imagePath == "":
-    return true  # Nothing to do
+proc engageArgs*(input: string, tmpl: BatchTemplate): seq[string] =
+  result = @["engage", input, "-q"]
+  if tmpl.noFaces: result.add "--no-faces"
+  if tmpl.noTranscript: result.add "--no-transcript"
 
-  let imagePath = tmpl.brand.watermark.imagePath
-  if not fileExists(imagePath):
-    echo &"[batch] Warning: Watermark image not found: {imagePath}"
-    return true  # Skip watermark, don't fail
-
-  let position = parseWatermarkPosition(tmpl.brand.watermark.position)
-  let filter = buildWatermarkFilter(
-    imagePath,
-    position,
-    tmpl.brand.watermark.offsetX,
-    tmpl.brand.watermark.offsetY,
-    tmpl.brand.watermark.scale,
-    tmpl.brand.watermark.opacity
-  )
-
-  if filter == "":
-    return true
-
-  # Build FFmpeg command for watermark overlay
-  randomize()
-  let tempOutput = outputPath & &".wm_{rand(100000..999999)}.tmp"
-  let ffmpegPath = findFFmpegPath()
-
-  if ffmpegPath == "":
-    echo "[batch] Warning: FFmpeg not found, cannot apply watermark"
-    return true  # Skip watermark, don't fail
-
-  let cmd = &"\"{ffmpegPath}\" -y -i \"{outputPath}\" -i \"{imagePath}\" -filter_complex \"{filter}\" -c:a copy \"{tempOutput}\""
-
-  let (output, exitCode) = execCmdEx(cmd)
-  if exitCode == 0:
-    removeFile(outputPath)
-    moveFile(tempOutput, outputPath)
-    return true
-  else:
-    if fileExists(tempOutput):
-      removeFile(tempOutput)
-    echo &"[batch] Warning: Watermark failed: {output}"
-    return false
-
-proc applyIntroOutro(outputPath: string, tmpl: BatchTemplate): bool =
-  ## Apply intro/outro concatenation to output video as post-processing
-  ## Returns true on success or if no intro/outro needed, false on failure
-  if tmpl.brand.introOutro.introPath == "" and tmpl.brand.introOutro.outroPath == "":
-    return true  # Nothing to do
-
-  # Build concat list
-  let concatListPath = buildConcatList(
-    tmpl.brand.introOutro.introPath,
-    outputPath,
-    tmpl.brand.introOutro.outroPath
-  )
-
-  # Build FFmpeg concat command
-  randomize()
-  let tempOutput = outputPath & &".concat_{rand(100000..999999)}.tmp"
-  let ffmpegPath = findFFmpegPath()
-
-  if ffmpegPath == "":
-    echo "[batch] Warning: FFmpeg not found, cannot apply intro/outro"
-    cleanupConcatList(concatListPath)
-    return true  # Skip concat, don't fail
-
-  let cmd = &"\"{ffmpegPath}\" -y -f concat -safe 0 -i \"{concatListPath}\" -c copy \"{tempOutput}\""
-
-  let (output, exitCode) = execCmdEx(cmd)
-
-  # Cleanup concat list
-  cleanupConcatList(concatListPath)
-
-  if exitCode == 0:
-    removeFile(outputPath)
-    moveFile(tempOutput, outputPath)
-    return true
-  else:
-    if fileExists(tempOutput):
-      removeFile(tempOutput)
-    echo &"[batch] Warning: Intro/outro concat failed: {output}"
-    return false
-
-proc processOneFile(inputFile: string, tmpl: BatchTemplate, inputRoot: string, outputDir: string): BatchResult =
-  ## Process a single file using the template settings
-  let startTime = cpuTime()
-
-  # Generate output path
-  let outputExt = if tmpl.outputFormat != "": "." & tmpl.outputFormat else: ""
-  let outputPath = generateOutputPath(
-    inputFile,
-    inputRoot,
-    outputDir,
-    tmpl.outputSuffix,
-    outputExt
-  )
-
-  # Create output directory if it doesn't exist
-  let outDir = parentDir(outputPath)
-  if not dirExists(outDir):
-    createDir(outDir)
-
-  # Build CLI args from template
-  var args = tmpl.toArgs()
-
-  # Prepend input file and append output
-  # --no-open: a batch must never launch the default media player for each
-  # output (unattended runs, and test temp dirs that are deleted afterwards).
-  var fullArgs = @[inputFile] & args & @["-o", outputPath, "--no-open"]
-
-  # Get honeyclip executable path
-  let exePath = getAppFilename()
-
-  # Build command
-  let cmd = exePath & " " & fullArgs.join(" ")
-
-  # Execute as subprocess
+proc engageFresh*(input: string): bool =
+  ## True when <dir>/<stem>.engage.json exists and is not older than the input.
+  let (dir, name, _) = splitFile(input)
+  let p = if dir.len == 0: name & ".engage.json" else: dir / (name & ".engage.json")
   try:
-    let (output, exitCode) = execCmdEx(cmd)
+    result = fileExists(p) and fileExists(input) and
+      getLastModificationTime(p) >= getLastModificationTime(input)
+  except CatchableError:
+    result = false
 
-    let duration = int64((cpuTime() - startTime) * 1000)
+proc editorArgs*(input, output: string, tmpl: BatchTemplate): seq[string] =
+  result = tmpl.toArgs() & @["-o", output, "--no-open", "--progress", "none", "-q", input]
 
-    if exitCode == 0:
-      # Main processing succeeded - apply brand post-processing
+proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
+                     exePath, whisperModel: string): BatchResult =
+  let started = epochTime()
+  var output = ""
+  proc finish(ok: bool, err: string): BatchResult =
+    let ended = epochTime()
+    BatchResult(path: input, success: ok, error: err, outputPath: output,
+                durationMs: max(1'i64, int64((ended - started) * 1000)),
+                startedAt: started, endedAt: ended)
+  try:
+    output = plannedOutput(input, inputRoot, outputDir, tmpl.outputSuffix,
+                           tmpl.outputFormat)
+    createDir(parentDir(output))
 
-      # Apply watermark overlay (if configured)
-      discard applyWatermark(outputPath, tmpl)
+    if tmpl.engage != "" and not engageFresh(input):
+      let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl))
+      if ec != 0:
+        return finish(false, "engage: " & errorTail(eo))
 
-      # Apply intro/outro concatenation (if configured)
-      discard applyIntroOutro(outputPath, tmpl)
+    let (o, c) = runCaptured(exePath, editorArgs(input, output, tmpl))
+    if c != 0:
+      return finish(false, "edit: " & errorTail(o))
+    if not fileExists(output):
+      return finish(false, "edit: no output produced (" & errorTail(o) & ")")
 
-      result = BatchResult(
-        path: inputFile,
-        success: true,
-        error: "",
-        durationMs: duration,
-        outputPath: outputPath
-      )
-    else:
-      result = BatchResult(
-        path: inputFile,
-        success: false,
-        error: &"Exit code {exitCode}: {output}",
-        durationMs: duration,
-        outputPath: outputPath
-      )
+    if not isNleKind(tmpl.outputFormat):
+      let r = runBrandSteps(output, tmpl.brand,
+        BrandCtx(exePath: exePath, ffmpeg: ffmpegBin(), whisperModel: whisperModel))
+      if not r.ok:
+        return finish(false, r.step & ": " & r.err)
+    result = finish(true, "")
   except CatchableError as e:
-    let duration = int64((cpuTime() - startTime) * 1000)
-    result = BatchResult(
-      path: inputFile,
-      success: false,
-      error: e.msg,
-      durationMs: duration,
-      outputPath: outputPath
-    )
+    result = finish(false, e.msg)
 
-proc runBatch*(config: BatchConfig): seq[BatchResult] {.discardable.} =
-  ## Main batch orchestrator; returns this run's results in processing order
-  # Discover files
-  let allFiles = findVideoFiles(config.inputPath)
+type
+  SharedCtx = object
+    files: seq[string]
+    tmpl: BatchTemplate
+    inputRoot, outputDir, exePath, whisperModel, cpPath: string
+    next: Atomic[int]
+    results: seq[BatchResult]
+    state: CheckpointState
+    progress: BatchProgress
 
-  # Determine checkpoint path
-  let cpPath = checkpointPath(config.inputPath)
+proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
+  while true:
+    let i = ctx.next.fetchAdd(1)
+    if i >= ctx.files.len: break
+    let r = processOneFile(ctx.files[i], ctx.tmpl, ctx.inputRoot, ctx.outputDir,
+                           ctx.exePath, ctx.whisperModel)
+    acquire(ctx.progress.lock)
+    try:
+      ctx.results[i] = r
+      if r.success: ctx.state.markCompleted(r.path)
+      else: ctx.state.markFailed(r.path, r.error)
+      try:
+        ctx.state.saveCheckpoint(ctx.cpPath)
+      except CatchableError:
+        discard
+    finally:
+      release(ctx.progress.lock)
+    fileDone(addr ctx.progress, extractFilename(r.path), r.success,
+             r.durationMs.float / 1000.0, r.error)
 
-  # Handle resume
-  var state: CheckpointState
-  var filesToProcess: seq[string]
-
-  if config.resume and hasCheckpoint(config.inputPath):
-    # Load existing checkpoint
-    state = loadCheckpoint(cpPath)
-    filesToProcess = state.pendingFiles(allFiles)
-
-    let completed = state.completed.len
-    let failed = state.failed.len
-    let pending = filesToProcess.len
-
-    echo &"[batch] Resuming: {pending} files remaining ({completed} completed, {failed} failed)"
-  else:
-    if config.resume and not hasCheckpoint(config.inputPath):
-      echo "[batch] No checkpoint found. Starting from scratch."
-
-    # Create new checkpoint (use inputPath as templatePath placeholder)
-    state = newCheckpoint("", config.inputPath, allFiles.len)
-    filesToProcess = allFiles
-
-  if filesToProcess.len == 0:
-    echo "[batch] No files to process."
-    state.printSummary()
-    return @[]
-
-  # Determine worker count
-  let workers = if config.jobs == 0: cpuinfo.countProcessors() else: config.jobs
-
-  # Determine output directory
+proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
+  ## Runs the batch; returns this run's results plus every completed input.
   let outputDir = if config.outputDir != "": config.outputDir else: config.tmpl.outputDir
+  let inputRoot = if dirExists(config.inputPath): config.inputPath
+                  else: parentDir(config.inputPath)
+  let exePath = if config.exePath != "": config.exePath else: getAppFilename()
+  let suffix = config.tmpl.outputSuffix
+  let fmt = config.tmpl.outputFormat
 
-  # Determine input root for path generation
-  let inputRoot = if dirExists(config.inputPath): config.inputPath else: parentDir(config.inputPath)
+  let allFiles = filterBatchInputs(findVideoFiles(config.inputPath), inputRoot,
+                                   outputDir, suffix, fmt)
+  let cpPath = checkpointPath(config.inputPath)
+  let isDone = proc (p: string): bool {.closure.} =
+    fileExists(plannedOutput(p, inputRoot, outputDir, suffix, fmt))
 
-  echo &"[batch] Processing {filesToProcess.len} files with {workers} worker(s)"
+  var state: CheckpointState
+  var pending: seq[string]
+  var loaded = false
+  if config.resume:
+    loaded = tryLoadCheckpoint(cpPath, state)
+    if not loaded:
+      if fileExists(cpPath):
+        echo "[batch] Checkpoint unreadable; starting from scratch."
+      else:
+        echo "[batch] No checkpoint found. Starting from scratch."
+  if loaded:
+    pending = state.pendingFiles(allFiles, isDone)
+    var retry = 0
+    for f in pending:
+      for fr in state.failed:
+        if fr.path == f:
+          inc retry
+          break
+    echo &"[batch] Resuming: {pending.len} files remaining ({state.completed.len} completed, {retry} to retry)"
+  else:
+    state = newCheckpoint(config.templatePath, config.inputPath, allFiles.len)
+    pending = allFiles
+  state.totalFiles = allFiles.len
 
-  # Process files in chunks for checkpoint granularity
-  let chunkSize = max(1, workers * 2)
-  var processedCount = state.completed.len + state.failed.len
+  if pending.len == 0:
+    echo "[batch] No files to process."
+  else:
+    var workers = if config.jobs <= 0: cpuinfo.countProcessors() else: config.jobs
+    workers = max(1, min(workers, min(pending.len, ThreadPoolSize)))
+    echo &"[batch] Processing {pending.len} files with {workers} worker(s)"
 
-  for chunkStart in countup(0, filesToProcess.len - 1, chunkSize):
-    let chunkEnd = min(chunkStart + chunkSize, filesToProcess.len)
-    let chunk = filesToProcess[chunkStart ..< chunkEnd]
+    let ctx = createShared(SharedCtx)
+    ctx.files = pending
+    ctx.tmpl = config.tmpl
+    ctx.inputRoot = inputRoot
+    ctx.outputDir = outputDir
+    ctx.exePath = exePath
+    ctx.whisperModel = config.whisperModel
+    ctx.cpPath = cpPath
+    ctx.results = newSeq[BatchResult](pending.len)
+    ctx.state = state
+    initProgress(addr ctx.progress, pending.len)
+    if config.progressWrite != nil:
+      ctx.progress.write = config.progressWrite
+    ctx.next.store(0)
 
-    var results = newSeq[BatchResult](chunk.len)
     var m = createMaster()
     m.awaitAll:
-      for i, file in chunk:
-        m.spawn processOneFile(file, config.tmpl, inputRoot, outputDir) -> results[i]
+      for w in 0 ..< workers:
+        m.spawn workerLoop(ctx)
 
-    # Update checkpoint after chunk
-    for r in results:
-      if r.success:
-        state.markCompleted(r.path)
-        echo &"[batch] [{processedCount + 1}/{state.totalFiles}] Completed: {extractFilename(r.path)} ({r.durationMs / 1000:.1f}s)"
-      else:
-        state.markFailed(r.path, r.error)
-        echo &"[batch] [{processedCount + 1}/{state.totalFiles}] Failed: {extractFilename(r.path)} - {r.error}"
-      processedCount += 1
+    result.results = ctx.results
+    state = ctx.state
+    deinitProgress(addr ctx.progress)
+    reset(ctx[])
+    freeShared(ctx)
 
+    for r in result.results:
+      if not r.success: result.failed.add r
+    result.failedCount = result.failed.len
+
+  for p in state.completed:
+    if p in allFiles and isDone(p):
+      result.completed.add BatchResult(path: p, success: true,
+        outputPath: plannedOutput(p, inputRoot, outputDir, suffix, fmt))
+  result.total = allFiles.len
+  try:
     state.saveCheckpoint(cpPath)
-    result.add results
-
-  # Print summary
-  state.printSummary()
+  except CatchableError:
+    discard
