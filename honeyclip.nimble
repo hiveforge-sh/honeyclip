@@ -28,6 +28,11 @@ var enableCuda = getEnv("ENABLE_CUDA").len > 0 and not defined(macosx)
 
 var flags = ""
 flags &= "-d:ssl "
+when defined(windows):
+  # Without sslVersion, Nim 2.2 on Windows x64 loads only the OpenSSL 1.1 names
+  # (libssl-1_1-x64.dll). Pin OpenSSL 3 so the binary loads the
+  # libssl-3-x64.dll / libcrypto-3-x64.dll pair that copyOpenSslDlls() bundles.
+  flags &= "-d:sslVersion=3-x64 "
 if not disableVpx:
   flags &= "-d:enable_vpx "
 if not disableSvtAv1:
@@ -85,6 +90,45 @@ proc copyOpenSslDlls() =
     echo "WARNING: OpenSSL 3 DLLs (libssl-3-x64.dll, libcrypto-3-x64.dll) not found."
     echo "  honeyclip.exe needs them beside it or on PATH to start."
     echo "  Set HONEYCLIP_OPENSSL_DIR to a folder containing them and rerun nimble make."
+
+proc copyCaBundle() =
+  ## On Windows, Nim's TLS looks for cacert.pem beside the exe, then in each
+  ## PATH folder (std/ssl_certs). Nothing provides one on a clean machine, so
+  ## every HTTPS call would fail with "No SSL/TLS CA certificates found".
+  ## Copy a CA bundle next to honeyclip.exe as cacert.pem.
+  ## Search order: HONEYCLIP_CA_BUNDLE (a file), HONEYCLIP_OPENSSL_DIR
+  ## (cacert.pem / ca-bundle.crt in it or in ../etc/ssl/certs), then Git for
+  ## Windows' <Git>\mingw64\etc\ssl\certs\ca-bundle.crt.
+  when defined(windows):
+    var candidates: seq[string] = @[]
+    let explicit = getEnv("HONEYCLIP_CA_BUNDLE")
+    if explicit.len > 0:
+      candidates.add explicit
+    let override = getEnv("HONEYCLIP_OPENSSL_DIR")
+    if override.len > 0:
+      candidates.add override / "cacert.pem"
+      candidates.add override / "ca-bundle.crt"
+      candidates.add override.parentDir / "etc" / "ssl" / "certs" / "ca-bundle.crt"
+    let (gitExe, gitCode) = gorgeEx("where git")
+    if gitCode == 0:
+      for line in gitExe.splitLines:
+        let g = line.strip
+        if g.len > 0:
+          # <Git>\cmd\git.exe or <Git>\mingw64\bin\git.exe
+          let root = g.parentDir.parentDir
+          candidates.add root / "mingw64" / "etc" / "ssl" / "certs" / "ca-bundle.crt"
+          candidates.add root.parentDir / "mingw64" / "etc" / "ssl" / "certs" / "ca-bundle.crt"
+    candidates.add "C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt"
+    for c in candidates:
+      if fileExists(c):
+        cpFile(c, "cacert.pem")
+        echo &"Copied CA bundle {c} next to honeyclip.exe as cacert.pem"
+        return
+    if explicit.len > 0:
+      echo &"WARNING: HONEYCLIP_CA_BUNDLE points at a missing file: {explicit}"
+    echo "WARNING: no CA bundle found; honeyclip post cannot verify HTTPS servers."
+    echo "  Put a PEM CA bundle next to honeyclip.exe as cacert.pem, or set"
+    echo "  HONEYCLIP_CA_BUNDLE to one and rerun nimble make."
 
 task test, "Run unit tests":
   when defined(windows):
@@ -147,6 +191,7 @@ task make, "Export the project":
     # Use explicit gcc path to avoid shim in ~/.nimble/bin that lacks cc1.exe
     exec &"nim c -d:danger --panics:on {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --out:honeyclip src/main.nim"
     copyOpenSslDlls()
+    copyCaBundle()
   else:
     exec &"nim c -d:danger --panics:on {flags} --passC:-flto --passL:-flto --out:honeyclip src/main.nim"
   when defined(macosx):
@@ -1737,7 +1782,9 @@ task windows, "Cross-compile to Windows (requires mingw-w64)":
   if not dirExists("build"):
     echo "FFmpeg for Windows not found. Run 'nimble makeffwin' first."
   else:
-    exec "nim c -d:danger " & flags & " --os:windows --cpu:amd64 --cc:gcc " &
+    # -d:sslVersion=3-x64: load libssl-3-x64.dll / libcrypto-3-x64.dll (OpenSSL 3).
+    # Ship those two DLLs and a cacert.pem beside honeyclip.exe.
+    exec "nim c -d:danger " & flags & " -d:sslVersion=3-x64 --os:windows --cpu:amd64 --cc:gcc " &
          "--gcc.exe:x86_64-w64-mingw32-gcc-posix " &
          "--gcc.linkerexe:x86_64-w64-mingw32-gcc-posix " &
          "--passL:-lbcrypt " & # Add Windows Bcrypt library

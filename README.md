@@ -497,13 +497,26 @@ command-line flags.
 
 ### Requirements
 
-Builds use `-d:ssl`, so honeyclip loads OpenSSL 3 at startup. This also makes
-HTTPS work for ElevenLabs, Gemini/Veo and Piper voice downloads.
+Builds use `-d:ssl`, and Windows builds also use `-d:sslVersion=3-x64`, so
+honeyclip loads OpenSSL 3 (`libssl-3-x64.dll` and `libcrypto-3-x64.dll` on
+Windows) at startup. This also makes HTTPS work for ElevenLabs, Gemini/Veo and
+Piper voice downloads.
 
 - Windows: `nimble make` copies `libssl-3-x64.dll` and `libcrypto-3-x64.dll`
   next to `honeyclip.exe`. It looks in `HONEYCLIP_OPENSSL_DIR`, then Git for
-  Windows' `mingw64/bin`, then `PATH`. Keep both DLLs beside the exe.
-- Linux/macOS: install OpenSSL 3 with your package manager.
+  Windows' `mingw64/bin`, then `PATH`. Keep both DLLs beside the exe. The
+  OpenSSL 1.1 DLLs that some other programs install are not used.
+- Windows: `nimble make` also copies a CA certificate bundle next to
+  `honeyclip.exe` as `cacert.pem`; honeyclip needs it to verify HTTPS servers.
+  It uses `HONEYCLIP_CA_BUNDLE` (a PEM file) if set, then
+  `HONEYCLIP_OPENSSL_DIR`, then Git for Windows'
+  `mingw64/etc/ssl/certs/ca-bundle.crt`. Keep `cacert.pem` beside the exe
+  (a `cacert.pem` in a `PATH` folder also works).
+- Linux/macOS: install OpenSSL 3 and the system CA certificates with your
+  package manager.
+
+Commands that never touch the network (`post --dry-run`, `post list`,
+`post accounts`, `post queue cancel`) work even when TLS is not set up.
 
 ### Register your own apps
 
@@ -755,6 +768,11 @@ Checks that cannot be verified from the file produce a warning instead.
   honeyclip cannot start without OpenSSL 3. Keep `libssl-3-x64.dll` and
   `libcrypto-3-x64.dll` beside `honeyclip.exe`, or set `HONEYCLIP_OPENSSL_DIR`
   to a folder containing them and rebuild with `nimble make`.
+- **"No SSL/TLS CA certificates found" or "CA certificate bundle not found"**:
+  put a PEM CA bundle next to `honeyclip.exe` as `cacert.pem` (for example a
+  copy of Git for Windows' `mingw64\etc\ssl\certs\ca-bundle.crt`), or set
+  `HONEYCLIP_CA_BUNDLE` and rebuild with `nimble make`. Never turn certificate
+  checks off.
 - **Unconfirmed details**: the TikTok video link format and some Instagram
   response field names have not been verified against live accounts, so a
   missing or odd link in the output does not necessarily mean the post

@@ -71,3 +71,6 @@ libstdc++-6.dll
 !tests/fixtures/voices_small.json
 !tests/fixtures/fake_piper.py
 !tests/fixtures/elevenlabs_tts_response.pcm
+
+# Windows CA bundle copied next to honeyclip.exe by nimble make
+cacert.pem

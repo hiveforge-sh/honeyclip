@@ -76,6 +76,17 @@ suite "friendlyError":
       check "libssl-3-x64.dll" in r
       check "Social posting > Requirements" in r
       check '\n' notin r
+  test "openssl message names only the OpenSSL 3 pair":
+    let r = friendlyError("could not load: libssl-3-x64.dll")
+    check "1_1" notin r
+    when defined(windows):
+      check "libcrypto-3-x64.dll" in r
+  test "missing CA bundle maps to cacert.pem hint":
+    let r = friendlyError("No SSL/TLS CA certificates found.")
+    check r.startsWith("CA certificate bundle not found")
+    check "Social posting > Requirements" in r
+    when defined(windows):
+      check "cacert.pem" in r
   test "no ssl":
     let r = friendlyError("SSL support is not available. Cannot connect over SSL. Compile with -d:ssl to enable.")
     check "no SSL support" in r
