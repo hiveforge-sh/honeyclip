@@ -1,5 +1,9 @@
 import std/strformat
 
+const NoTranscriptContent* = "No transcript content extracted"
+  ## `honeyclip transcript` prints this (as an Error! line) when the audio
+  ## held no speech; batch captions match it to skip the burn (WR-12).
+
 type
   Word* = object
     text*: string

@@ -40,3 +40,8 @@ suite "whisper output parsing":
       discard parseWhisperOutput("garbage{")
     except ValueError as e:
       check "whisper" in e.msg
+
+  test "empty output is an empty transcript (WR-12)":
+    # The whisper filter writes nothing for music-only or silent audio.
+    check parseWhisperOutput("").words.len == 0
+    check parseWhisperOutput("  \n\n").words.len == 0

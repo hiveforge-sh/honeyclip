@@ -182,7 +182,7 @@ Options:
     error &"Failed to extract transcript: {e.msg}"
 
   if transcript.words.len == 0:
-    error "No transcript content extracted"
+    error NoTranscriptContent
 
   # Run diarization unless --single-speaker
   if not singleSpeaker:

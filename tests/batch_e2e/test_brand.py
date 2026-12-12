@@ -182,6 +182,26 @@ class CaptionBrandTests(_BrandBase):
         d = self.caption_diff(base, run, self.times, "centre")
         self.assertLess(d, 8, f"captions burned without enabled (diff {d})")
 
+    def test_captions_skipped_without_speech(self):
+        # WR-12: a clip with no audio, or audio with no speech, is not a FAIL
+        # with captions on. Captions are skipped (said so in the OK line) and
+        # the other brand steps still apply.
+        quiet = self.tmp / "quiet in"
+        make_color_clip(quiet / "noaudio.mp4", "blue", "320x240", 25, 2.0, None)
+        make_color_clip(quiet / "tone.mp4", "blue", "320x240", 25, 2.0, "mono44")
+        tpl = self.tpl(self.CAP + self.WM, "_q")
+        r = self.run_hc("batch", quiet, "--template", tpl, "-o", self.out, "-j", "1",
+                        timeout=600)
+        self.ok(r)
+        ok_lines = [l for l in r.stdout.splitlines() if l.startswith("[batch] OK")]
+        na = [l for l in ok_lines if "noaudio.mp4" in l]
+        self.assertTrue(na and "captions skipped: no audio" in na[0], self.msg(r))
+        for name in ("noaudio_q.mp4", "tone_q.mp4"):
+            f = self.out / name
+            self.assertTrue(f.exists(), self.msg(r))
+            rr, g, b = region_rgb(f, 1.0, 320 - 10 - 32, 240 - 10 - 32, 24, 24)
+            self.assertTrue(rr > 150 and b < 100, f"{name} not watermarked: {(rr, g, b)}")
+
     def test_caption_style_bogus(self):
         r = self.run_hc("caption", "burn", "-i", self.sp, "-t", self.tr / "sp.json",
                         "-o", self.tmp / "x.mp4", "--style", "bogus")

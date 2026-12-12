@@ -31,9 +31,14 @@ proc formatBatchStatus*(done, total, failed: int, elapsed: float): string =
   result = &"[batch] {done}/{total} {pct}% elapsed {fmtDur(elapsed)} ETA {eta}"
   if failed > 0: result.add &" ({failed} failed)"
 
-proc formatResultLine*(name: string, ok: bool, secs: float, err: string): string =
-  if ok: &"[batch] OK   {name} ({secs:.1f}s)"
-  else: &"[batch] FAIL {name} ({secs:.1f}s): {err}"
+proc formatResultLine*(name: string, ok: bool, secs: float, err: string,
+                       notice = ""): string =
+  ## `notice` tells the user about a step that was skipped on a successful
+  ## file, e.g. captions on a clip without speech (WR-12).
+  if ok:
+    result = &"[batch] OK   {name} ({secs:.1f}s)"
+    if notice.len > 0: result.add &" [{notice}]"
+  else: result = &"[batch] FAIL {name} ({secs:.1f}s): {err}"
 
 proc formatFailureSummary*(failed: seq[tuple[path, err: string]]): string =
   if failed.len == 0: return ""
@@ -54,14 +59,15 @@ proc initProgress*(p: ptr BatchProgress, total: int, tty = isatty(stdout)) =
   p.tty = tty
   p.write = stdoutWrite
 
-proc fileDone*(p: ptr BatchProgress, name: string, ok: bool, secs: float, err: string) =
+proc fileDone*(p: ptr BatchProgress, name: string, ok: bool, secs: float, err: string,
+               notice = "") =
   ## Safe to call concurrently. Emits a result line then a status line,
   ## always newline-terminated (no carriage returns, TTY or not).
   acquire(p.lock)
   try:
     inc p.done
     if not ok: inc p.failed
-    p.write(formatResultLine(name, ok, secs, err))
+    p.write(formatResultLine(name, ok, secs, err, notice))
     p.write(formatBatchStatus(p.done, p.total, p.failed, epochTime() - p.startedAt))
   finally:
     release(p.lock)

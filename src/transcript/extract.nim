@@ -47,6 +47,11 @@ proc parseWhisperOutput*(content: string): Transcript =
       result.language = legacy["language"].getStr()
     return
 
+  # The whisper filter writes nothing at all for music-only or silent audio:
+  # that is an empty transcript, not unreadable output (WR-12).
+  if content.strip().len == 0:
+    return
+
   var parsedAny = false
   for line in content.splitLines():
     if line.strip().len == 0:

@@ -17,6 +17,9 @@ suite "formatters":
     check formatResultLine("a b.mp4", true, 2.5, "") == "[batch] OK   a b.mp4 (2.5s)"
     check formatResultLine("x.mp4", false, 1.0, "Error! Invalid action: cut()") ==
       "[batch] FAIL x.mp4 (1.0s): Error! Invalid action: cut()"
+    # A skipped step on a successful file is named in its result line (WR-12).
+    check formatResultLine("a.mp4", true, 1.0, "", "captions skipped: no speech found") ==
+      "[batch] OK   a.mp4 (1.0s) [captions skipped: no speech found]"
   test "formatFailureSummary":
     let s = formatFailureSummary(@[("in/x.mp4", "Error! boom")])
     check "1 file(s) failed" in s

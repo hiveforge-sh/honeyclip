@@ -33,6 +33,7 @@ type
     durationMs*: int64
     outputPath*: string
     startedAt*, endedAt*: float
+    notice*: string             ## skipped-step note on success (WR-12)
 
   BatchReport* = object
     results*: seq[BatchResult]    ## this run's results, in input order
@@ -124,6 +125,9 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
       if e.len > 0:
         cleanTmp(work)
         return finish(false, "output: " & e)
+      result = finish(true, "")
+      result.notice = r.notice
+      return
     result = finish(true, "")
   except CatchableError as e:
     if work.len > 0 and work != output: cleanTmp(work)
@@ -169,7 +173,7 @@ proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
     finally:
       release(ctx.progress.lock)
     fileDone(addr ctx.progress, extractFilename(r.path), r.success,
-             r.durationMs.float / 1000.0, r.error)
+             r.durationMs.float / 1000.0, r.error, r.notice)
 
 proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
   ## Runs the batch; returns this run's results plus every completed input.

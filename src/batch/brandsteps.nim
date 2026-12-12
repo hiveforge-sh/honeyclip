@@ -6,11 +6,14 @@ import std/[os, strutils, strformat, tempfiles]
 import ./templates, ./exec
 import ../brand/[watermark, concat]
 import ../media
+import ../transcript/types as ttypes
 
 type
   BrandCtx* = object
     exePath*, ffmpeg*, whisperModel*: string
-  StepResult* = tuple[ok: bool, step: string, err: string]
+  StepResult* = tuple[ok: bool, step: string, err: string, notice: string]
+    ## `notice` (on success) names steps that were skipped, e.g. captions on
+    ## a clip with no speech or no audio (WR-12).
 
 proc brandTempPath*(output: string, n: int): string =
   let (_, name, ext) = splitFile(output)
@@ -86,31 +89,49 @@ proc anyBrandSteps*(b: BrandConfig): bool =
   b.captionStyle.enabled or b.watermark.enabled or
     b.introOutro.introPath.len > 0 or b.introOutro.outroPath.len > 0
 
+proc captionSkipReason*(transcriptOutput: string): string =
+  ## Non-empty when a failed `honeyclip transcript` only means "nothing to
+  ## caption" (no speech), which must not fail the file (WR-12).
+  if NoTranscriptContent in transcriptOutput: "captions skipped: no speech found"
+  else: ""
+
+template fail(step, msg: string): StepResult = (false, step, msg, "")
+
 proc runBrandSteps*(outputPath: string, brand: BrandConfig,
                     ctx: BrandCtx): StepResult =
-  # (1) captions
+  var notices: seq[string]
+  # (1) captions. A clip with no audio or no speech keeps going without
+  # captions (watermark and intro/outro still apply) and says so (WR-12).
   if brand.captionStyle.enabled:
     let tmp = brandTempPath(outputPath, 1)
     var work = ""
     try:
-      work = createTempDir("hc_cap_", "")
-      let (o1, c1) = runCaptured(ctx.exePath,
-        transcriptArgs(outputPath, ctx.whisperModel, work))
-      if c1 != 0:
-        return (false, "captions", failureText(o1, c1))
-      let stem = splitFile(outputPath).name
-      let (o2, c2) = runCaptured(ctx.exePath,
-        captionBurnArgs(outputPath, work / (stem & ".json"), tmp, brand.captionStyle))
-      if c2 != 0:
-        cleanTmp(tmp)
-        return (false, "captions", failureText(o2, c2))
-      let e = replaceOutput(tmp, outputPath)
-      if e.len > 0:
-        cleanTmp(tmp)
-        return (false, "captions", e)
+      block captions:
+        if not probeClip(outputPath).hasAudio:
+          notices.add "captions skipped: no audio"
+          break captions
+        work = createTempDir("hc_cap_", "")
+        let (o1, c1) = runCaptured(ctx.exePath,
+          transcriptArgs(outputPath, ctx.whisperModel, work))
+        if c1 != 0:
+          let skip = captionSkipReason(o1)
+          if skip.len > 0:
+            notices.add skip
+            break captions
+          return fail("captions", failureText(o1, c1))
+        let stem = splitFile(outputPath).name
+        let (o2, c2) = runCaptured(ctx.exePath,
+          captionBurnArgs(outputPath, work / (stem & ".json"), tmp, brand.captionStyle))
+        if c2 != 0:
+          cleanTmp(tmp)
+          return fail("captions", failureText(o2, c2))
+        let e = replaceOutput(tmp, outputPath)
+        if e.len > 0:
+          cleanTmp(tmp)
+          return fail("captions", e)
     except CatchableError as e:
       cleanTmp(tmp)
-      return (false, "captions", e.msg)
+      return fail("captions", e.msg)
     finally:
       if work.len > 0:
         try: removeDir(work)
@@ -129,14 +150,14 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       let (o, c) = runCaptured(ctx.ffmpeg, argv)
       if c != 0:
         cleanTmp(tmp)
-        return (false, "watermark", failureText(o, c))
+        return fail("watermark", failureText(o, c))
       let e = replaceOutput(tmp, outputPath)
       if e.len > 0:
         cleanTmp(tmp)
-        return (false, "watermark", e)
+        return fail("watermark", e)
     except CatchableError as e:
       cleanTmp(tmp)
-      return (false, "watermark", e.msg)
+      return fail("watermark", e.msg)
 
   # (3) intro/outro join (D-04)
   let io = brand.introOutro
@@ -164,13 +185,13 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       let (o, c) = runCaptured(ctx.ffmpeg, argv)
       if c != 0:
         cleanTmp(tmp)
-        return (false, "intro/outro", failureText(o, c))
+        return fail("intro/outro", failureText(o, c))
       let e = replaceOutput(tmp, outputPath)
       if e.len > 0:
         cleanTmp(tmp)
-        return (false, "intro/outro", e)
+        return fail("intro/outro", e)
     except CatchableError as e:
       cleanTmp(tmp)
-      return (false, "intro/outro", e.msg)
+      return fail("intro/outro", e.msg)
 
-  result = (true, "", "")
+  result = (true, "", "", notices.join("; "))

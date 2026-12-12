@@ -149,3 +149,22 @@ suite "runBrandSteps":
       check fileExists(m3)
       discard probeJ(m3)
       check not fileExists(dir / "m3.brand3.mp4")
+
+      # WR-12: captions on a clip with no audio are skipped, not a failure,
+      # and the watermark still applies.
+      let m4 = dir / "m4.mp4"
+      gen(@["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", m4])
+      let size4 = getFileSize(m4)
+      let r4 = runBrandSteps(m4, BrandConfig(watermark: wm,
+        captionStyle: CaptionStyleConfig(enabled: true)), ctx)
+      check r4.ok
+      if not r4.ok: echo r4
+      check r4.notice == "captions skipped: no audio"
+      check getFileSize(m4) != size4
+      check r1.notice == ""
+
+  test "no speech skips captions (WR-12)":
+    check captionSkipReason("Extracting...\nError! No transcript content extracted\n") ==
+      "captions skipped: no speech found"
+    check captionSkipReason("Error! Model not found: x.bin") == ""
