@@ -52,7 +52,7 @@ proc errCode(j: JsonNode): string =
   let c = j{"error", "code"}.getStr
   if c == "ok": "" else: c
 
-type ApiResult = tuple[ok: bool, err: string, j: JsonNode]
+type ApiResult = tuple[ok: bool, err: string, j: JsonNode, status: int, code: string]
 
 proc callApi(http: HttpClientLike, url, token, body: string): ApiResult =
   ## POST JSON; maps HTTP errors and 200-with-error bodies to messages.
@@ -64,10 +64,11 @@ proc callApi(http: HttpClientLike, url, token, body: string): ApiResult =
     discard
   let code = errCode(j)
   if code != "":
-    return (false, redact(tiktokErrorMessage(code), [token]), j)
+    return (false, redact(tiktokErrorMessage(code), [token]), j, r.statusCode, code)
   if r.statusCode notin 200 .. 299:
-    return (false, redact("TikTok returned HTTP " & $r.statusCode, [token]), j)
-  (true, "", j)
+    return (false, redact("TikTok returned HTTP " & $r.statusCode, [token]), j,
+            r.statusCode, "")
+  (true, "", j, r.statusCode, "")
 
 proc queryCreatorInfo*(http: HttpClientLike, token: string):
     tuple[ok: bool, err: string, privacyOptions: seq[string],
@@ -201,12 +202,43 @@ proc uploadTiktok*(http: HttpClientLike, token, path: string, p: PostPayload,
       if pr.note != "": o.notes.add pr.note
 
     # Status polling; elapsed time comes from the injected sleeps.
+    # TikTok already has the video (onPostId fired), so a status check that
+    # cannot finish never reports failure: transient errors are retried until
+    # pollTimeoutSec, anything else ends as "accepted, status unknown"
+    # (WR-03). Only an explicit FAILED status is a failure.
     var elapsedMs = 0
+    var pollAttempt = 0
     let statusBody = $(%*{"publish_id": publishId})
+    proc unknown(o: UploadOutcome, why: string): UploadOutcome =
+      result = o
+      result.pendingLink = true
+      result.notes.add "upload accepted; status unknown (" & why &
+        "); check the TikTok app before posting again"
     while true:
-      let st = callApi(http, base & "/v2/post/publish/status/fetch/", token, statusBody)
-      if not st.ok:
-        return UploadOutcome(ok: false, postId: publishId, err: st.err)
+      var st: ApiResult
+      var transient = false
+      var why = ""
+      try:
+        st = callApi(http, base & "/v2/post/publish/status/fetch/", token, statusBody)
+        if not st.ok:
+          why = st.err
+          transient = isRetriableStatus(st.status) or
+            st.code in ["rate_limit_exceeded", "internal_error"]
+      except CatchableError as e:
+        why = redact("status check failed: " & e.msg, [token])
+        transient = true
+      if why != "":
+        if not transient:
+          return unknown(o, why)
+        if elapsedMs >= pollTimeoutSec * 1000:
+          return unknown(o, why)
+        # Unscaled, so the elapsed count stays honest whatever the retry scale.
+        let wait = max(min(pollIntervalMs shl min(pollAttempt, 4), 30_000), 1)
+        inc pollAttempt
+        sleepFn(wait)
+        elapsedMs += wait
+        continue
+      pollAttempt = 0
       let status = st.j{"data", "status"}.getStr
       if status == "PUBLISH_COMPLETE":
         let ids = st.j{"data", "publicaly_available_post_id"}

@@ -233,3 +233,69 @@ suite "tiktok upload":
     let o = uploadTiktok(m, Tok, f, payload(), 30.0)
     check not o.ok and "unaudited" in o.err
     removeFile(f)
+
+suite "tiktok status polling after upload (WR-03)":
+  test "a transient 503 is retried and the post completes":
+    let f = mkFile(3 * MiB)
+    let m = newMockHttpClient()
+    m.setup()
+    m.enqueue("PUT", "open-upload", 201, "")
+    m.enqueue("POST", "status/fetch", 503, "")
+    m.enqueue("POST", "status/fetch", 200,
+      status("PUBLISH_COMPLETE", ""","publicaly_available_post_id":["7301"]"""))
+    let log = new(seq[int])
+    let o = uploadTiktok(m, Tok, f, payload(), 30.0, nil, noSleep(log))
+    check o.ok
+    check "7301" in o.link
+    check log[].len == 1
+    removeFile(f)
+
+  test "status errors until the timeout end as accepted, status unknown":
+    let f = mkFile(3 * MiB)
+    let m = newMockHttpClient()
+    m.setup()
+    m.enqueue("PUT", "open-upload", 201, "")
+    m.registerEx("POST", "status/fetch", 500, "")
+    var ids: seq[string]
+    let cb: OnPostId = proc(id: string) = ids.add id
+    let log = new(seq[int])
+    let o = uploadTiktok(m, Tok, f, payload(), 30.0, cb, noSleep(log),
+                         pollIntervalMs = 5000, pollTimeoutSec = 20)
+    check o.ok and o.pendingLink
+    check o.postId == "p1"
+    check ids == @["p1"]
+    check "status unknown" in o.notes.join(" ")
+    check Tok notin o.notes.join(" ")
+    removeFile(f)
+
+  test "a non-retriable status error does not report failure":
+    let f = mkFile(3 * MiB)
+    let m = newMockHttpClient()
+    m.setup()
+    m.enqueue("PUT", "open-upload", 201, "")
+    m.enqueue("POST", "status/fetch", 200, """{"error":{"code":"access_token_invalid"}}""")
+    let log = new(seq[int])
+    let o = uploadTiktok(m, Tok, f, payload(), 30.0, nil, noSleep(log))
+    check o.ok and o.pendingLink and o.postId == "p1"
+    check "status unknown" in o.notes.join(" ")
+    check log[].len == 0
+    removeFile(f)
+
+  test "a network exception while polling is retried":
+    let f = mkFile(3 * MiB)
+    let m = newMockHttpClient()
+    m.setup()
+    m.enqueue("PUT", "open-upload", 201, "")
+    # No status/fetch response registered for the first call -> the mock
+    # raises; then a completed status arrives.
+    var calls = 0
+    let log = new(seq[int])
+    let sl: SleepFn = proc(ms: int) =
+      log[].add ms
+      inc calls
+      if calls == 1:
+        m.enqueue("POST", "status/fetch", 200, status("PUBLISH_COMPLETE"))
+    let o = uploadTiktok(m, Tok, f, payload(), 30.0, nil, sl)
+    check o.ok and o.postId == "p1"
+    check log[].len == 1
+    removeFile(f)
