@@ -184,6 +184,8 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
   if pending.len == 0:
     echo "[batch] No files to process."
   else:
+    if config.jobs > ThreadPoolSize:
+      echo &"[batch] Notice: -j {config.jobs} limited to {ThreadPoolSize} workers"
     var workers = if config.jobs <= 0: cpuinfo.countProcessors() else: config.jobs
     workers = max(1, min(workers, min(pending.len, ThreadPoolSize)))
     echo &"[batch] Processing {pending.len} files with {workers} worker(s)"

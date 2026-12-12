@@ -150,6 +150,14 @@ class ResumeParallelTests(_Base):
         self.ok(r)
         self.assertTrue((self.out / "a_e.mp4").exists(), self.msg(r))
 
+    def test_jobs_above_pool_prints_notice(self):
+        # IN-01: -j above the pool size is clamped, and says so.
+        copy_testsrc("a.mp4", self.inp)
+        r = self.run_hc("batch", self.inp, "--template", self.write_template(TPL),
+                        "-o", self.out, "-j", "16")
+        self.ok(r)
+        self.assertIn("[batch] Notice: -j 16 limited to 8 workers", r.stdout, self.msg(r))
+
     def test_inplace_resume_ignores_outputs(self):
         copy_testsrc("a.mp4", self.inp)
         copy_testsrc("b.mp4", self.inp)
