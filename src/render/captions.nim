@@ -6,7 +6,7 @@
 ## - Speaker color palette for visual differentiation
 ## - ASS subtitle file generation with word-level timing (karaoke tags)
 
-import std/[strformat, strutils, os, random, osproc]
+import std/[strformat, strutils, os, random, osproc, math]
 import ../transcript/grouping
 import ../util/exe
 import ./fontname
@@ -195,6 +195,16 @@ proc getASSAlignment*(pos: CaptionPosition): int =
 
 # ASS Generation
 
+const MarginReferenceHeight* = 1080
+  ## Preset margins (marginBottom 150 etc.) are in pixels of a 1080-line frame.
+
+proc scaledMargin*(margin, height: int): int =
+  ## A preset margin scaled to the real frame height, so "bottom" stays near
+  ## the bottom on small frames: 150 px is 150 at 1080, 100 at 720, 33 at 240
+  ## (WR-01). Unknown heights (<= 0) keep the margin as is.
+  if height <= 0: return margin
+  int(round(margin.float * height.float / MarginReferenceHeight.float))
+
 proc generateASSHeader*(style: CaptionStyle, width: int, height: int): string =
   ## Generate ASS file header with style definition
   result = "[Script Info]\n"
@@ -260,9 +270,9 @@ proc generateASSHeader*(style: CaptionStyle, width: int, height: int): string =
   let marginR = 0
   var marginV = 0
   if style.position == cpBottomCenter:
-    marginV = style.marginBottom
+    marginV = scaledMargin(style.marginBottom, height)
   elif style.position == cpTopCenter:
-    marginV = style.marginTop
+    marginV = scaledMargin(style.marginTop, height)
 
   let encoding = 1  # UTF-8
 
@@ -383,11 +393,11 @@ proc buildDrawtextFilter*(text: string, style: CaptionStyle, startMs, endMs: int
   # Y position based on style
   case style.position
   of cpBottomCenter:
-    parts.add(&"y=h-{style.marginBottom}")
+    parts.add(&"y=h-h*{style.marginBottom}/{MarginReferenceHeight}")
   of cpCenter:
     parts.add("y=(h-text_h)/2")
   of cpTopCenter:
-    parts.add(&"y={style.marginTop}")
+    parts.add(&"y=h*{style.marginTop}/{MarginReferenceHeight}")
 
   # Outline
   if style.outline:

@@ -610,7 +610,25 @@ test "caption-buildDrawtextFilter":
   check filter.contains("enable=")
   check filter.contains("between(t,")
   # Position varies by enum
-  check filter.contains("y=h-150")  # cpBottomCenter with marginBottom=150
+  check filter.contains("y=h-h*150/1080")  # cpBottomCenter: marginBottom=150 at 1080 lines, scaled (WR-01)
+
+test "caption-margins scale with frame height (WR-01)":
+  check scaledMargin(150, 1080) == 150
+  check scaledMargin(150, 720) == 100
+  check scaledMargin(150, 240) == 33
+  check scaledMargin(150, 0) == 150
+  proc marginV(style: CaptionStyle, h: int): int =
+    for line in generateASSHeader(style, h * 4 div 3, h).splitLines():
+      if line.startsWith("Style: Default,"):
+        return parseInt(line.split(',')[21])
+    -1
+  let trad = getPreset("traditional")
+  check marginV(trad, 1080) == 150
+  check marginV(trad, 240) == 33
+  var top = trad
+  top.position = cpTopCenter
+  top.marginTop = 120
+  check marginV(top, 540) == 60
 
 test "caption-buildDrawtextFilter-center":
   var style = getPreset("modern")

@@ -211,7 +211,7 @@ class FullFieldBrandTests(_BrandBase):
         super().setUp()
         src = self.inp / "blue sp.mp4"
         src.parent.mkdir(parents=True, exist_ok=True)
-        self.ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=25",
+        self.ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25",
                     "-i", str(RES / "new-commentary.mp3"),
                     "-map", "0:v", "-map", "1:a", "-c:v", "libx264",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(src))
@@ -241,16 +241,23 @@ class FullFieldBrandTests(_BrandBase):
         return Path(outdir) / f"blue sp{suffix}.mp4"
 
     def test_brand_all_fields_populated(self):
-        # 1280x720 on purpose: the caption bottom margin is an absolute 150 px (sized
-        # for 1080p), so a 240p frame would push the captions up over the watermark.
+        # 320x240 on purpose (WR-01): caption margins scale with frame height, so
+        # "bottom" captions are anchored near the bottom edge, not 150 px up the frame.
         full = self.run_to(self.WM + self.CAP, "_full", self.out)
         wm = self.run_to(self.WM, "_wm", self.tmp / "wm out")
         r, g, b = region_rgb(full, self.times[0], 24, 20, 40, 40)
         self.assertTrue(150 < r < 240 and 30 < b < 120, f"logo not at 0.8 opacity: {(r, g, b)}")
-        r, g, b = region_rgb(full, self.times[0], 900, 20, 40, 40)
+        r, g, b = region_rgb(full, self.times[0], 260, 20, 40, 40)
         self.assertGreater(b, 200, f"top-right should stay blue: {(r, g, b)}")
         d = self.caption_diff(wm, full, self.times, "bottom")
         self.assertGreater(d, 25, f"styled captions not burned at the bottom (diff {d})")
+        # The scaled bottom margin (150 * 240 / 1080 = 33 px) is kept clear: the
+        # caption box ends above the last rows, i.e. it is anchored at the bottom
+        # margin, not pushed up by a fixed 150 px or down to the edge.
+        edge = max(max(abs(p - q) for p, q in zip(region_rgb(wm, t, x, 222, 40, 18),
+                                                   region_rgb(full, t, x, 222, 40, 18)))
+                   for t in self.times for x in range(0, 320, 40))
+        self.assertLess(edge, 12, f"captions reach the bottom edge (diff {edge})")
 
 
 def find_font_pair():
