@@ -55,6 +55,8 @@ tests/batch/*.exe
 tests/social/*.exe
 !tests/social_e2e/
 !tests/social_e2e/*.py
+!tests/batch_e2e/
+!tests/batch_e2e/*.py
 !tests/benchmark_results.json
 
 # Misc generated
