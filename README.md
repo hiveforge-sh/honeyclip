@@ -719,6 +719,63 @@ cron:
 */15 * * * * /path/honeyclip post queue run
 ```
 
+### Batch templates
+
+```bash
+honeyclip batch <folder> --template t.toml [-o DIR] [-j N] [--resume] [--check] [--dry-run]
+```
+
+A template is a TOML file applied to every video found in the folder.
+
+```toml
+edit = "audio"
+margin = "0.2s"
+whenSilent = "cut"
+whenNormal = "nil"
+engage = 50
+noFaces = false
+noTranscript = false
+outputFormat = "mp4"      # a video container or an NLE kind (see below)
+outputSuffix = "_edited"
+outputDir = "out"
+
+[brand.watermark]
+enabled = true
+imagePath = "logo.png"
+position = "bottom-right" # top-left, top-right, bottom-left, bottom-right, center
+scale = 0.1               # fraction of video width (default 0.1)
+opacity = 1.0             # default 1.0
+offsetX = 10              # pixels from the edge (default 10)
+offsetY = 10
+
+[brand.introOutro]
+introPath = "intro.mp4"
+outroPath = "outro.mp4"
+
+[brand.captionStyle]
+enabled = true            # required: captions are burned only when true
+preset = "tiktok"         # traditional | modern | tiktok
+fontPath = ""
+fontSize = 0              # 0 = preset default
+color = ""
+position = "bottom"       # bottom | center | top
+outline = false
+shadow = false
+backgroundBox = false
+```
+
+- Brand paths (`imagePath`, `introPath`, `outroPath`, `fontPath`) are relative to the template file.
+- Each file runs edit, then captions, then watermark, then intro/outro. Intro and outro clips are re-encoded to match the video.
+- Captions need a whisper model in `~/.cache/whisper`.
+- `engage` runs `honeyclip engage` first and writes `<name>.engage.json` beside each input.
+- The old `cut()` / `nil()` forms of `whenSilent` / `whenNormal` are still accepted, with a notice.
+- `outputFormat` can be a video container or an NLE export: `premiere`, `resolve`, `final-cut-pro`, `shotcut`, `kdenlive`, `v1`, `v2`, `v3`. `clip-sequence` is not allowed. NLE exports get no brand steps.
+- The template is checked before anything runs. Every problem is listed by field and the command exits 2.
+- `--check` prints the files, output paths and steps (and post targets) and exits without processing.
+- `--resume` skips finished files and retries failed ones.
+- `-j N` runs exactly N files at once (up to 8).
+- Exit codes: 0 all files succeeded, 1 some files failed (each listed with its error), 2 template or usage problem.
+
 ### Batch posting
 
 ```bash
