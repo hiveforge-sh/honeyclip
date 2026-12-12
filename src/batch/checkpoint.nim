@@ -64,28 +64,53 @@ proc hasCheckpoint*(inputPath: string): bool =
   let cpPath = checkpointPath(inputPath)
   result = fileExists(cpPath)
 
+proc tryLoadCheckpoint*(path: string, state: var CheckpointState): bool =
+  ## Safe load: false when missing or corrupt (state is left untouched).
+  if not fileExists(path):
+    return false
+  try:
+    state = loadCheckpoint(path)
+    result = true
+  except CatchableError:
+    result = false
+
+proc clearFailure*(state: var CheckpointState, filePath: string) =
+  ## Remove all failure entries for filePath.
+  var kept: seq[FileResult] = @[]
+  for fr in state.failed:
+    if fr.path != filePath:
+      kept.add(fr)
+  state.failed = kept
+
 proc markCompleted*(state: var CheckpointState, filePath: string) =
-  ## Add to completed list, update lastUpdate
-  state.completed.add(filePath)
+  ## Add to completed list (once), drop any earlier failure, update lastUpdate
+  state.clearFailure(filePath)
+  if filePath notin state.completed:
+    state.completed.add(filePath)
   state.lastUpdate = epochTime()
 
 proc markFailed*(state: var CheckpointState, filePath: string, error: string) =
-  ## Add FileResult to failed list, update lastUpdate
+  ## Record a single failure for filePath, update lastUpdate
+  state.clearFailure(filePath)
+  let idx = state.completed.find(filePath)
+  if idx >= 0:
+    state.completed.delete(idx)
   state.failed.add(FileResult(path: filePath, error: error))
   state.lastUpdate = epochTime()
 
-proc pendingFiles*(state: CheckpointState, allFiles: seq[string]): seq[string] =
-  ## Returns files not in completed or failed lists
-  var processed = initHashSet[string]()
+proc pendingFiles*(state: CheckpointState, allFiles: seq[string],
+                   isDone: proc (path: string): bool {.closure.} = nil): seq[string] =
+  ## Files still to process: everything not completed, plus completed files
+  ## whose output is gone (isDone false). Failed files are retried (D-17).
+  var done = initHashSet[string]()
   for f in state.completed:
-    processed.incl(f)
-  for f in state.failed:
-    processed.incl(f.path)
+    done.incl(f)
 
   result = @[]
   for f in allFiles:
-    if f notin processed:
-      result.add(f)
+    if f in done and (isDone == nil or isDone(f)):
+      continue
+    result.add(f)
 
 proc printSummary*(state: CheckpointState) =
   ## Print batch summary: total, completed, failed counts, elapsed time
