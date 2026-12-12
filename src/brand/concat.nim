@@ -3,7 +3,43 @@
 ## This module provides concat list building and validation for adding
 ## intro/outro clips to processed videos.
 
-import std/[strformat, strutils, os, tempfiles, random]
+import std/[strformat, strutils, os, tempfiles]
+
+type
+  ClipProps* = object
+    width*, height*: int
+    fps*: string          ## rational, e.g. "25/1" or "30000/1001"
+    hasAudio*: bool
+    sampleRate*, channels*: int
+    duration*: float
+
+proc buildJoinGraph*(clips: seq[ClipProps], mainIndex: int): tuple[graph: string, hasAudio: bool] =
+  ## filter_complex joining clips (inputs 0..N-1, in order) after normalising
+  ## each to the main clip's size, fps, pixel format, sample rate and layout.
+  ## Inputs without audio get synthesised silence when any input has audio.
+  let m = clips[mainIndex]
+  var anyAudio = false
+  for c in clips:
+    if c.hasAudio: anyAudio = true
+  let sr = if m.hasAudio and m.sampleRate > 0: m.sampleRate else: 48000
+  let layout = if m.hasAudio and m.channels == 1: "mono" else: "stereo"
+  var parts: seq[string] = @[]
+  var joined = ""
+  for k, c in clips:
+    parts.add &"[{k}:v:0]scale={m.width}:{m.height}:force_original_aspect_ratio=decrease," &
+      &"pad={m.width}:{m.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={m.fps},format=yuv420p[v{k}]"
+    joined.add &"[v{k}]"
+    if anyAudio:
+      if c.hasAudio:
+        parts.add &"[{k}:a:0]aresample={sr},aformat=sample_fmts=fltp:channel_layouts={layout}[a{k}]"
+      else:
+        parts.add &"anullsrc=r={sr}:cl={layout}:d={formatFloat(c.duration, ffDecimal, 3)}[a{k}]"
+      joined.add &"[a{k}]"
+  if anyAudio:
+    parts.add joined & &"concat=n={clips.len}:v=1:a=1[v][a]"
+  else:
+    parts.add joined & &"concat=n={clips.len}:v=1:a=0[v]"
+  result = (parts.join(";"), anyAudio)
 
 proc validateConcatFiles*(files: seq[string]): seq[string] =
   ## Validate concat file list
@@ -20,10 +56,8 @@ proc buildConcatList*(introPath, videoPath, outroPath: string, tempDir: string =
   ##
   ## File format: each line is "file 'path'" with escaped single quotes
   ## Order: intro (if exists), video (always), outro (if exists)
-  randomize()
-  let randomSuffix = rand(100000..999999)
   let dir = if tempDir.len > 0: tempDir else: getTempDir()
-  let tempFile = joinPath(dir, &"honeyclip_concat_{randomSuffix}.txt")
+  let tempFile = genTempPath("honeyclip_concat_", ".txt", dir)
 
   var content = ""
 
