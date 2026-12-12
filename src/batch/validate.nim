@@ -11,6 +11,7 @@ import ../palet/lexer
 import ../palet/edit
 import ../brand/styles
 import ../render/fontname
+import ../util/exe
 import ./templates
 import ./discover
 
@@ -20,6 +21,7 @@ type
   ValidateCtx* = object
     whisperFilter*: bool
     whisperModel*: string
+    ffmpeg*: string          ## ffmpegBin(); "" when none can be found (WR-06)
 
   ValidationReport* = object
     problems*: seq[Problem]
@@ -40,7 +42,7 @@ template tryEditor(r: var ValidationReport, fld: string, body: untyped) =
 
 proc defaultValidateCtx*(): ValidateCtx =
   ValidateCtx(whisperFilter: avfilter_get_by_name("whisper") != nil,
-              whisperModel: findWhisperModel())
+              whisperModel: findWhisperModel(), ffmpeg: ffmpegBin())
 
 proc needsWhisper*(tmpl: BatchTemplate): bool =
   tmpl.brand.captionStyle.enabled or
@@ -183,6 +185,12 @@ proc validateBrand(tmpl: BatchTemplate, ctx: ValidateCtx, r: var ValidationRepor
       r.warnings.add("noFaces has no effect without engage")
     if tmpl.noTranscript:
       r.warnings.add("noTranscript has no effect without engage")
+
+  # Captions, watermark and intro/outro all run an external ffmpeg. Without one
+  # every file would be edited first and then fail, so refuse up front (WR-06).
+  if hasBrandSteps(b) and ctx.ffmpeg == "":
+    r.problems.add(("brand", "captions/watermark/intro/outro need ffmpeg, and none was " &
+      "found beside honeyclip or on PATH (set HONEYCLIP_FFMPEG)"))
 
   if isNleKind(tmpl.outputFormat) and hasBrandSteps(b):
     r.problems.add(("outputFormat", "brand steps need a video output, but '" &

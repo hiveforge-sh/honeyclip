@@ -1,7 +1,7 @@
 import std/[unittest, strutils, os]
 import batch/[validate, templates, discover]
 
-let ctxOk = ValidateCtx(whisperFilter: true, whisperModel: "x.bin")
+let ctxOk = ValidateCtx(whisperFilter: true, whisperModel: "x.bin", ffmpeg: "ffmpeg.exe")
 
 proc fields(r: ValidationReport): seq[string] =
   for p in r.problems: result.add(p.field)
@@ -112,6 +112,18 @@ suite "brand, whisper, outputs":
     t.brand.introOutro.introPath = ""
     t.brand.introOutro.outroPath = tmp / "missing2.mp4"
     check validateAll(t, ctxOk).has("brand.introOutro.outroPath")
+  test "brand steps need ffmpeg (WR-06)":
+    var noFf = ctxOk
+    noFf.ffmpeg = ""
+    check "HONEYCLIP_FFMPEG" in validateAll(wm, noFf).msgOf("brand")
+    var t = BatchTemplate()
+    t.brand.introOutro.outroPath = intro
+    check validateAll(t, noFf).has("brand")
+    t = BatchTemplate()
+    t.brand.captionStyle = CaptionStyleConfig(enabled: true)
+    check validateAll(t, noFf).has("brand")
+    # No brand steps: ffmpeg is not needed.
+    check validateAll(BatchTemplate(edit: "audio"), noFf).problems.len == 0
   test "captions":
     var t = BatchTemplate()
     t.brand.captionStyle = CaptionStyleConfig(enabled: true, preset: "bogus")
