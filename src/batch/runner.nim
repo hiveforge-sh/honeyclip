@@ -87,29 +87,44 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
     BatchResult(path: input, success: ok, error: err, outputPath: output,
                 durationMs: max(1'i64, int64((ended - started) * 1000)),
                 startedAt: started, endedAt: ended)
+  # With brand steps, the edit and every brand pass work on `<name>.brand0<ext>`
+  # (a brand temp name, never rediscovered as an input) and the result is moved
+  # to the output name only when every step succeeded. On failure the temp is
+  # deleted, so an unbranded or half-branded file never sits at the output
+  # name (WR-04).
+  var work = ""
   try:
     output = plannedOutput(input, inputRoot, outputDir, tmpl.outputSuffix,
                            tmpl.outputFormat)
     createDir(parentDir(output))
+    let branded = not isNleKind(tmpl.outputFormat) and anyBrandSteps(tmpl.brand)
+    work = if branded: brandTempPath(output, 0) else: output
 
     if tmpl.engage != "" and not engageFresh(input, tmpl):
       let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl))
       if ec != 0:
         return finish(false, "engage: " & errorTail(eo))
 
-    let (o, c) = runCaptured(exePath, editorArgs(input, output, tmpl))
+    let (o, c) = runCaptured(exePath, editorArgs(input, work, tmpl))
     if c != 0:
+      if branded: cleanTmp(work)
       return finish(false, "edit: " & errorTail(o))
-    if not fileExists(output):
+    if not fileExists(work):
       return finish(false, "edit: no output produced (" & errorTail(o) & ")")
 
-    if not isNleKind(tmpl.outputFormat):
-      let r = runBrandSteps(output, tmpl.brand,
+    if branded:
+      let r = runBrandSteps(work, tmpl.brand,
         BrandCtx(exePath: exePath, ffmpeg: ffmpegBin(), whisperModel: whisperModel))
       if not r.ok:
+        cleanTmp(work)
         return finish(false, r.step & ": " & r.err)
+      let e = replaceOutput(work, output)
+      if e.len > 0:
+        cleanTmp(work)
+        return finish(false, "output: " & e)
     result = finish(true, "")
   except CatchableError as e:
+    if work.len > 0 and work != output: cleanTmp(work)
     result = finish(false, e.msg)
 
 type

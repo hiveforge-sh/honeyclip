@@ -85,6 +85,11 @@ class RobustTests(_Base):
         r = self.batch(tpl)
         self.assertEqual(r.returncode, 1, self.msg(r))
         self.assertIn("watermark:", r.stdout, self.msg(r))
+        # WR-04: no unbranded file at the output name and no temp left over.
+        self.assertFalse((self.out / "a_e.mp4").exists(), self.msg(r))
+        left = ([p.name for p in self.out.rglob("*") if ".brand" in p.name]
+                if self.out.exists() else [])
+        self.assertEqual(left, [], self.msg(r))
 
     def test_progress_piped(self):
         copy_testsrc("a.mp4", self.inp)

@@ -129,6 +129,8 @@ suite "processOneFile":
       let rw = processOneFile(inp, wm, inD, outD, hcExe, "")
       check rw.success
       if not rw.success: echo rw.error
+      check fileExists(outD / "a_w.mp4")
+      check not fileExists(outD / "a_w.brand0.mp4")
 
       let intro = root / "intro.mp4"
       writeFile(intro, "not a video")
@@ -137,6 +139,23 @@ suite "processOneFile":
       let ri = processOneFile(inp, io, inD, outD, hcExe, "")
       check not ri.success
       check ri.error.startsWith("intro/outro: ")
+      # WR-04: a failed brand step leaves nothing at the output name, and no temp.
+      check not fileExists(ri.outputPath)
+      for k, f in walkDir(outD):
+        check ".brand" notin extractFilename(f)
+
+      # A watermark that fails after captions/edit also leaves nothing behind.
+      let badLogo = root / "bad logo.png"
+      writeFile(badLogo, "not an image")
+      var wb = wm
+      wb.outputSuffix = "_wb"
+      wb.brand.watermark.imagePath = badLogo
+      let rwb = processOneFile(inp, wb, inD, outD, hcExe, "")
+      check not rwb.success
+      check rwb.error.startsWith("watermark: ")
+      check not fileExists(outD / "a_wb.mp4")
+      for k, f in walkDir(outD):
+        check ".brand" notin extractFilename(f)
 
 suite "runBatch":
   test "workers, progress, checkpoint, resume":

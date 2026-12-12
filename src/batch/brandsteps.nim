@@ -71,11 +71,16 @@ proc probeClip*(path: string): ClipProps =
     result.sampleRate = int(info.a[0].sampleRate)
     result.channels = int(info.a[0].channels)
 
-proc cleanTmp(p: string) =
+proc cleanTmp*(p: string) =
   try:
     if fileExists(p): removeFile(p)
   except CatchableError:
     discard
+
+proc anyBrandSteps*(b: BrandConfig): bool =
+  ## True when runBrandSteps would change the file.
+  b.captionStyle.enabled or b.watermark.enabled or
+    b.introOutro.introPath.len > 0 or b.introOutro.outroPath.len > 0
 
 proc runBrandSteps*(outputPath: string, brand: BrandConfig,
                     ctx: BrandCtx): StepResult =
