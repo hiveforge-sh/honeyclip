@@ -4,7 +4,7 @@
 
 import std/[os, strutils, times]
 import ../batch/templates
-import ./[types, metadata, runner]
+import ./[types, metadata, runner, store]
 
 type
   BatchOutput* = tuple[input, output: string]
@@ -45,10 +45,34 @@ proc runBatchPosts*(opts: seq[PostOptions], d: RunnerDeps,
     return
   var labels: seq[string]
   for p in opts[0].platforms: labels.add platformLabel(p)
+  # Show every clip's full plan (title, caption, tags, privacy, skips) and
+  # which posts will be public BEFORE the single consent (WR-09, D-15).
   var summary = "About to post " & $opts.len & " clip(s) to: " &
     labels.join(", ") & "\n"
-  for o in opts: summary.add "  " & o.clip & "\n"
-  if not confirmPost(summary, d.isTty, autoYes, d.readLineFn, d.echoFn):
+  var publicOnes: seq[string]
+  var anyActive = false
+  for o in opts:
+    summary.add "\n" & o.clip & "\n"
+    try:
+      let facts = d.facts(o.clip)
+      let pl = planPosts(o, d, facts, sha256File(o.clip))
+      if pl.err != "":
+        summary.add "  Error: " & pl.err & "\n"
+        continue
+      let lines = formatPlan(pl.plans, dryRun = false).splitLines()
+      for line in lines[1 .. ^1]:          # drop the "Post plan:" header
+        if line != "": summary.add "  " & line & "\n"
+      for pp in pl.plans:
+        if pp.mode != "skip": anyActive = true
+        if becomesPublic(pp):
+          publicOnes.add extractFilename(o.clip) & " -> " & platformLabel(pp.platform)
+    except CatchableError as e:
+      summary.add "  cannot read clip: " & e.msg & "\n"
+      anyActive = true
+  summary.add "\n" & (if publicOnes.len > 0: "Public: " & publicOnes.join(", ")
+                       else: "Nothing will be public.")
+  if anyActive and
+     not confirmPost(summary, d.isTty, autoYes, d.readLineFn, d.echoFn):
     let msg = "Aborted; nothing was posted."
     if d.echoFn != nil: d.echoFn(msg) else: echo msg
     return 1

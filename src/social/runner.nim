@@ -140,6 +140,11 @@ proc formatPlan*(plans: seq[PlannedPost], dryRun: bool): string =
     for w in pp.warnings: lines.add "  warning:  " & w
   lines.join("\n")
 
+proc becomesPublic*(pp: PlannedPost): bool =
+  ## True when this planned post is (or, when scheduled, will become) public.
+  pp.mode != "skip" and (pp.payload.privacy == prPublic or
+    pp.payload.publishAt != "" or pp.platform == pInstagram)
+
 proc confirmPost*(summary: string, isTty, autoYes: bool,
                   readLineFn: proc(): string = nil,
                   echoFn: proc(s: string) = nil): bool =
@@ -217,8 +222,7 @@ proc runPost*(o: PostOptions, d: RunnerDeps): int =
   for pp in plans:
     if pp.mode == "skip": continue
     active.add platformLabel(pp.platform)
-    if pp.payload.privacy == prPublic or pp.payload.publishAt != "" or
-       pp.platform == pInstagram:
+    if becomesPublic(pp):
       publicOnes.add platformLabel(pp.platform)
   if active.len > 0 and not o.yes:
     let summary = "About to post " & o.clip & " to: " & active.join(", ") &

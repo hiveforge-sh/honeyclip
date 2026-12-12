@@ -121,3 +121,38 @@ suite "runBatchPosts":
     let d = mkDeps(dir, false)
     let r = planBatchPosts(mkOutputs(dir), sec(), @[], now)
     check runBatchPosts(r.opts, d, false, true) == 0
+
+suite "batch consent shows the plan first (WR-09)":
+  test "titles, privacy, skips and the public list come before the prompt":
+    let dir = tmpDir("bp11")
+    let d = mkDeps(dir, true)
+    answer = "n"
+    var s = sec()
+    s.to = @["youtube", "instagram"]
+    s.privacy = "public"
+    let r = planBatchPosts(mkOutputs(dir), s, @[], now)
+    check runBatchPosts(r.opts, d, false, false) == 1
+    check publishCalls == 0
+    let o = echoed.join("\n")
+    let promptAt = o.find("Post now? [y/N]")
+    check promptAt > 0
+    let before = o[0 ..< promptAt]
+    check "a part 1" in before and "b part 2" in before
+    check "privacy:  public" in before
+    check "Public: a_edited.mp4 -> YouTube" in before
+    check "b_edited.mp4 -> Instagram" in before
+    answer = "y"
+  test "private posts say nothing will be public; skips are listed":
+    let dir = tmpDir("bp12")
+    let d = mkDeps(dir, true)
+    answer = "n"
+    var s = sec()
+    s.to = @["youtube", "instagram"]
+    let r = planBatchPosts(mkOutputs(dir), s, @[], now)
+    check runBatchPosts(r.opts, d, false, false) == 1
+    let o = echoed.join("\n")
+    let before = o[0 ..< o.find("Post now? [y/N]")]
+    check "Nothing will be public." in before
+    check "SKIPPED" in before
+    check "privacy:  private" in before
+    answer = "y"
