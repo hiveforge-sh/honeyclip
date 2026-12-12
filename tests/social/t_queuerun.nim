@@ -263,3 +263,36 @@ suite "queue dedupe (WR-01, WR-02)":
     check publishCalls == 1
     let q = loadQueue(dir)
     check q[0].state == "posted" and q[0].link == "https://x/tiktok"
+
+suite "queue run lock (WR-05)":
+  test "a lock left by a crashed run (dead pid) does not block the queue":
+    let dir = tmpDir("qw1")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "crash1"))
+    createDir(queueLockPath(dir))
+    writeFile(queueLockPath(dir) / "owner",
+              $(getTime().toUnix - 60) & " 2147483600 crashed")
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check publishCalls == 1
+    check loadQueue(dir)[0].state == "posted"
+    check not dirExists(queueLockPath(dir))
+  test "a live run holding the lock for over an hour is an error":
+    let dir = tmpDir("qw2")
+    createDir(queueLockPath(dir))
+    writeFile(queueLockPath(dir) / "owner",
+              $(getTime().toUnix - 2 * 3600) & " " & $getCurrentProcessId() & " other")
+    let d = mkDeps(dir)
+    check runQueue(d) == 1
+    check "Error!" in joined() and "over 60 minutes" in joined()
+    check publishCalls == 0
+    removeDir(queueLockPath(dir))
+  test "a recent live run is reported with its pid, exit 0":
+    let dir = tmpDir("qw3")
+    createDir(queueLockPath(dir))
+    writeFile(queueLockPath(dir) / "owner",
+              $(getTime().toUnix) & " " & $getCurrentProcessId() & " other")
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check ("pid " & $getCurrentProcessId()) in joined()
+    removeDir(queueLockPath(dir))

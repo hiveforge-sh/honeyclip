@@ -7,7 +7,12 @@ import ./[types, schedule, store, filelock, runner]
 
 const
   lockStaleSec = 21600
+    ## Backstop only: a lock whose process has exited is broken at once
+    ## (filelock checks the recorded pid), whatever its age.
   lateNoticeSec = 60
+  busyErrorSec* = 3600
+    ## A queue run still holding the lock after this long is reported as an
+    ## error (exit 1), so Task Scheduler / cron show the queue is stuck.
 
 proc say(d: RunnerDeps, s: string) =
   if d.echoFn != nil: d.echoFn(s) else: echo s
@@ -163,7 +168,17 @@ proc runQueue*(d: RunnerDeps): int =
   let lock = queueLockPath(d.dataDir)
   createDir(d.dataDir)
   if not acquireLock(lock, lockStaleSec, 0):
-    say d, "another queue run is in progress"
+    let o = readOwner(lock)
+    let age = getTime().toUnix - o.time
+    let mins = max(age, 0) div 60
+    let who = (if o.pid > 0: "pid " & $o.pid & ", " else: "") &
+      "started " & $mins & "m ago"
+    if age > busyErrorSec:
+      say d, "Error! another queue run has held the queue for over " &
+        $(busyErrorSec div 60) & " minutes (" & who & "); if no honeyclip " &
+        "process is running, delete " & lock
+      return 1
+    say d, "another queue run is in progress (" & who & ")"
     return 0
   try:
     result = runQueueLocked(d)
