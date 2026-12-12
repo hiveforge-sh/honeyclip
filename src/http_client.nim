@@ -157,6 +157,50 @@ method request*(c: RealHttpClient, meth: string, url: string,
   finally:
     client.close()
 
+# ---------------------------------------------------------------- lazy client
+
+type
+  LazyHttpClient* = ref object of HttpClientLike
+    ## Builds the RealHttpClient (and with it the TLS context, which loads
+    ## OpenSSL and the CA bundle) only on the first request, so commands that
+    ## never touch the network work without a TLS setup.
+    timeoutMs*: int
+    real: RealHttpClient
+
+proc newLazyHttpClient*(timeoutMs: int = 30_000): LazyHttpClient =
+  LazyHttpClient(timeoutMs: timeoutMs)
+
+proc started*(c: LazyHttpClient): bool = c.real != nil
+
+proc ensureReal(c: LazyHttpClient): RealHttpClient =
+  if c.real == nil: c.real = newRealHttpClient(c.timeoutMs)
+  c.real
+
+proc close*(c: LazyHttpClient) =
+  if c.real != nil: c.real.close()
+
+method get*(c: LazyHttpClient, url: string,
+            extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
+  c.ensureReal().get(url, extraHeaders)
+
+method post*(c: LazyHttpClient, url: string, body: string,
+             contentType: string = "application/json",
+             extraHeaders: openArray[tuple[key, val: string]] = @[]): HttpResponse =
+  c.ensureReal().post(url, body, contentType, extraHeaders)
+
+method postMultipart*(c: LazyHttpClient, url: string,
+                      fieldName: string, fileBytes: string,
+                      filename: string,
+                      extraHeaders: openArray[tuple[key, val: string]] = @[]
+                     ): HttpResponse =
+  c.ensureReal().postMultipart(url, fieldName, fileBytes, filename, extraHeaders)
+
+method request*(c: LazyHttpClient, meth: string, url: string,
+                body: string = "",
+                extraHeaders: openArray[tuple[key, val: string]] = @[]
+               ): HttpResponseEx =
+  c.ensureReal().request(meth, url, body, extraHeaders)
+
 proc newMockHttpClient*(): MockHttpClient =
   MockHttpClient(responses: initTable[MockResponseKey, HttpResponse](), calls: @[],
                  responsesEx: initTable[MockResponseKey, HttpResponseEx](),

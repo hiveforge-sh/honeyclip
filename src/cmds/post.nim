@@ -295,7 +295,9 @@ proc run*(args: seq[string]): int =
   if c.quiet: quiet = true
   if c.debug: isDebug = true
   try:
-    let http = newRealHttpClient(timeoutMs = 300_000)
+    # Lazy: the TLS context is only built by the first real request, so
+    # --dry-run, list, accounts and queue cancel never need OpenSSL/CA certs.
+    let http = newLazyHttpClient(timeoutMs = 300_000)
     defer: http.close()
     case c.verb
     of pvPost: result = runPostVerb(http, c)

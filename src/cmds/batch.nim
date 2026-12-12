@@ -142,7 +142,7 @@ proc main*(cArgs: seq[string]) =
     for w in planned.warnings:
       echo &"[batch] Warning: {w}"
     let code = runBatchPosts(planned.opts,
-      defaultDeps(newRealHttpClient(timeoutMs = 300_000), factsFromMedia),
+      defaultDeps(newLazyHttpClient(timeoutMs = 300_000), factsFromMedia),
       postDryRun, yes)
     if code != 0:
       quit code

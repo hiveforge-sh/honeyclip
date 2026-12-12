@@ -117,3 +117,16 @@ suite "http request seam: real loopback":
       p.close()
     check portClosed(port)
     check portClosed(tlsPort)
+
+suite "lazy client (WR-10)":
+  test "no real client (no TLS context) until the first request":
+    let c = newLazyHttpClient(timeoutMs = 1000)
+    check not c.started
+    c.close()                      # closing an unused client is a no-op
+    check not c.started
+    try:
+      discard c.request("GET", "http://127.0.0.1:1/never")
+    except CatchableError:
+      discard
+    check c.started
+    c.close()
