@@ -234,3 +234,32 @@ suite "queue writes during a run (CR-02)":
     for k, f in walkDir(dir):
       check not f.endsWith(".tmp")
       check not f.endsWith(".lock.d")
+
+suite "queue dedupe (WR-01, WR-02)":
+  test "a pending log entry is treated as in flight, not re-uploaded":
+    let dir = tmpDir("qd1")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    discard enqueuePost(dir, entry(c.path, c.hash, -10, id = "pend1"))
+    recordPosted(dir, LogEntry(fileHash: c.hash, path: c.path, account: "main",
+      postId: "pub-123", state: "pending", platform: pTiktok))
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check publishCalls == 0
+    let q = loadQueue(dir)
+    check q[0].state == "skipped"
+    check "pub-123" in q[0].lastError and "--force" in q[0].lastError
+    check listPosts(d) == 0
+    check "unconfirmed" in joined()
+  test "a forced entry posts even though the log has the clip":
+    let dir = tmpDir("qd2")
+    let c = mkClip(dir, "a.mp4", "aaa")
+    var e = entry(c.path, c.hash, -10, id = "forc1")
+    e.force = true
+    discard enqueuePost(dir, e)
+    recordPosted(dir, LogEntry(fileHash: c.hash, path: c.path, account: "main",
+      postId: "old", link: "https://old", state: "posted", platform: pTiktok))
+    let d = mkDeps(dir)
+    check runQueue(d) == 0
+    check publishCalls == 1
+    let q = loadQueue(dir)
+    check q[0].state == "posted" and q[0].link == "https://x/tiktok"

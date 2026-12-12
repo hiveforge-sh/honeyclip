@@ -93,9 +93,26 @@ proc runQueueLocked(d: RunnerDeps): int =
         say d, label & ": cancelled meanwhile, skipping"
         inc skipped
       continue
-    # Dedupe against the post log (T-24-11).
-    let dup = findPosted(loadPostLog(d.dataDir), e.fileHash, e.platform, e.account)
-    if dup.found and dup.entry.state == "posted":
+    # Dedupe against the post log (T-24-11), skipped for --force posts (WR-02).
+    let dup = if e.force: (found: false, entry: LogEntry())
+              else: findPosted(loadPostLog(d.dataDir), e.fileHash, e.platform, e.account)
+    if dup.found and dup.entry.state != "posted":
+      # A pending entry means an earlier upload reached the platform (the
+      # post id was issued) but was never confirmed: treat it as in flight
+      # and never upload again on our own (WR-01).
+      let note = "an earlier upload of this clip is unconfirmed (post id " &
+        dup.entry.postId & "); check " & platformLabel(e.platform) &
+        ", then queue it again with --force if it did not post"
+      if claimQueued(d, id, proc(x: var QueueEntry) =
+          x.state = "skipped"
+          x.postId = dup.entry.postId
+          x.lastError = note):
+        say d, label & ": not uploading - " & note
+      else:
+        say d, label & ": cancelled meanwhile, skipping"
+      inc skipped
+      continue
+    if dup.found:
       if claimQueued(d, id, proc(x: var QueueEntry) =
           x.state = "posted"
           x.postId = dup.entry.postId
@@ -180,7 +197,8 @@ proc listPosts*(d: RunnerDeps): int =
     except CatchableError: discard
     var line = "  " & e.id & "  " & due & "  " & platformLabel(e.platform) &
       "  " & e.account & "  " & e.state & "  " & extractFilename(e.path)
-    if e.state == "failed" and e.lastError != "": line.add "  - " & e.lastError
+    if e.state in ["failed", "skipped"] and e.lastError != "":
+      line.add "  - " & e.lastError
     say d, line
   0
 

@@ -6,8 +6,8 @@ import ../../src/social/schedule
 
 let tdir = getTempDir() / "hc_store_test"
 
-proc mk(due: string, id = ""): QueueEntry =
-  QueueEntry(id: id, path: tdir / "c.mp4", fileHash: "h", platform: pTiktok,
+proc mk(due: string, id = "", hash = "h"): QueueEntry =
+  QueueEntry(id: id, path: tdir / "c.mp4", fileHash: hash, platform: pTiktok,
     account: "main", dueAt: due, state: "queued",
     payload: PostPayload(platform: pTiktok, title: "T", caption: "C",
       tags: @["a", "b"], privacy: prPrivate))
@@ -78,7 +78,7 @@ suite "queue":
 
   test "cancel":
     discard enqueuePost(tdir, mk("2026-01-01T00:00:00Z", "abcd0001"))
-    discard enqueuePost(tdir, mk("2026-01-01T00:00:00Z", "abce0002"))
+    discard enqueuePost(tdir, mk("2026-01-01T00:00:00Z", "abce0002", "h2"))
     check not cancelQueued(tdir, "abc").ok      # too short / ambiguous
     check not cancelQueued(tdir, "abc").ok
     check not cancelQueued(tdir, "zzzz").ok
@@ -88,7 +88,7 @@ suite "queue":
 
   test "ambiguous prefix":
     discard enqueuePost(tdir, mk("2026-01-01T00:00:00Z", "abcd0001"))
-    discard enqueuePost(tdir, mk("2026-01-01T00:00:00Z", "abcd0002"))
+    discard enqueuePost(tdir, mk("2026-01-01T00:00:00Z", "abcd0002", "h2"))
     check not cancelQueued(tdir, "abcd").ok
 
   test "stale uploading":
@@ -102,3 +102,37 @@ suite "queue":
 
   test "lock path":
     check queueLockPath(tdir) == tdir / "queue-run.lock.d"
+
+suite "dedupe helpers (WR-01, WR-02)":
+  setup:
+    removeDir(tdir); createDir(tdir)
+  teardown:
+    removeDir(tdir)
+
+  test "findPosted prefers posted over an older pending entry":
+    recordPosted(tdir, LogEntry(fileHash: "h", account: "main", postId: "p-old",
+      state: "pending", platform: pTiktok))
+    recordPosted(tdir, LogEntry(fileHash: "h", account: "main", postId: "p-new",
+      link: "https://new", state: "posted", platform: pTiktok))
+    let f = findPosted(loadPostLog(tdir), "h", pTiktok, "main")
+    check f.found and f.entry.postId == "p-new" and f.entry.state == "posted"
+    let only = findPosted(@[LogEntry(fileHash: "h", account: "main",
+      postId: "x", state: "pending", platform: pTiktok)], "h", pTiktok, "main")
+    check only.found and only.entry.state == "pending"
+
+  test "enqueue refuses a duplicate queued entry unless forced":
+    discard enqueuePost(tdir, mk("2099-01-01T00:00:00Z", "dup1"))
+    expect ValueError:
+      discard enqueuePost(tdir, mk("2099-02-01T00:00:00Z", "dup2"))
+    var forced = mk("2099-02-01T00:00:00Z", "dup3")
+    forced.force = true
+    discard enqueuePost(tdir, forced)
+    let q = loadQueue(tdir)
+    check q.len == 2 and q[1].id == "dup3" and q[1].force
+
+  test "cancelled or finished entries do not block a new one":
+    var c = mk("2099-01-01T00:00:00Z", "old1")
+    c.state = "cancelled"
+    discard enqueuePost(tdir, c)
+    discard enqueuePost(tdir, mk("2099-01-01T00:00:00Z", "new1"))
+    check loadQueue(tdir).len == 2

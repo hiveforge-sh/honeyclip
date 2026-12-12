@@ -15,6 +15,7 @@ type
     platform*: Platform
     attempts*: int
     payload*: PostPayload
+    force*: bool          ## --force: post even if the post log has this clip
 
 const
   postLogName = "post-log.json"
@@ -88,10 +89,13 @@ proc loadPostLog*(dir: string): seq[LogEntry] =
 
 proc findPosted*(log: seq[LogEntry], hash: string, p: Platform,
                  account: string): tuple[found: bool, entry: LogEntry] =
+  ## Any log entry (posted or pending) counts; a "posted" entry is preferred
+  ## over a "pending" one, so an old pending entry never hides a later post.
+  result = (false, LogEntry())
   for e in log:
     if e.fileHash == hash and e.platform == p and e.account == account:
-      return (true, e)
-  (false, LogEntry())
+      if e.state == "posted": return (true, e)
+      if not result.found: result = (true, e)
 
 proc withFileLock(lock, what: string, body: proc() {.closure.}) =
   createDir(parentDir(lock))
@@ -139,6 +143,7 @@ proc toJson(e: QueueEntry): JsonNode =
      "dueAt": e.dueAt, "createdAt": e.createdAt, "state": e.state,
      "lastError": e.lastError, "postId": e.postId, "link": e.link,
      "startedAt": e.startedAt, "platform": $e.platform, "attempts": e.attempts,
+     "force": e.force,
      "payload": {"platform": $p.platform, "title": p.title,
        "description": p.description, "caption": p.caption, "tags": p.tags,
        "privacy": $p.privacy, "publishAt": p.publishAt, "notes": p.notes,
@@ -152,6 +157,8 @@ proc queueFromJson(n: JsonNode): QueueEntry =
     startedAt: n.str("startedAt"), platform: parsePlatform(n.str("platform")))
   if n.hasKey("attempts") and n["attempts"].kind == JInt:
     result.attempts = n["attempts"].getInt()
+  if n.hasKey("force") and n["force"].kind == JBool:
+    result.force = n["force"].getBool()
   if n.hasKey("payload") and n["payload"].kind == JObject:
     let p = n["payload"]
     result.payload = PostPayload(platform: parsePlatform(p.str("platform")),
@@ -183,6 +190,14 @@ proc updateQueue*(dir: string,
     var q = loadQueue(dir)
     if f(q): saveQueue(dir, q))
 
+proc findQueued*(q: seq[QueueEntry], hash: string, p: Platform,
+                 account: string): tuple[found: bool, entry: QueueEntry] =
+  ## A queued or uploading entry for the same clip, platform and account.
+  for x in q:
+    if x.state in ["queued", "uploading"] and x.fileHash == hash and
+       x.platform == p and x.account == account:
+      return (true, x)
+
 proc enqueuePost*(dir: string, e: QueueEntry): string =
   if not isAbsolute(e.path):
     raise newException(ValueError, "queued clip path must be absolute")
@@ -191,6 +206,12 @@ proc enqueuePost*(dir: string, e: QueueEntry): string =
   if x.state == "": x.state = "queued"
   if x.createdAt == "": x.createdAt = toRfc3339Utc(getTime())
   updateQueue(dir, proc(q: var seq[QueueEntry]): bool =
+    if not x.force and x.state == "queued":
+      let dup = findQueued(q, x.fileHash, x.platform, x.account)
+      if dup.found:
+        raise newException(ValueError, "this clip is already queued for " &
+          platformLabel(x.platform) & " (id " & dup.entry.id &
+          "); use --force to queue it again")
     q.add x
     true)
   x.id

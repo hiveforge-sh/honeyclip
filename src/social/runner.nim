@@ -98,8 +98,15 @@ proc planPosts*(o: PostOptions, d: RunnerDeps, facts: ClipFacts,
           (if dup.entry.link != "": dup.entry.link else: dup.entry.postId) &
           "); use --force to post again"
       elif publishAt != "" and p != pYoutube:
-        pp.mode = "queue"
-        pp.dueAt = publishAt
+        let queued = if o.force: (found: false, entry: QueueEntry())
+                     else: findQueued(loadQueue(d.dataDir), fileHash, p, pp.account)
+        if queued.found:
+          pp.mode = "skip"
+          pp.reason = "already queued (id " & queued.entry.id &
+            "); use --force to queue it again"
+        else:
+          pp.mode = "queue"
+          pp.dueAt = publishAt
     result.plans.add pp
 
 proc whenText(pp: PlannedPost): string =
@@ -233,7 +240,8 @@ proc runPost*(o: PostOptions, d: RunnerDeps): int =
       of "queue":
         let id = enqueuePost(d.dataDir, QueueEntry(path: absPath,
           fileHash: hash, account: pp.account, dueAt: pp.dueAt,
-          state: "queued", platform: pp.platform, payload: pp.payload))
+          state: "queued", platform: pp.platform, payload: pp.payload,
+          force: o.force))
         r.status = rsQueued
         r.postId = id
         r.message = "queued for " & formatLocal(parseRfc3339(pp.dueAt)) &

@@ -239,3 +239,26 @@ suite "publishOne TLS errors (CR-01)":
     let r = publishOne(d, pTiktok, "main", dir / "a.mp4", "h", PostPayload(platform: pTiktok), goodFacts())
     check r.status == rsFailed
     check r.message.startsWith("CA certificate bundle not found")
+
+suite "queued duplicates and --force (WR-01, WR-02)":
+  setup:
+    let clipDir = tmpDir("rnclipq")
+    let clip = clipDir / "a.mp4"
+    writeFile(clip, "fake video bytes")
+
+  test "a second --at for the same clip is skipped as already queued":
+    let dir = tmpDir("rnq1")
+    var o = opts(clip, @[pTiktok]); o.yes = true; o.at = "2099-01-01 10:00"
+    check runPost(o, mkDeps(dir)) == 0
+    check runPost(o, mkDeps(dir)) == 0
+    check loadQueue(dir).len == 1
+    check "already queued" in echoed.join("\n")
+  test "--force queues again and the entry carries force":
+    let dir = tmpDir("rnq2")
+    var o = opts(clip, @[pTiktok]); o.yes = true; o.at = "2099-01-01 10:00"
+    check runPost(o, mkDeps(dir)) == 0
+    o.force = true
+    check runPost(o, mkDeps(dir)) == 0
+    let q = loadQueue(dir)
+    check q.len == 2
+    check not q[0].force and q[1].force
