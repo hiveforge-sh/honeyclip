@@ -86,6 +86,28 @@ class BatchPostTests(SocialTestBase):
         self.assertEqual(len(self.yt.initiates()), 1, r.stdout + r.stderr)
         self.assertIn("bad.mp4", r.stdout)
 
+    def test_post_failure_keeps_failure_summary(self):
+        # WR-09: a failed post (here: no --yes without a TTY) must not hide the
+        # failed-file list, and the exit code still reports the failure.
+        self._partial_input()
+        r = self.batch(self.tpl)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("[batch] Done: 1 succeeded, 1 failed of 2", r.stdout)
+        self.assertIn("file(s) failed:", r.stdout)
+        self.assertIn("bad.mp4", r.stdout)
+        self.assertEqual(self.yt.requests, [])
+
+    def test_bad_post_platform_refused_before_processing(self):
+        # WR-09: a platform problem is a template problem, found up front.
+        bad = self.tmp / "bad_post.toml"
+        bad.write_text(EDIT_FIELDS + POST_SECTION.replace('["youtube"]', '["myspace"]'),
+                       encoding="utf-8")
+        r = self.batch(bad, "--yes")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("Error!", r.stdout)
+        self.assertFalse((self.out / "testsrc_out.mp4").exists(), r.stdout)
+        self.assertEqual(self.yt.requests, [])
+
     def test_resume_post_never_reposts(self):
         self._partial_input()
         r1 = self.batch(self.tpl, "--yes")

@@ -162,6 +162,13 @@ proc main*(cArgs: seq[string]) =
     quit 2
 
   let posting = args.postFlag or tmpl.post.enabled
+  if posting:
+    # Platform problems are template/argument problems: refuse them before
+    # any file is processed (exit 2), not after the work is done (WR-09).
+    let pre = planBatchPosts(@[], tmpl.post, args.postTo, now())
+    if pre.err != "":
+      echo &"Error! {pre.err}"
+      quit 2
   if args.check:
     var targets: seq[string] = @[]
     if posting:
@@ -195,6 +202,13 @@ proc main*(cArgs: seq[string]) =
   )
   let batchReport = runBatch(config)
 
+  # The run summary and failure list come first, so no posting problem can
+  # hide them (WR-09).
+  let ok = batchReport.total - batchReport.failedCount
+  echo &"[batch] Done: {ok} succeeded, {batchReport.failedCount} failed of {batchReport.total}"
+  if batchReport.failedCount > 0:
+    echo formatFailureSummary(batchReport.failed.mapIt((path: it.path, err: it.error)))
+
   var postCode = 0
   if posting:
     var outputs: seq[BatchOutput]
@@ -204,23 +218,27 @@ proc main*(cArgs: seq[string]) =
     if outputs.len == 0:
       echo "[batch] Nothing to post."
     else:
-      let planned = planBatchPosts(outputs, tmpl.post, args.postTo, now())
-      if planned.err != "":
-        echo &"Error! {planned.err}"
-        quit 2
-      for w in planned.warnings:
-        echo &"[batch] Warning: {w}"
-      var deps: postrunner.RunnerDeps
-      try:
-        deps = defaultDeps(newLazyHttpClient(timeoutMs = 300_000), factsFromMedia)
-      except hcconfig.ConfigError as e:
-        echo &"Error! {e.msg}"
-        quit 1
-      postCode = runBatchPosts(planned.opts, deps, args.postDryRun, args.yes)
+      block post:
+        let planned = planBatchPosts(outputs, tmpl.post, args.postTo, now())
+        if planned.err != "":
+          echo &"Error! {planned.err}"
+          postCode = 1
+          break post
+        for w in planned.warnings:
+          echo &"[batch] Warning: {w}"
+        var deps: postrunner.RunnerDeps
+        try:
+          deps = defaultDeps(newLazyHttpClient(timeoutMs = 300_000), factsFromMedia)
+        except hcconfig.ConfigError as e:
+          echo &"Error! {e.msg}"
+          postCode = 1
+          break post
+        postCode = runBatchPosts(planned.opts, deps, args.postDryRun, args.yes)
+    if postCode != 0 and batchReport.failedCount > 0:
+      echo &"[batch] Posting failed, and {batchReport.failedCount} file(s) failed (listed above)."
 
-  let ok = batchReport.total - batchReport.failedCount
-  echo &"[batch] Done: {ok} succeeded, {batchReport.failedCount} failed of {batchReport.total}"
-  if batchReport.failedCount > 0:
-    echo formatFailureSummary(batchReport.failed.mapIt((path: it.path, err: it.error)))
-  if postCode != 0: quit postCode
-  if batchReport.failedCount > 0: quit 1
+  # Exit 2 is kept for problems found before processing. After processing,
+  # any failed file or post is non-zero; a post code above 1 wins.
+  var code = if batchReport.failedCount > 0: 1 else: 0
+  if postCode > code: code = postCode
+  if code != 0: quit code
