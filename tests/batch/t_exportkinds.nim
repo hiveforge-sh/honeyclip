@@ -1,5 +1,6 @@
 import std/unittest
-import exportkinds
+import std/strutils
+import exportkinds, edit
 
 suite "exportkinds":
   test "NLE extensions":
@@ -33,3 +34,18 @@ suite "exportkinds":
     check isMultiFileKind("clip-sequence")
     check not isMultiFileKind("premiere")
     check not isMultiFileKind("mp4")
+
+suite "editor anti-drift":
+  test "setOutput agrees with NleKinds":
+    for (kind, ext) in NleKinds:
+      let (o, k) = setOutput("out/x.mp4", kind, "in.mp4")
+      check o.endsWith(ext)
+      check k == kind
+
+  test "v1 keeps .json":
+    check setOutput("out/x.json", "v1", "in.mp4")[0].endsWith(".json")
+
+  test "plain container":
+    let (o, k) = setOutput("out/x.mov", "", "in.mp4")
+    check o.endsWith(".mov")
+    check k == "default"

@@ -16,6 +16,7 @@ import imports/json
 import exports/[fcp7, fcp11, json, shotcut, kdenlive]
 import preview
 import render/format
+import exportkinds
 
 proc stopTimer() =
   let secondLen: float = round(epochTime() - start, 2)
@@ -136,7 +137,7 @@ proc applyToRange(actionIndex: var seq[int], span: (PackedInt, PackedInt), tb: f
   for i in start ..< min(stop, actionIndex.len):
     actionIndex[i] = value
 
-proc setOutput(userOut, `export`, path: string): (string, string) =
+proc setOutput*(userOut, `export`, path: string): (string, string) =
   var dir, name, ext: string
   if userOut == "" or userOut == "-":
     if path == "":
@@ -163,17 +164,9 @@ proc setOutput(userOut, `export`, path: string): (string, string) =
       of ".v3": myExport = "v3"
       else: myExport = "default"
 
-  case myExport:
-    of "premiere", "resolve-fcp7": ext = ".xml"
-    of "final-cut-pro", "resolve": ext = ".fcpxml"
-    of "shotcut": ext = ".mlt"
-    of "kdenlive": ext = ".kdenlive"
-    of "v1":
-      if ext != ".json":
-        ext = ".v1"
-    of "v2": ext = ".v2"
-    of "v3": ext = ".v3"
-    else: discard
+  let nle = nleExt(myExport)
+  if nle != "" and not (myExport == "v1" and ext == ".json"):
+    ext = nle
 
   if userOut == "-":
     return ("-", myExport)
