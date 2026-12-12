@@ -768,16 +768,17 @@ position = "bottom"       # bottom | center | top
 
 - Brand paths (`imagePath`, `introPath`, `outroPath`, `fontPath`) are relative to the template file.
 - Each file runs edit, then captions, then watermark, then intro/outro. Intro and outro clips are re-encoded to match the video.
-- Captions need a whisper model in `~/.cache/whisper`.
+- Captions need a whisper model in `~/.cache/whisper`. A clip with no audio or no speech is not a failure: captions are skipped for that file (its OK line says so) and the other brand steps still run.
+- Brand steps re-encode with H.264 (CRF 18) + AAC for mp4, mov, m4v, mkv, ts, avi and flv, and VP9 + Opus for webm. Any other container (for example `.wmv` kept from the input) is refused before processing when brand steps are on; set `outputFormat`.
 - `engage` runs `honeyclip engage` first and writes `<file name>.engage.json` beside each input (for example `talk.mp4.engage.json`), so `talk.mp4` and `talk.mov` in one folder never share engagement data. The editor also reads an older `<stem>.engage.json`, but only when no other video in the folder has the same stem.
 - The old `cut()` / `nil()` forms of `whenSilent` / `whenNormal` are still accepted, with a notice.
 - `outputFormat` can be a video container or an NLE export: `premiere`, `resolve`, `final-cut-pro`, `shotcut`, `kdenlive`, `v1`, `v2`, `v3`. `clip-sequence` is not allowed. NLE exports get no brand steps.
 - The template is checked before anything runs. Every problem is listed by field and the command exits 2.
 - `--check` prints the files, output paths and steps (and post targets) and exits without processing.
-- `--resume` skips finished files and retries failed ones.
+- `--resume` skips finished files and retries failed ones. Files match however the input path is spelled (`vids`, `.\vids\` or an absolute path). A checkpoint made with a different template or input is ignored with a warning, and a single-file run keeps its own `.honeyclip-batch.<file name>.json`.
 - `-j N` runs exactly N files at once (up to 8).
 - There is no time limit on a step by default, so long encodes are never cut off. Set `HONEYCLIP_BATCH_STEP_TIMEOUT` to a number of minutes (for example `90`) to stop any single step (engage, edit, captions, watermark, intro/outro) that runs longer; that file then fails with `timed out after ...` and the batch moves on.
-- Exit codes: 0 all files succeeded, 1 some files failed (each listed with its error), 2 template or usage problem.
+- Exit codes: 0 all files succeeded, 1 some files failed (each listed with its error) or a post failed, 2 template or usage problem found before processing. The summary and failure list are printed before any posting starts.
 
 ### Batch posting
 
