@@ -19,7 +19,8 @@ type
 
   CaptionStyleConfig* = object
     ## Caption style override configuration
-    preset*: string            ## Preset name: "traditional", "modern", "tiktok"
+    enabled*: bool             ## Captions are burned only when true (D-07)
+    preset*: string           ## Preset name: "traditional", "modern", "tiktok"
     fontPath*: string          ## Custom font path override
     fontSize*: int             ## Size override (0 = use preset default)
     color*: string             ## Hex color override ("" = use preset)
@@ -104,9 +105,11 @@ proc bracketDelta(line: string): int =
       dec result
     inc i
 
-proc flattenPostSubtables*(text: string): string =
+proc flattenSubtables*(text, parent: string): string =
   ## toml_serialization cannot read nested headers such as [post.youtube], so
-  ## rewrite each [post.<name>] block as an inline table inside [post].
+  ## rewrite each [<parent>.<name>] block as an inline table inside [<parent>].
+  let prefix = parent & "."
+  let anchor = "[" & parent & "]"
   var main: seq[string] = @[]
   var inlines: seq[string] = @[]
   var curName = ""
@@ -123,9 +126,9 @@ proc flattenPostSubtables*(text: string): string =
     if depth == 0 and line.startsWith("[") and not line.startsWith("[["):
       flush()
       let hdr = line.strip(chars = {'[', ']', ' '})
-      if hdr.startsWith("post.") and hdr.len > 5 and line.endsWith("]"):
+      if hdr.startsWith(prefix) and hdr.len > prefix.len and line.endsWith("]"):
         inSub = true
-        curName = hdr[5 .. ^1].strip()
+        curName = hdr[prefix.len .. ^1].strip()
         continue
     if inSub:
       if line == "": continue
@@ -143,19 +146,68 @@ proc flattenPostSubtables*(text: string): string =
   var placed = false
   for l in main:
     out2.add(l)
-    if not placed and l.strip() == "[post]":
+    if not placed and l.strip() == anchor:
       out2.add(inlines)
       placed = true
   if not placed:
-    out2.add("[post]")
+    out2.add(anchor)
     out2.add(inlines)
   out2.join("\n") & "\n"
+
+proc flattenPostSubtables*(text: string): string =
+  flattenSubtables(text, "post")
+
+proc quoteNumericEngage*(text: string): string =
+  ## Rewrite a top-level `engage = 50` to `engage = "50"` (D-12). Only lines
+  ## before the first table header are considered.
+  var lines = text.splitLines()
+  for i in 0 ..< lines.len:
+    let raw = lines[i]
+    let code = stripTomlComment(raw).strip()
+    if code.startsWith("["): break
+    let eq = code.find('=')
+    if eq < 0 or code[0 ..< eq].strip() != "engage": continue
+    let val = code[eq + 1 .. ^1].strip()
+    var ok = val.len > 0
+    var digits = 0
+    for j, c in val:
+      if c in Digits: inc digits
+      elif (c in {'+', '-'} and j == 0) or c == '.': discard
+      else: ok = false
+    if ok and digits > 0:
+      let comment = raw[stripTomlComment(raw).len .. ^1]
+      lines[i] = "engage = \"" & val & "\"" &
+        (if comment.len > 0: " " & comment else: "")
+  lines.join("\n")
+
+proc applyBrandDefaults*(b: var BrandConfig) =
+  ## Fill unset watermark values (toml_serialization ignores Nim defaults).
+  ## 0 cannot be requested explicitly for scale/opacity/offsets.
+  if b.watermark.scale <= 0: b.watermark.scale = 0.1
+  if b.watermark.opacity <= 0: b.watermark.opacity = 1.0
+  if b.watermark.offsetX == 0: b.watermark.offsetX = 10
+  if b.watermark.offsetY == 0: b.watermark.offsetY = 10
+  if b.watermark.position == "": b.watermark.position = "bottom-right"
+
+proc resolveBrandPaths*(b: var BrandConfig, baseDir: string) =
+  ## Relative brand paths resolve against the template's directory (D-21).
+  proc fix(p: var string) =
+    if p != "" and not isAbsolute(p):
+      p = normalizedPath(baseDir / p)
+  fix(b.watermark.imagePath)
+  fix(b.introOutro.introPath)
+  fix(b.introOutro.outroPath)
+  fix(b.captionStyle.fontPath)
 
 proc loadTemplate*(path: string): BatchTemplate =
   ## Load TOML template from file path
   try:
     let raw = readFile(path)
-    result = Toml.decode(flattenPostSubtables(raw), BatchTemplate)
+    let text = flattenSubtables(
+      flattenSubtables(quoteNumericEngage(raw), "post"), "brand")
+    result = Toml.decode(text, BatchTemplate)
+    applyBrandDefaults(result.brand)
+    resolveBrandPaths(result.brand, parentDir(absolutePath(path)))
   except CatchableError as e:
     raise newException(IOError, &"Failed to load template: {path}: {e.msg}")
 
