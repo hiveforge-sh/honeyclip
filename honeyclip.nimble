@@ -84,6 +84,10 @@ proc copyOpenSslDlls() =
     for d in dirs:
       if fileExists(d / names[0]) and fileExists(d / names[1]):
         for n in names:
+          # Skip an identical copy: a running honeyclip or test binary may hold
+          # the DLL open, and overwriting it would then fail the whole task.
+          if fileExists(n) and readFile(n) == readFile(d / n):
+            continue
           cpFile(d / n, n)
         echo &"Copied OpenSSL 3 DLLs from {d} next to honeyclip.exe"
         return
@@ -121,7 +125,8 @@ proc copyCaBundle() =
     candidates.add "C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt"
     for c in candidates:
       if fileExists(c):
-        cpFile(c, "cacert.pem")
+        if not (fileExists("cacert.pem") and readFile("cacert.pem") == readFile(c)):
+          cpFile(c, "cacert.pem")
         echo &"Copied CA bundle {c} next to honeyclip.exe as cacert.pem"
         return
     if explicit.len > 0:
