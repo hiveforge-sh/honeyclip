@@ -12,6 +12,7 @@ import ../palet/edit
 import ../brand/styles
 import ../render/fontname
 import ../util/exe
+import ../util/videocodec
 import ./templates
 import ./discover
 
@@ -226,10 +227,19 @@ proc checkOutputs*(files: seq[string], tmpl: BatchTemplate,
   ## file and its brand temps, and the second result would clobber the first.
   result = @[]
   var seen = initTable[string, string]()
+  var badExts: seq[string]
   for f in files:
     let planned = plannedOutput(f, inputRoot, outputDir, tmpl.outputSuffix, tmpl.outputFormat)
     if samePath(planned, f):
       result.add(("outputSuffix", "output would overwrite the input " & f))
+    if hasBrandSteps(tmpl.brand) and not isNleKind(tmpl.outputFormat) and
+        not brandContainerOk(planned):
+      # Reported once per extension, naming the first input (WR-13).
+      let ext = splitFile(planned).ext.toLowerAscii()
+      if ext notin badExts:
+        badExts.add ext
+        result.add(("outputFormat", "brand steps cannot write '" & ext & "' files (" & f &
+          "); set outputFormat to mp4, mov, mkv, m4v, ts, avi or webm"))
     let k = pathKey(planned)
     if k in seen:
       result.add(("output", seen[k] & " and " & f & " would both write " & planned &

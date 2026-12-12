@@ -178,6 +178,24 @@ suite "brand, whisper, outputs":
     check checkOutputs(@[inp], BatchTemplate(), tmp, "")[0].field == "outputSuffix"
     check inp in checkOutputs(@[inp], BatchTemplate(), tmp, "")[0].msg
     check checkOutputs(@[inp], BatchTemplate(outputSuffix: "_e"), tmp, "").len == 0
+  test "brand steps refuse containers they cannot write (WR-13)":
+    var t = BatchTemplate(outputSuffix: "_e")
+    t.brand.watermark = WatermarkConfig(enabled: true, imagePath: logo,
+      position: "bottom-right", scale: 0.1, opacity: 1.0)
+    let w1 = tmp / "a.wmv"
+    let w2 = tmp / "b.WMV"
+    let ok = @[tmp / "c.mp4", tmp / "d.avi", tmp / "e.webm", tmp / "f.ts", tmp / "g.flv"]
+    check checkOutputs(ok, t, tmp, "").len == 0
+    let r = checkOutputs(@[w1, w2] & ok, t, tmp, "")
+    check r.len == 1                       # once per extension
+    check r[0].field == "outputFormat"
+    check "'.wmv'" in r[0].msg
+    check w1 in r[0].msg
+    # outputFormat = mp4 makes .wmv inputs fine; no brand steps, no check.
+    var t2 = t
+    t2.outputFormat = "mp4"
+    check checkOutputs(@[w1], t2, tmp, "").len == 0
+    check checkOutputs(@[w1], BatchTemplate(outputSuffix: "_e"), tmp, "").len == 0
   test "checkOutputs rejects shared outputs (CR-01)":
     let a = tmp / "clip.mov"
     let b = tmp / "clip.mp4"

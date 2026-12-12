@@ -11,6 +11,7 @@ import ../transcript/grouping
 import ../util/exe
 import ./fontname
 import ../batch/exec
+import ../util/videocodec
 
 type
   CaptionPosition* = enum
@@ -493,8 +494,7 @@ proc burnCaptionsCaptured*(inputPath, outputPath: string, captions: seq[Caption]
       "-i", inputPath,
       "-vf", filterString,
       "-c:a", "copy",  # Copy audio unchanged
-      outputPath
-    ]
+    ] & videoEncodeArgs(outputPath) & @[outputPath]  # container-fit encoder (WR-13)
     let (o, c) = runCaptured(ffmpegPath, args)
     result = (c, o)
   finally:

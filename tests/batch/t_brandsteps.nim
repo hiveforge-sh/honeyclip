@@ -2,6 +2,7 @@ import std/[unittest, strutils, os, json]
 import batch/[brandsteps, templates, exec]
 import brand/concat
 import util/exe
+import util/videocodec
 
 proc gen(args: seq[string]) =
   let (o, c) = runCaptured(ffmpegBin(), @FfmpegQuiet & args)
@@ -45,6 +46,18 @@ suite "builders":
     let c = captionBurnArgs("i", "t", "o", CaptionStyleConfig(preset: "tiktok",
       fontSize: 60, color: "#ffffff"))
     check "60" in c and "#ffffff" in c
+  test "encoders fit the output container (WR-13)":
+    check videoEncodeArgs("a.webm")[0 .. 1] == @["-c:v", "libvpx-vp9"]
+    check audioEncodeArgs("a.WEBM")[0 .. 1] == @["-c:a", "libopus"]
+    for ext in [".mp4", ".mov", ".mkv", ".avi", ".ts", ".m4v", ".flv"]:
+      let v = videoEncodeArgs("x" & ext)
+      check v[0 .. 1] == @["-c:v", "libx264"]
+      check "-crf" in v
+      check "yuv420p" in v
+      check audioEncodeArgs("x" & ext)[0 .. 1] == @["-c:a", "aac"]
+      check brandContainerOk("x" & ext)
+    check brandContainerOk("x.webm")
+    check not brandContainerOk("x.wmv")
   test "replaceOutput":
     let dir = getTempDir() / "hc t25 rep"
     removeDir(dir)
@@ -163,6 +176,61 @@ suite "runBrandSteps":
       check r4.notice == "captions skipped: no audio"
       check getFileSize(m4) != size4
       check r1.notice == ""
+
+  test "brand passes keep the container's codecs (WR-13)":
+    if ffmpegBin() == "" or ffprobeBin() == "":
+      skip()
+    else:
+      let dir = getTempDir() / "hc t25 containers"
+      removeDir(dir)
+      createDir(dir)
+      defer: removeDir(dir)
+      let logo = dir / "logo.png"
+      gen(@["-f", "lavfi", "-i", "color=c=red:s=64x64", "-frames:v", "1", logo])
+      let outro = dir / "outro.mp4"
+      gen(@["-f", "lavfi", "-i", "color=c=green:s=320x240:r=25:d=1",
+            "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", outro])
+      let ctx = BrandCtx(exePath: dir / "nonexistent.exe", ffmpeg: ffmpegBin(),
+                         whisperModel: "m.bin")
+      let wm = WatermarkConfig(enabled: true, imagePath: logo,
+        position: "bottom-right", offsetX: 10, offsetY: 10, scale: 0.2, opacity: 1.0)
+      proc codecs(f: string): seq[string] =
+        let (o, c) = runCaptured(ffprobeBin(), @["-v", "error", "-show_entries",
+          "stream=codec_name", "-of", "csv=p=0", f])
+        doAssert c == 0, o
+        for l in o.splitLines:
+          if l.strip.len > 0: result.add l.strip
+      # Input clips as the editor would have written them for each container.
+      let avi = dir / "m.avi"
+      gen(@["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", avi])
+      let ra = runBrandSteps(avi, BrandConfig(watermark: wm,
+        introOutro: IntroOutroConfig(outroPath: outro)), ctx)
+      check ra.ok
+      if not ra.ok: echo ra
+      check codecs(avi) == @["h264", "aac"]      # not mpeg4 at 200 kb/s
+      let ts = dir / "m.ts"
+      gen(@["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", ts])
+      let rt = runBrandSteps(ts, BrandConfig(watermark: wm), ctx)
+      check rt.ok
+      check codecs(ts)[0] == "h264"              # not mpeg2video
+      let (enc, _) = runCaptured(ffmpegBin(), @["-hide_banner", "-encoders"])
+      if "libvpx-vp9" in enc and "libopus" in enc:
+        let webm = dir / "m.webm"
+        gen(@["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=1",
+              "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+              "-c:v", "libvpx-vp9", "-c:a", "libopus", webm])
+        let rw = runBrandSteps(webm, BrandConfig(watermark: wm,
+          introOutro: IntroOutroConfig(outroPath: outro)), ctx)
+        check rw.ok
+        if not rw.ok: echo rw
+        check codecs(webm) == @["vp9", "opus"]
+      else:
+        echo "  (webm part skipped: ffmpeg has no libvpx-vp9/libopus)"
 
   test "no speech skips captions (WR-12)":
     check captionSkipReason("Extracting...\nError! No transcript content extracted\n") ==

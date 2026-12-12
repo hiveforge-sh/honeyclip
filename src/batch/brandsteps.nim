@@ -6,6 +6,7 @@ import std/[os, strutils, strformat, tempfiles]
 import ./templates, ./exec
 import ../brand/[watermark, concat]
 import ../media
+import ../util/videocodec
 import ../transcript/types as ttypes
 
 type
@@ -146,7 +147,8 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       let graph = buildWatermarkGraph(parseWatermarkPosition(w.position),
         w.offsetX, w.offsetY, w.scale, w.opacity, main.width)
       let argv = @FfmpegQuiet & @["-i", outputPath, "-i", w.imagePath,
-        "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-c:a", "copy", tmp]
+        "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-c:a", "copy"] &
+        videoEncodeArgs(tmp) & @[tmp]
       let (o, c) = runCaptured(ctx.ffmpeg, argv)
       if c != 0:
         cleanTmp(tmp)
@@ -181,7 +183,10 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       for p in paths: argv.add @["-i", p]
       argv.add @["-filter_complex", graph, "-map", "[v]"]
       if hasAudio: argv.add @["-map", "[a]"]
-      argv.add @["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", tmp]
+      # Encoders that fit the output container (WR-13).
+      argv.add videoEncodeArgs(tmp)
+      if hasAudio: argv.add audioEncodeArgs(tmp)
+      argv.add tmp
       let (o, c) = runCaptured(ctx.ffmpeg, argv)
       if c != 0:
         cleanTmp(tmp)
