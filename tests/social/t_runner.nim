@@ -228,3 +228,14 @@ suite "runPost":
     check "skipped" in echoed.join("\n")
   test "missing clip":
     check runPost(opts(clipDir / "nope.mp4", @[pYoutube]), mkDeps(tmpDir("rn19"))) == 2
+
+suite "publishOne TLS errors (CR-01)":
+  test "missing CA bundle becomes a cacert.pem hint in the result":
+    let dir = tmpDir("rn_tls")
+    let pub: Publisher = proc(p: Platform, tok: TokenResult, path: string,
+        payload: PostPayload, facts: ClipFacts, onPostId: OnPostId): UploadOutcome =
+      raise newException(IOError, "No SSL/TLS CA certificates found.")
+    let d = mkDeps(dir, pub)
+    let r = publishOne(d, pTiktok, "main", dir / "a.mp4", "h", PostPayload(platform: pTiktok), goodFacts())
+    check r.status == rsFailed
+    check r.message.startsWith("CA certificate bundle not found")

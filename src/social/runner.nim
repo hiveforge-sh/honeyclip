@@ -157,7 +157,7 @@ proc publishOne*(d: RunnerDeps, p: Platform, account, path, fileHash: string,
     secrets = @[tok.token, tok.rec.refreshToken, tok.rec.accessToken]
     if not tok.ok:
       result.status = rsFailed
-      result.message = redact(tok.err, secrets)
+      result.message = friendlyError(redact(tok.err, secrets))
       return
     let acct = if account != "": account else: tok.account
     let onId: OnPostId = proc(postId: string) =
@@ -181,10 +181,10 @@ proc publishOne*(d: RunnerDeps, p: Platform, account, path, fileHash: string,
     else:
       result.status = rsFailed
       result.postId = o.postId
-      result.message = redact(o.err, secrets)
+      result.message = friendlyError(redact(o.err, secrets))
   except CatchableError as e:
     result.status = rsFailed
-    result.message = redact(e.msg, secrets)
+    result.message = friendlyError(redact(e.msg, secrets))
 
 proc runPost*(o: PostOptions, d: RunnerDeps): int =
   if not fileExists(o.clip):

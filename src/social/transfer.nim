@@ -131,3 +131,26 @@ proc isAllowedSessionUrl*(url: string, hostSuffixes: openArray[string],
 proc headerValue*(headers: seq[tuple[key, val: string]], name: string): string =
   for (k, v) in headers:
     if k.toLowerAscii == name.toLowerAscii: return v
+
+proc friendlyError*(msg: string): string =
+  ## Map SSL runtime problems to one actionable line. Never suggests turning
+  ## certificate verification off.
+  let low = msg.toLowerAscii()
+  var s = msg
+  if "could not load" in low and ("libssl" in low or "libcrypto" in low):
+    when defined(windows):
+      s = "OpenSSL runtime not found: keep libssl-3-x64.dll and " &
+          "libcrypto-3-x64.dll beside honeyclip.exe; see README \"Social posting > Requirements\""
+    else:
+      s = "OpenSSL runtime not found: install OpenSSL 3 (libssl and libcrypto); " &
+          "see README \"Social posting > Requirements\""
+  elif "no ssl/tls ca certificates found" in low:
+    when defined(windows):
+      s = "CA certificate bundle not found: put cacert.pem beside honeyclip.exe " &
+          "(nimble make copies one); see README \"Social posting > Requirements\""
+    else:
+      s = "CA certificate bundle not found: install your system's CA certificates " &
+          "package; see README \"Social posting > Requirements\""
+  elif "ssl support is not available" in low:
+    s = "this honeyclip build has no SSL support (built without -d:ssl); rebuild with nimble make"
+  s.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
