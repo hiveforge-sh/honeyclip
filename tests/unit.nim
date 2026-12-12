@@ -3864,7 +3864,7 @@ suite "Performance Benchmarks":
 
 # Batch Processing Tests
 suite "Batch Template":
-  test "toArgs with all fields set":
+  test "toArgs emits editor-valid argv for all fields (D-12)":
     let tmpl = BatchTemplate(
       edit: "audio",
       margin: "0.2s",
@@ -3880,13 +3880,14 @@ suite "Batch Template":
     check args.contains("--margin")
     check args.contains("0.2s")
     check args.contains("--when-silent")
-    check args.contains("cut()")
+    check args.contains("cut")
+    check not args.contains("cut()")
     check args.contains("--when-normal")
-    check args.contains("nil()")
-    check args.contains("-ex")
-    check args.contains("mp4")
-    check args.contains("--engage")
-    check args.contains("viral")
+    check args.contains("nil")
+    check not args.contains("nil()")
+    check not args.contains("-ex")
+    check not args.contains("mp4")
+    check args.contains("--engage=viral")
 
   test "toArgs with empty fields omitted":
     let tmpl = BatchTemplate(
@@ -3896,21 +3897,20 @@ suite "Batch Template":
     let args = toArgs(tmpl)
     check args == @["--edit", "audio"]
 
-  test "toArgs with engage set":
+  test "toArgs emits engage as a single --engage= token":
     let tmpl = BatchTemplate(
       engage: "viral"
     )
     let args = toArgs(tmpl)
-    check args == @["--engage", "viral"]
+    check args == @["--engage=viral"]
 
-  test "toArgs with boolean flags":
+  test "toArgs never passes noFaces/noTranscript to the editor":
     let tmpl = BatchTemplate(
       noFaces: true,
       noTranscript: true
     )
     let args = toArgs(tmpl)
-    check args.contains("--no-faces")
-    check args.contains("--no-transcript")
+    check args.len == 0
 
   test "validateTemplate with no issues":
     let tmpl = BatchTemplate(
@@ -4469,51 +4469,44 @@ suite "Chapter Detection":
     check markers[2].markerType == mtSceneBoundary
 
 suite "Brand Config":
-  test "toArgs with watermark enabled":
+  test "toArgs omits watermark flags (batch applies brand itself, D-01)":
     var tmpl = BatchTemplate()
     tmpl.brand.watermark.enabled = true
     tmpl.brand.watermark.imagePath = "logo.png"
     tmpl.brand.watermark.position = "bottom-right"
 
     let args = toArgs(tmpl)
-    check "--watermark" in args
-    check "logo.png" in args
-    check "--watermark-position" in args
-    check "bottom-right" in args
+    check "--watermark" notin args
+    check args.len == 0
 
-  test "toArgs with intro and outro":
+  test "toArgs omits intro/outro flags (D-01)":
     var tmpl = BatchTemplate()
     tmpl.brand.introOutro.introPath = "intro.mp4"
     tmpl.brand.introOutro.outroPath = "outro.mp4"
 
     let args = toArgs(tmpl)
-    check "--intro" in args
-    check "intro.mp4" in args
-    check "--outro" in args
-    check "outro.mp4" in args
+    check "--intro" notin args
+    check "--outro" notin args
 
-  test "toArgs with caption preset":
+  test "toArgs omits caption flags (D-01)":
     var tmpl = BatchTemplate()
     tmpl.brand.captionStyle.preset = "modern"
     tmpl.brand.captionStyle.fontSize = 72
     tmpl.brand.captionStyle.color = "#ff0000"
 
     let args = toArgs(tmpl)
-    check "--caption-preset" in args
-    check "modern" in args
-    check "--caption-size" in args
-    check "72" in args
-    check "--caption-color" in args
-    check "#ff0000" in args
+    check "--caption-preset" notin args
+    check "--caption-size" notin args
+    check "--caption-color" notin args
 
-  test "toArgs with no brand config":
+  test "toArgs with no brand config yields only editing flags":
     var tmpl = BatchTemplate()
     tmpl.edit = "audio"
 
     let args = toArgs(tmpl)
     check args == @["--edit", "audio"]
 
-  test "toArgs with watermark disabled":
+  test "toArgs with watermark disabled omits watermark flags":
     var tmpl = BatchTemplate()
     tmpl.brand.watermark.enabled = false
     tmpl.brand.watermark.imagePath = "logo.png"
