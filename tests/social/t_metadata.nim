@@ -25,6 +25,15 @@ suite "renderText":
     check "unknown placeholder ${NOPE}" in w[0]
     w = @[]
     check "${" notin renderText("a ${BROKEN", pd(), w)
+  test "bare {hook}-style tokens warn with the right spelling (WR-08)":
+    var w: seq[string]
+    check renderText("{hook} and {Video_Title}", pd(), w) == "{hook} and {Video_Title}"
+    check w.len == 2
+    check "use ${HOOK}" in w[0] and "'{hook}'" in w[0]
+    check "use ${VIDEO_TITLE}" in w[1]
+    w = @[]
+    discard renderText("json {a: 1} and {} and {NOTAPLACEHOLDER}", pd(), w)
+    check w.len == 0
 
 suite "resolveFields":
   test "precedence CLI > platform > shared, default private":

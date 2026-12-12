@@ -67,6 +67,11 @@ suite "post parseArgs":
               "--video-title", "--no-browser", "--paste", "login", "logout",
               "accounts", "list", "queue run", "queue cancel"]:
       check w in helpText
+  test "help text uses the real placeholder syntax (WR-08)":
+    for w in ["${HOOK}", "${TRANSCRIPT}", "${CHAPTER}", "${VIDEO_TITLE}"]:
+      check w in helpText
+    for bad in ["{hook}", "{transcript}", "{chapter}", "{video_title}"]:
+      check ("(for " & bad) notin helpText and ("the " & bad) notin helpText
 
 suite "friendlyError":
   test "openssl dll":

@@ -34,10 +34,13 @@ Upload options:
   --dry-run               Show the plan only; nothing is uploaded
   --yes                   Skip the confirmation prompt
   --force                 Post even if the same clip was already posted
-  --clips-json FILE       honeyclip clips output (for {hook} / {transcript})
+  --clips-json FILE       honeyclip clips output (for ${HOOK} / ${TRANSCRIPT})
   --clip-index N          Which clip of --clips-json this file is (1-based)
-  --chapters-json FILE    honeyclip chapters output (for {chapter})
-  --video-title TEXT      Source video title for the {video_title} placeholder
+  --chapters-json FILE    honeyclip chapters output (for ${CHAPTER})
+  --video-title TEXT      Source video title for the ${VIDEO_TITLE} placeholder
+
+Placeholders (in --title, --description and template text):
+  ${VIDEO_TITLE} ${FILENAME} ${CLIP_INDEX} ${DATE} ${HOOK} ${CHAPTER} ${TRANSCRIPT}
 
 Account commands:
   login PLATFORM          Sign in (opens a browser; --no-browser prints the URL,

@@ -42,6 +42,9 @@ proc collapseSpaces(s: string): string =
       result.add c
       prevSpace = false
 
+const placeholderNames* = ["VIDEO_TITLE", "FILENAME", "CLIP_INDEX", "DATE",
+                           "HOOK", "CHAPTER", "TRANSCRIPT"]
+
 proc renderText*(s: string, d: PlaceholderData, warnings: var seq[string]): string =
   var i = 0
   var outp = ""
@@ -73,6 +76,15 @@ proc renderText*(s: string, d: PlaceholderData, warnings: var seq[string]): stri
         outp.add val
       i = close + 1
     else:
+      if s[i] == '{':
+        # A brace token without the $ (e.g. {hook}) is not a placeholder and
+        # would be posted literally; warn with the right spelling (WR-08).
+        let close = s.find('}', i + 1)
+        if close > i + 1:
+          let bare = s[i + 1 ..< close].toUpperAscii
+          if bare in placeholderNames:
+            warnings.addUnique("'" & s[i .. close] & "' is not a placeholder and " &
+              "will be posted as typed; use ${" & bare & "}")
       outp.add s[i]
       inc i
   # collapse spaces per line, keep newlines
