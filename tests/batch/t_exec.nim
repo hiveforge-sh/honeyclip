@@ -40,3 +40,13 @@ suite "runCaptured":
     let (o, c) = runCaptured(getTempDir() / "no_such_exe_hc.exe", @[])
     check c != 0
     check o.len > 0
+
+suite "failureText (WR-11)":
+  test "falls back to the exit code when there is no output":
+    check failureText("", 1) == "exited with exit code 1 and no output"
+    check failureText("frame= 1\n", 3) == "exited with exit code 3 and no output"
+    # 0xC0000005 (access violation) as Windows reports it.
+    check failureText("", int(cast[int32](0xC0000005'u32))) ==
+      "exited with exit code 0xC0000005 and no output"
+  test "prefers the real error":
+    check failureText("Error! bad\n", 1) == "Error! bad"

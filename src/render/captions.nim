@@ -10,6 +10,7 @@ import std/[strformat, strutils, os, random, osproc, math]
 import ../transcript/grouping
 import ../util/exe
 import ./fontname
+import ../batch/exec
 
 type
   CaptionPosition* = enum
@@ -478,32 +479,29 @@ proc cleanupCaptionTemp*(tempFile: string) =
   except:
     discard
 
-proc burnCaptions*(inputPath, outputPath: string, captions: seq[Caption], config: CaptionBurnConfig, ffmpegPath: string = ffmpegBin()): int =
-  ## Burn captions into video using FFmpeg
-  ## Returns FFmpeg exit code (0 = success)
+proc burnCaptionsCaptured*(inputPath, outputPath: string, captions: seq[Caption],
+    config: CaptionBurnConfig, ffmpegPath: string = ffmpegBin()): tuple[code: int, output: string] =
+  ## Burn captions into video using FFmpeg, quietly (errors only), returning
+  ## the exit code and ffmpeg's error output so callers can show the real
+  ## reason, such as a bad font or an unsupported container (WR-11).
 
   # Generate ASS file and filter string
   let (filterString, tempFile) = prepareCaptionFilter(captions, config)
 
   try:
-    # Build FFmpeg command
-    let args = @[
+    let args = @FfmpegQuiet & @[
       "-i", inputPath,
       "-vf", filterString,
       "-c:a", "copy",  # Copy audio unchanged
-      "-y",            # Overwrite output
       outputPath
     ]
-
-    # Execute FFmpeg
-    let process = startProcess(
-      ffmpegPath,
-      args = args,
-      options = {poUsePath, poParentStreams}
-    )
-
-    result = process.waitForExit()
-    process.close()
+    let (o, c) = runCaptured(ffmpegPath, args)
+    result = (c, o)
   finally:
     # Clean up temp file
     cleanupCaptionTemp(tempFile)
+
+proc burnCaptions*(inputPath, outputPath: string, captions: seq[Caption], config: CaptionBurnConfig, ffmpegPath: string = ffmpegBin()): int =
+  ## Burn captions into video using FFmpeg
+  ## Returns FFmpeg exit code (0 = success)
+  burnCaptionsCaptured(inputPath, outputPath, captions, config, ffmpegPath).code

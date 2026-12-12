@@ -5,6 +5,7 @@ import ../exports/[fcp7, fcp11]
 import ../log
 import ../media
 import ../util/fun
+import ../batch/exec
 
 const helpText = """usage: honeyclip caption <subcommand> [options]
 
@@ -257,17 +258,18 @@ proc runCaptionBurn(args: seq[string]) =
 
   # Burn captions
   conwrite(&"Burning captions into {outputPath}...")
-  var exitCode = 0
+  var burned: tuple[code: int, output: string]
   try:
-    exitCode = burnCaptions(inputPath, outputPath, captions, config)
+    burned = burnCaptionsCaptured(inputPath, outputPath, captions, config)
   except ValueError as e:
     error e.msg
 
-  if exitCode == 0:
+  if burned.code == 0:
     conwrite("")
     echo &"Created: {outputPath}"
   else:
-    error &"FFmpeg failed with exit code: {exitCode}"
+    # One Error! line that carries ffmpeg's own reason (WR-11).
+    error &"FFmpeg failed: {failureText(burned.output, burned.code)}"
 
 proc runCaptionExport(args: seq[string]) =
   ## Export captions to NLE project

@@ -43,3 +43,17 @@ proc errorTail*(output: string): string =
     if lines[i].startsWith("Error!"): return lines[i]
   let start = max(0, lines.len - 5)
   result = lines[start .. ^1].join(" | ")
+
+proc exitCodeText*(code: int): string =
+  ## "exit code 1"; Windows NTSTATUS crashes (0xC0000005 etc.) shown in hex.
+  if code < 0 or code > 255:
+    "exit code 0x" & toHex(uint32(cast[uint](code) and 0xFFFF_FFFF'u))
+  else:
+    "exit code " & $code
+
+proc failureText*(output: string, code: int): string =
+  ## errorTail(output), or "exited with <exit code>" when the child printed
+  ## nothing useful (a crash or a missing DLL), so a failure is never blank (WR-11).
+  result = errorTail(output)
+  if result.len == 0:
+    result = "exited with " & exitCodeText(code) & " and no output"

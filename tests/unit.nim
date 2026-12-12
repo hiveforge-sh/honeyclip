@@ -4988,3 +4988,15 @@ suite "Proxy Generation":
     check checkApprox(progress, 50.0, 0.1)
     check checkApprox(speed, 8.5, 0.01)
     check parseCaptionPosition("invalid") == cpBottomCenter
+
+test "burnCaptionsCaptured returns ffmpeg's real error (WR-11)":
+  var transcript = newTranscript()
+  transcript.addWord(newWord("Hello", 0, 500, 0.9))
+  let captions = groupIntoCaptions(transcript)
+  let missing = getTempDir() / "hc no such input wr11.mp4"
+  let (code, output) = burnCaptionsCaptured(missing, getTempDir() / "hc wr11 out.mp4",
+    captions, CaptionBurnConfig(style: getPreset("traditional"), width: 640, height: 360))
+  check code != 0
+  # Quiet run: no banner, but the reason is there.
+  check "ffmpeg version" notin output
+  check "No such file" in output or "cannot find" in output.toLowerAscii()

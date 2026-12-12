@@ -103,14 +103,16 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
     if tmpl.engage != "" and not engageFresh(input, tmpl):
       let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl))
       if ec != 0:
-        return finish(false, "engage: " & errorTail(eo))
+        return finish(false, "engage: " & failureText(eo, ec))
 
     let (o, c) = runCaptured(exePath, editorArgs(input, work, tmpl))
     if c != 0:
       if branded: cleanTmp(work)
-      return finish(false, "edit: " & errorTail(o))
+      return finish(false, "edit: " & failureText(o, c))
     if not fileExists(work):
-      return finish(false, "edit: no output produced (" & errorTail(o) & ")")
+      let tail = errorTail(o)
+      return finish(false, "edit: no output produced" &
+        (if tail.len > 0: " (" & tail & ")" else: ""))
 
     if branded:
       let r = runBrandSteps(work, tmpl.brand,

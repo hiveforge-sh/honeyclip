@@ -97,13 +97,13 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       let (o1, c1) = runCaptured(ctx.exePath,
         transcriptArgs(outputPath, ctx.whisperModel, work))
       if c1 != 0:
-        return (false, "captions", errorTail(o1))
+        return (false, "captions", failureText(o1, c1))
       let stem = splitFile(outputPath).name
       let (o2, c2) = runCaptured(ctx.exePath,
         captionBurnArgs(outputPath, work / (stem & ".json"), tmp, brand.captionStyle))
       if c2 != 0:
         cleanTmp(tmp)
-        return (false, "captions", errorTail(o2))
+        return (false, "captions", failureText(o2, c2))
       let e = replaceOutput(tmp, outputPath)
       if e.len > 0:
         cleanTmp(tmp)
@@ -129,7 +129,7 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       let (o, c) = runCaptured(ctx.ffmpeg, argv)
       if c != 0:
         cleanTmp(tmp)
-        return (false, "watermark", errorTail(o))
+        return (false, "watermark", failureText(o, c))
       let e = replaceOutput(tmp, outputPath)
       if e.len > 0:
         cleanTmp(tmp)
@@ -164,7 +164,7 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
       let (o, c) = runCaptured(ctx.ffmpeg, argv)
       if c != 0:
         cleanTmp(tmp)
-        return (false, "intro/outro", errorTail(o))
+        return (false, "intro/outro", failureText(o, c))
       let e = replaceOutput(tmp, outputPath)
       if e.len > 0:
         cleanTmp(tmp)
