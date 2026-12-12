@@ -136,7 +136,7 @@ class EngageFieldTests(_Base):
         body = 'engage = "40"\nnoFaces = true\nnoTranscript = true\noutputSuffix = "_e"\n'
         r = self.batch(self.tpl(body))
         self.ok(r)
-        self.exists(self.inp / "testsrc.engage.json")
+        self.exists(self.inp / "testsrc.mkv.engage.json")
         outs = [p for p in self.all_out() if p.stem == "testsrc_e"]
         self.assertTrue(outs, self.msg(r) + str(self.all_out()))
         self.assertGreater(outs[0].stat().st_size, 0)

@@ -153,7 +153,7 @@ def make_corrupt(path):
 
 def seed_engage(video_path):
     v = Path(video_path)
-    p = v.with_name(v.stem + ".engage.json")
+    p = v.with_name(v.name + ".engage.json")
     p.write_text(json.dumps(ENGAGE_JSON), encoding="utf-8")
     t = v.stat().st_mtime + 5
     os.utime(p, (t, t))

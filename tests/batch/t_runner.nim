@@ -1,6 +1,6 @@
 import std/[unittest, strutils, os, times, locks, json, algorithm]
 import batch/[runner, templates, exec, checkpoint]
-import util/exe
+import util/[exe, engagepath]
 
 proc gen(args: seq[string]) =
   let (o, c) = runCaptured(ffmpegBin(), @FfmpegQuiet & args)
@@ -34,9 +34,10 @@ proc freshDir(name: string): string =
 suite "argv builders":
   test "engageArgs":
     check engageArgs("C:/in dir/a.mkv", BatchTemplate(engage: "50", noFaces: true,
-      noTranscript: true)) == @["engage", "C:/in dir/a.mkv", "-q", "--no-faces", "--no-transcript"]
+      noTranscript: true)) == @["engage", "C:/in dir/a.mkv", "-q", "-o",
+        "C:/in dir/a.mkv.engage.json", "--no-faces", "--no-transcript"]
     check engageArgs("C:/in dir/a.mkv", BatchTemplate(engage: "50")) ==
-      @["engage", "C:/in dir/a.mkv", "-q"]
+      @["engage", "C:/in dir/a.mkv", "-q", "-o", "C:/in dir/a.mkv.engage.json"]
   test "editorArgs":
     check editorArgs("in.mp4", "out.mp4", BatchTemplate(edit: "audio", whenSilent: "cut()")) ==
       @["--edit", "audio", "--when-silent", "cut", "-o", "out.mp4", "--no-open",
@@ -47,11 +48,32 @@ suite "argv builders":
     let inp = d / "a.mp4"
     writeFile(inp, "x")
     check not engageFresh(inp)
-    writeFile(d / "a.engage.json", "{}")
+    writeFile(d / "a.mp4.engage.json", "{}")
     setLastModificationTime(inp, getTime() - initDuration(minutes = 5))
     check engageFresh(inp)
-    setLastModificationTime(d / "a.engage.json", getTime() - initDuration(minutes = 10))
+    setLastModificationTime(d / "a.mp4.engage.json", getTime() - initDuration(minutes = 10))
     check not engageFresh(inp)
+  test "engage JSON is per file, not per stem (CR-02)":
+    let d = freshDir("hc t25 engpath")
+    defer: removeDir(d)
+    let mp4 = d / "talk.mp4"
+    let mov = d / "talk.mov"
+    writeFile(mp4, "x")
+    check engageJsonPath(mp4) != engageJsonPath(mov)
+    check engageJsonPath(mp4) == d / "talk.mp4.engage.json"
+    # A sibling's fresh JSON never makes this input look fresh.
+    writeFile(mov, "x")
+    setLastModificationTime(mov, getTime() - initDuration(minutes = 5))
+    writeFile(engageJsonPath(mp4), "{}")
+    check not engageFresh(mov)
+    # Legacy <stem>.engage.json is read only when no same-stem sibling exists.
+    removeFile(engageJsonPath(mp4))
+    writeFile(d / "talk.engage.json", "{}")
+    check resolveEngageJson(mp4) == engageJsonPath(mp4)   # talk.mov exists
+    removeFile(mov)
+    check resolveEngageJson(mp4) == d / "talk.engage.json"
+    writeFile(engageJsonPath(mp4), "{}")
+    check resolveEngageJson(mp4) == engageJsonPath(mp4)   # new name wins
 
 suite "processOneFile":
   test "pipeline against built honeyclip.exe":

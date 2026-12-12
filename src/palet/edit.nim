@@ -11,6 +11,7 @@ import ../ffmpeg
 import ../util/bar
 import ../analyze/[audio, motion, subtitle, engagement_types]
 import ../util/fun
+import ../util/engagepath
 
 import tinyre
 
@@ -98,7 +99,7 @@ proc parseColFunc(argPos: var int, isKey: var bool, argOrder: seq[string], expr:
 proc loadCachedEngagement(inputPath: string): EngagementTimeline =
   ## Load engagement timeline from cached .engage.json file
   ## Raises error if file doesn't exist or can't be parsed
-  let engagePath = inputPath.changeFileExt(".engage.json")
+  let engagePath = resolveEngageJson(inputPath)
   if not fileExists(engagePath):
     error &"Engagement data not found at {engagePath}. Run 'honeyclip engage {inputPath} <model>' first."
 

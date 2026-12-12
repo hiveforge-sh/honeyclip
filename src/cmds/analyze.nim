@@ -2,6 +2,7 @@ import std/[strformat, strutils, os, json, terminal, tables]
 import ../log
 import ../util/fun
 import ../util/bar
+import ../util/engagepath
 import ../av
 import ../ffmpeg
 import ../analyze/[engagement, engagement_types, hooks, clips, presets]
@@ -163,7 +164,8 @@ Workflow:
 
   # Determine output paths
   let effectiveOutputDir = if outputDir != "": outputDir else: splitFile(inputPath).dir
-  let engagePath = generateOutputPath(inputPath, "", ".engage.json")
+  let engagePath = engageJsonPath(inputPath)
+  let cachedEngagePath = resolveEngageJson(inputPath)
   let projectPath = generateOutputPath(inputPath, "", ".honeyclip")
 
   if dryRun:
@@ -192,12 +194,12 @@ Workflow:
 
   # Check cache
   var timeline: EngagementTimeline
-  if not fresh and fileExists(engagePath):
+  if not fresh and fileExists(cachedEngagePath):
     if showProgress:
-      echo &"Using cached engagement data: {engagePath}"
+      echo &"Using cached engagement data: {cachedEngagePath}"
       echo "(Use --fresh to re-analyze)"
     # Load cached engagement data
-    let engageData = parseFile(engagePath)
+    let engageData = parseFile(cachedEngagePath)
     timeline.duration = engageData["duration_ms"].getBiggestInt()
     timeline.avgScore = engageData["avg_score"].getFloat().float32
     timeline.hookCount = engageData["hook_count"].getInt(0)

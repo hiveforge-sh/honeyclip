@@ -10,7 +10,7 @@ import media
 import ffmpeg
 import timeline
 import palet/edit
-import util/[color, bar, fun, rules]
+import util/[color, bar, fun, rules, engagepath]
 
 import imports/json
 import exports/[fcp7, fcp11, json, shotcut, kdenlive]
@@ -27,7 +27,7 @@ proc stopTimer() =
 proc loadEngagementMask(inputPath: string, tb: AVRational,
                         threshold: float32, totalLength: int): seq[bool] =
   ## Load cached engagement and create boolean mask for edit workflow
-  let engagePath = inputPath.changeFileExt(".engage.json")
+  let engagePath = resolveEngageJson(inputPath)
   if not fileExists(engagePath):
     error &"""Engagement data required for --engage flag.
 

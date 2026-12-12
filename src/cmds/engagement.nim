@@ -2,6 +2,7 @@ import std/[strformat, strutils, os, json, algorithm, times, terminal]
 import ../log
 import ../util/fun
 import ../util/bar
+import ../util/engagepath
 import ../av
 import ../ffmpeg
 import ../analyze/[engagement, engagement_types, hooks]
@@ -153,7 +154,7 @@ Arguments:
   model                   Whisper model (auto-detected from ~/.cache/whisper/)
 
 Options:
-  -o, --output PATH       Output JSON path (default: input.engage.json)
+  -o, --output PATH       Output JSON path (default: <file name>.engage.json beside the input, e.g. talk.mp4.engage.json)
   --summary               Print summary instead of writing JSON
   --stdout                Output JSON to terminal
   --no-faces              Skip face detection (faster)
@@ -225,7 +226,8 @@ Options:
 
   # Determine output path
   if outputPath == "" and not showSummary and not useStdout:
-    outputPath = generateOutputPath(inputPath, outputDir, ".engage.json")
+    outputPath = (if outputDir != "": outputDir / extractFilename(engageJsonPath(inputPath))
+                  else: engageJsonPath(inputPath))
 
   # Load hooks (built-in + custom if provided)
   var patterns: seq[HookPattern]

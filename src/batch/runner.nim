@@ -11,6 +11,7 @@ import ./exec
 import ./progress
 import ./brandsteps
 import ../util/exe
+import ../util/engagepath
 import ../exportkinds
 
 type
@@ -40,14 +41,17 @@ type
     failedCount*, total*: int
 
 proc engageArgs*(input: string, tmpl: BatchTemplate): seq[string] =
-  result = @["engage", input, "-q"]
+  ## The pre-step writes `<file name>.engage.json` beside the input (D-22), the
+  ## name the editor reads first, so same-stem inputs never share it (CR-02).
+  result = @["engage", input, "-q", "-o", engageJsonPath(input)]
   if tmpl.noFaces: result.add "--no-faces"
   if tmpl.noTranscript: result.add "--no-transcript"
 
 proc engageFresh*(input: string): bool =
-  ## True when <dir>/<stem>.engage.json exists and is not older than the input.
-  let (dir, name, _) = splitFile(input)
-  let p = if dir.len == 0: name & ".engage.json" else: dir / (name & ".engage.json")
+  ## True when <dir>/<file name>.engage.json exists and is not older than the input.
+  ## The legacy `<stem>.engage.json` is never trusted here: it may belong to a
+  ## same-stem sibling, and re-running the pre-step is cheap and safe.
+  let p = engageJsonPath(input)
   try:
     result = fileExists(p) and fileExists(input) and
       getLastModificationTime(p) >= getLastModificationTime(input)
