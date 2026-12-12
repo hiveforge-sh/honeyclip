@@ -79,6 +79,19 @@ privacy = "public"
     defer: removeFile(p)
     check not loadTemplate(p).brand.captionStyle.enabled
 
+  test "captionStyle booleans: unset vs explicit false (WR-03)":
+    var p = writeTmp("[brand.captionStyle]\nenabled = true\noutline = false\nshadow = true\n")
+    var c = loadTemplate(p).brand.captionStyle
+    removeFile(p)
+    check c.outline == some(false)
+    check c.shadow == some(true)
+    check c.backgroundBox.isNone
+    p = writeTmp("[brand]\ncaptionStyle = { enabled = true, backgroundBox = false }\n")
+    c = loadTemplate(p).brand.captionStyle
+    removeFile(p)
+    check c.backgroundBox == some(false)
+    check c.outline.isNone
+
   test "engage integer, string, comment, sub-table":
     var p = writeTmp("engage = 50\n")
     check loadTemplate(p).engage == "50"

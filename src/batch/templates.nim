@@ -1,6 +1,7 @@
-import std/[strformat, os, strutils]
+import std/[strformat, os, strutils, options]
 import toml_serialization
 import ../exportkinds
+export options
 
 type
   WatermarkConfig* = object
@@ -26,9 +27,9 @@ type
     fontSize*: int             ## Size override (0 = use preset default)
     color*: string             ## Hex color override ("" = use preset)
     position*: string          ## Position: "bottom", "center", "top" ("" = use preset)
-    outline*: bool             ## Outline enabled (default false)
-    shadow*: bool              ## Shadow enabled (default false)
-    backgroundBox*: bool       ## Background box enabled (default false)
+    outline*: Option[bool]     ## true/false forces the outline on/off; unset = preset default
+    shadow*: Option[bool]      ## true/false forces the shadow on/off; unset = preset default
+    backgroundBox*: Option[bool] ## true/false forces the box on/off; unset = preset default
 
   BrandConfig* = object
     ## Brand template configuration

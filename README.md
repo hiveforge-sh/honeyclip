@@ -759,9 +759,11 @@ fontPath = ""
 fontSize = 0              # 0 = preset default
 color = ""
 position = "bottom"       # bottom | center | top
-outline = false
-shadow = false
-backgroundBox = false
+# outline, shadow, backgroundBox: leave out to keep the preset's choice;
+# true or false forces it on or off (false also turns a preset's default off)
+# outline = true
+# shadow = false
+# backgroundBox = false
 ```
 
 - Brand paths (`imagePath`, `introPath`, `outroPath`, `fontPath`) are relative to the template file.

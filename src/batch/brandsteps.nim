@@ -30,9 +30,13 @@ proc captionBurnArgs*(input, transcript, output: string,
   if style.fontSize > 0: result.add @["--fontsize", $style.fontSize]
   if style.color.len > 0: result.add @["--color", style.color]
   if style.position.len > 0: result.add @["--position", style.position]
-  if style.outline: result.add "--outline"
-  if style.shadow: result.add "--shadow"
-  if style.backgroundBox: result.add "--box"
+  # Explicit false must reach the CLI too, or a preset's default stays on (WR-03).
+  if style.outline.isSome:
+    result.add(if style.outline.get: "--outline" else: "--no-outline")
+  if style.shadow.isSome:
+    result.add(if style.shadow.get: "--shadow" else: "--no-shadow")
+  if style.backgroundBox.isSome:
+    result.add(if style.backgroundBox.get: "--box" else: "--no-box")
 
 proc replaceOutput*(tmp, final: string): string =
   ## Backup-then-move with restore on failure. Returns "" on success.

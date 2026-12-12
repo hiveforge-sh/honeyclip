@@ -841,6 +841,20 @@ test "caption-cmd-parseCaptionStyle-outline":
   let styleNoOutline = captionCmd.parseCaptionStyle(@["--no-outline"])
   check styleNoOutline.outline == false
 
+test "caption-cmd-parseCaptionStyle-explicit-defaults (WR-03)":
+  # Values equal to the CLI defaults still override the preset.
+  let s = captionCmd.parseCaptionStyle(@["--style", "tiktok", "--color", "#ffffff",
+                                         "--fontsize", "60"])
+  check s.color == "#ffffff"
+  check s.fontSize == 60
+  # Booleans can be turned off.
+  let m = captionCmd.parseCaptionStyle(@["--style", "modern", "--no-box", "--no-shadow"])
+  check m.backgroundBox == false
+  check m.shadow == false
+  check captionCmd.parseCaptionStyle(@["--shadow"]).shadow == true
+  # Unset values keep the preset's.
+  check captionCmd.parseCaptionStyle(@["--style", "modern"]).backgroundBox == true
+
 test "caption-cmd-parseCaptionStyle-position":
   # Test position variants
   let bottom = captionCmd.parseCaptionStyle(@["--position", "bottom"])

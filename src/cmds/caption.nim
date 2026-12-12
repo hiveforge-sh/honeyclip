@@ -27,7 +27,9 @@ Burn options:
   --outline               Enable outline (default: on for traditional)
   --no-outline            Disable outline
   --shadow                Enable drop shadow
+  --no-shadow             Disable drop shadow
   --box                   Enable background box
+  --no-box                Disable background box
   --box-color <color>     Background box color (default: black@0.6)
 
 Export options:
@@ -43,9 +45,12 @@ proc parseCaptionStyle*(args: seq[string]): CaptionStyle =
   var color = "#ffffff"
   var position = cpBottomCenter
   var positionSet = false  # Track if position was explicitly set
+  # Explicit values apply even when equal to these defaults (WR-03).
+  var fontSizeSet = false
+  var colorSet = false
   var outline = -1  # -1 = use preset default, 0 = disabled, 1 = enabled
-  var shadow = false
-  var box = false
+  var shadow = -1   # -1 = use preset default, 0 = disabled, 1 = enabled
+  var box = -1      # -1 = use preset default, 0 = disabled, 1 = enabled
   var boxColor = "black@0.6"
   var fontPath = ""
   var highlight = false
@@ -67,9 +72,13 @@ proc parseCaptionStyle*(args: seq[string]): CaptionStyle =
     of "--no-outline":
       outline = 0
     of "--shadow":
-      shadow = true
+      shadow = 1
+    of "--no-shadow":
+      shadow = 0
     of "--box":
-      box = true
+      box = 1
+    of "--no-box":
+      box = 0
     of "--box-color":
       expecting = "box-color"
     of "--font":
@@ -84,10 +93,12 @@ proc parseCaptionStyle*(args: seq[string]): CaptionStyle =
         of "fontsize":
           try:
             fontSize = parseInt(key)
+            fontSizeSet = true
           except ValueError:
             error &"Invalid fontsize: {key}"
         of "color":
           color = key
+          colorSet = true
         of "position":
           case key:
           of "bottom": position = cpBottomCenter
@@ -109,19 +120,21 @@ proc parseCaptionStyle*(args: seq[string]): CaptionStyle =
   result = getPreset(styleName)
 
   # Override with CLI options
-  if fontSize != 60:
+  if fontSizeSet:
     result.fontSize = fontSize
-  if color != "#ffffff":
+  if colorSet:
     result.color = color
   if positionSet:
     result.position = position
   if outline >= 0:
     result.outline = (outline == 1)
-  if shadow:
-    result.shadow = true
-  if box:
+  if shadow >= 0:
+    result.shadow = (shadow == 1)
+  if box == 1:
     result.backgroundBox = true
     result.boxColor = boxColor
+  elif box == 0:
+    result.backgroundBox = false
   if fontPath != "":
     result.fontPath = fontPath
   result.highlightEnabled = highlight

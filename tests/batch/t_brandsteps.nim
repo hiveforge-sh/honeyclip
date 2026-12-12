@@ -25,8 +25,8 @@ suite "builders":
       @["caption", "burn", "-i", "in.mp4", "-t", "t.json", "-o", "out.mp4", "--style", "tiktok"]
   test "captionBurnArgs options":
     let a = captionBurnArgs("i", "t", "o", CaptionStyleConfig(fontSize: 64,
-      color: "#ff0000", position: "top", fontPath: "f.ttf", outline: true,
-      shadow: true, backgroundBox: true))
+      color: "#ff0000", position: "top", fontPath: "f.ttf", outline: some(true),
+      shadow: some(true), backgroundBox: some(true)))
     check a[8 .. 9] == @["--style", "traditional"]
     for f in ["--fontsize", "64", "--color", "#ff0000", "--position", "top",
               "--font", "f.ttf", "--outline", "--shadow", "--box"]:
@@ -34,6 +34,17 @@ suite "builders":
     let b = captionBurnArgs("i", "t", "o", CaptionStyleConfig())
     check b.len == 10
     check "--no-outline" notin b
+  test "captionBurnArgs explicit false turns preset options off (WR-03)":
+    let a = captionBurnArgs("i", "t", "o", CaptionStyleConfig(outline: some(false),
+      shadow: some(false), backgroundBox: some(false)))
+    for f in ["--no-outline", "--no-shadow", "--no-box"]:
+      check f in a
+    for f in ["--outline", "--shadow", "--box"]:
+      check f notin a
+    # Values equal to the CLI defaults are still passed.
+    let c = captionBurnArgs("i", "t", "o", CaptionStyleConfig(preset: "tiktok",
+      fontSize: 60, color: "#ffffff"))
+    check "60" in c and "#ffffff" in c
   test "replaceOutput":
     let dir = getTempDir() / "hc t25 rep"
     removeDir(dir)
