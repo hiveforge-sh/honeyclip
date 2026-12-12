@@ -13,36 +13,36 @@ Requirements for v2.0 major release. Full OpusClip feature parity with local-fir
 - [ ] **BATCH-02**: User can process entire folder with single command using template
 - [ ] **BATCH-03**: User sees progress reporting (file X/N, percentage, ETA)
 - [ ] **BATCH-04**: User can resume failed batch jobs without reprocessing completed files
-- [ ] **BATCH-05**: Batch processing utilizes multiple CPU cores in parallel
+- [x] **BATCH-05**: Batch processing utilizes multiple CPU cores in parallel
 
 ### Chapter Detection
 
-- [ ] **CHAP-01**: User can auto-detect chapter boundaries from scene changes
-- [ ] **CHAP-02**: User can generate chapters at high-engagement peaks
-- [ ] **CHAP-03**: User can export chapters as MP4 metadata
-- [ ] **CHAP-04**: User can export chapters as NLE markers (FCP, Premiere, etc.)
+- [x] **CHAP-01**: User can auto-detect chapter boundaries from scene changes
+- [x] **CHAP-02**: User can generate chapters at high-engagement peaks
+- [x] **CHAP-03**: User can export chapters as MP4 metadata
+- [x] **CHAP-04**: User can export chapters as NLE markers (FCP, Premiere, etc.)
 
 ### Preview Generation
 
-- [ ] **PREV-01**: User can generate 720p proxy preview of any video
+- [x] **PREV-01**: User can generate 720p proxy preview of any video
 - [ ] **PREV-02**: Preview generation runs 2-3x faster than realtime
 
 ### GPU Acceleration
 
-- [x] **GPU-01**: Face detection uses CUDA on Linux when available
-- [x] **GPU-02**: Face detection uses Metal on macOS when available
-- [x] **GPU-03**: System automatically falls back to CPU when GPU unavailable
+- [ ] **GPU-01**: Face detection uses CUDA on Linux when available
+- [ ] **GPU-02**: Face detection uses Metal on macOS when available
+- [ ] **GPU-03**: System automatically falls back to CPU when GPU unavailable
 
 ### Memory Optimization
 
-- [x] **MEM-01**: Frame buffer pooling prevents allocation overhead for 4K+ content
-- [x] **MEM-02**: Bounded decode queue prevents OOM on large files
+- [ ] **MEM-01**: Frame buffer pooling prevents allocation overhead for 4K+ content
+- [ ] **MEM-02**: Bounded decode queue prevents OOM on large files
 
 ### Virality Score
 
-- [ ] **VIRAL-01**: User sees engagement score (0-100) for each detected clip
-- [ ] **VIRAL-02**: Score breakdown shows hook, flow, value, trend components
-- [ ] **VIRAL-03**: Clips are sorted/ranked by virality score in output
+- [x] **VIRAL-01**: User sees engagement score (0-100) for each detected clip
+- [x] **VIRAL-02**: Score breakdown shows hook, flow, value, trend components
+- [x] **VIRAL-03**: Clips are sorted/ranked by virality score in output
 
 ### Brand Templates
 
@@ -53,10 +53,10 @@ Requirements for v2.0 major release. Full OpusClip feature parity with local-fir
 
 ### AI B-Roll
 
-- [ ] **BROLL-01**: User can auto-detect B-roll insertion points in timeline
-- [ ] **BROLL-02**: User can generate B-roll locally via ComfyUI integration
-- [ ] **BROLL-03**: User can generate B-roll via API (Gemini or similar)
-- [ ] **BROLL-04**: Generated B-roll auto-inserts at detected points
+- [x] **BROLL-01**: User can auto-detect B-roll insertion points in timeline
+- [x] **BROLL-02**: User can generate B-roll locally via ComfyUI integration
+- [x] **BROLL-03**: User can generate B-roll via API (Gemini or similar)
+- [x] **BROLL-04**: Generated B-roll auto-inserts at detected points
 
 ### AI Audio Enhancement
 
@@ -113,33 +113,33 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| GPU-01 | Phase 15 | Complete |
-| GPU-02 | Phase 15 | Complete |
-| GPU-03 | Phase 15 | Complete |
-| MEM-01 | Phase 15 | Complete |
-| MEM-02 | Phase 15 | Complete |
-| BATCH-01 | Phase 16 | Pending |
-| BATCH-02 | Phase 16 | Pending |
-| BATCH-03 | Phase 16 | Pending |
-| BATCH-04 | Phase 16 | Pending |
-| BATCH-05 | Phase 16 | Pending |
-| VIRAL-01 | Phase 17 | Pending |
-| VIRAL-02 | Phase 17 | Pending |
-| VIRAL-03 | Phase 17 | Pending |
-| CHAP-01 | Phase 18 | Pending |
-| CHAP-02 | Phase 18 | Pending |
-| CHAP-03 | Phase 18 | Pending |
-| CHAP-04 | Phase 18 | Pending |
-| BRAND-01 | Phase 19 | Pending |
-| BRAND-02 | Phase 19 | Pending |
-| BRAND-03 | Phase 19 | Pending |
-| BRAND-04 | Phase 19 | Pending |
-| PREV-01 | Phase 20 | Pending |
+| GPU-01 | Phase 26 (gap from 15) | Pending |
+| GPU-02 | Phase 26 (gap from 15) | Pending |
+| GPU-03 | Phase 26 (gap from 15) | Pending |
+| MEM-01 | Phase 26 (gap from 15) | Pending |
+| MEM-02 | Phase 26 (gap from 15) | Pending |
+| BATCH-01 | Phase 25 (gap from 16/19) | Pending |
+| BATCH-02 | Phase 25 (gap from 16/19) | Pending |
+| BATCH-03 | Phase 25 (gap from 16/19) | Pending |
+| BATCH-04 | Phase 25 (gap from 16/19) | Pending |
+| BATCH-05 | Phase 16 | Complete |
+| VIRAL-01 | Phase 17 | Complete |
+| VIRAL-02 | Phase 17 | Complete |
+| VIRAL-03 | Phase 17 | Complete |
+| CHAP-01 | Phase 18 | Complete |
+| CHAP-02 | Phase 18 | Complete |
+| CHAP-03 | Phase 18 | Complete |
+| CHAP-04 | Phase 18 | Complete |
+| BRAND-01 | Phase 25 (gap from 16/19) | Pending |
+| BRAND-02 | Phase 25 (gap from 16/19) | Pending |
+| BRAND-03 | Phase 25 (gap from 16/19) | Pending |
+| BRAND-04 | Phase 25 (gap from 16/19) | Pending |
+| PREV-01 | Phase 20 | Complete |
 | PREV-02 | Phase 20 | Pending |
-| BROLL-01 | Phase 21 | Pending |
-| BROLL-02 | Phase 21 | Pending |
-| BROLL-03 | Phase 21 | Pending |
-| BROLL-04 | Phase 21 | Pending |
+| BROLL-01 | Phase 21 | Complete |
+| BROLL-02 | Phase 21 | Complete |
+| BROLL-03 | Phase 21 | Complete |
+| BROLL-04 | Phase 21 | Complete |
 | AUDIO-01 | Phase 22 | Complete |
 | AUDIO-02 | Phase 22 | Complete |
 | AUDIO-03 | Phase 22 | Complete |

@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Workflow, Performance & AI Features
-status: milestone_complete
-stopped_at: Milestone complete (Phase 24 was final phase)
+status: gap_closure
+stopped_at: v2.0 audit found gaps; phases 25-26 added
 last_updated: 2026-12-12T01:25:00.855Z
 last_activity: 2026-12-11
 progress:
-  total_phases: 10
+  total_phases: 12
   completed_phases: 10
   total_plans: 114
   completed_plans: 114
-  percent: 100
+  percent: 83
 ---
 
 # Project State
@@ -22,18 +22,18 @@ See: .planning/PROJECT.md (updated 2026-02-05)
 
 **Project:** honeyclip — Extract the sweetest moments from your video
 **Core value:** Surface the most engaging moments from any video with a single command — transcript with engagement scores, suggested clips, and speaker-centered reframing.
-**Current focus:** Milestone complete
+**Current focus:** v2.0 gap closure — Phase 25 (batch & brand repair), then Phase 26 (GPU & memory wiring)
 
 ## Current Position
 
-Phase: 24
-Plan: 19 of 19 complete
-Status: All v2.0 phases complete — milestone ready to audit/archive
+Phase: 25
+Plan: Not planned
+Status: Gap closure — phases 25-26 added after v2.0 milestone audit
 Last activity: 2026-12-12
 
 Progress v1.0: [████████████████████████████████████████████████] 100%
 Progress v1.1: [████████████████████████████████████████████████] 100%
-Progress v2.0: [██████████████████████████████████████████████████] 100% (10/10 phases)
+Progress v2.0: [█████████████████████████████████████████         ] 83% (10/12 phases)
 
 ## Performance Metrics
 
@@ -73,6 +73,11 @@ Progress v2.0: [█████████████████████�
 | Phase 22 P01 | n/a | 5 tasks | 11 files |
 
 ## Accumulated Context
+
+### Roadmap Evolution
+
+- Phase 25 added: Batch and Brand Repair (v2.0 audit gaps BATCH-01..04, BRAND-01..04)
+- Phase 26 added: GPU and Memory Wiring (v2.0 audit gaps GPU-01..03, MEM-01..02; user chose to wire in, not rescope)
 
 ### Decisions
 
@@ -148,7 +153,7 @@ None — all tech debt items from v1.0 addressed in v1.1.
 ## Session Continuity
 
 Last session: 2026-12-11T23:11:55.433Z
-Stopped at: Phase 24 complete — v2.0 milestone phases all done
+Stopped at: v2.0 milestone audit (gaps_found); next /gsd-plan-phase 25
 Resume file: None
 Next: /gsd-execute-phase 24
 

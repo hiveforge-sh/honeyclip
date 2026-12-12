@@ -8,7 +8,7 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 
 - ✅ **v1.0 Engagement Analysis** — Phases 1-10 (shipped 2026-02-04)
 - ✅ **v1.1 Polish** — Phases 11-14 (shipped 2026-02-05)
-- ✅ **v2.0 Workflow, Performance & AI Features** — Phases 15-24 (all phases complete; milestone not yet archived)
+- 🚧 **v2.0 Workflow, Performance & AI Features** — Phases 15-26 (gap closure: 25-26 added after milestone audit)
 
 ## Phases
 
@@ -42,7 +42,7 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 
 </details>
 
-### ✅ v2.0 Workflow, Performance & AI Features (Phases 15-24)
+### 🚧 v2.0 Workflow, Performance & AI Features (Phases 15-26)
 
 Batch processing, GPU acceleration, AI features, and social publishing.
 
@@ -373,20 +373,60 @@ Plans:
 
 ---
 
+#### Phase 25: Batch and Brand Repair
+
+**Goal:** Batch templates and brand settings work end to end: every template field produces a run the editor accepts, brand watermark/intro/outro/caption presets are applied to batch output, and batch runs report progress, retry failures and fail loudly
+
+**Dependencies:** Phases 16, 19 (gap closure from the v2.0 milestone audit)
+
+**Requirements:** BATCH-01, BATCH-02, BATCH-03, BATCH-04, BRAND-01, BRAND-02, BRAND-03, BRAND-04
+
+**Plans:** 0 plans (run /gsd-plan-phase 25)
+
+**Success Criteria:**
+
+1. Every template field (edit, actions, margin, engage, noFaces, noTranscript, outputFormat, brand.*) produces a batch run that succeeds, proven by an E2E test per field
+2. `[brand.watermark]` / `[brand.introOutro]` / `[brand.captionStyle]` tables load, and a batch with a watermark, intro/outro and caption preset produces output containing them
+3. Batch works on input/output folders and an exe path containing spaces, and a failed file shows the real error
+4. Batch shows per-file progress with percentage and ETA
+5. `--resume` can retry failed files, and a batch with failures exits non-zero
+
+---
+
+#### Phase 26: GPU and Memory Wiring
+
+**Goal:** The Phase 15 GPU and memory work is actually used: face detection and tracking run ONNX inference through the GPU provider loader with CPU fallback, and the 4K frame path uses the buffer pool and a bounded queue
+
+**Dependencies:** Phase 15 (gap closure from the v2.0 milestone audit)
+
+**Requirements:** GPU-01, GPU-02, GPU-03, MEM-01, MEM-02
+
+**Plans:** 0 plans (run /gsd-plan-phase 26)
+
+**Success Criteria:**
+
+1. Face detection and embedding inference load models via `loadModelWithProviders` (CUDA on Linux, CoreML/Metal on macOS) and log the backend in use
+2. With no GPU, the same commands fall back to CPU automatically with identical results
+3. The face pipeline acquires and releases frames through the buffer pool, and the frame queue is bounded by `maxQueueFrames`
+4. A 4K clip runs through `engage`/`reframe` without unbounded memory growth (measured peak memory reported)
+5. Behaviour on Windows, where ML face detection is currently stubbed out, is decided and documented
+
+---
+
 ## Progress
 
 **Execution Order:**
 
 - v1.0: Phases 1-10 (complete)
 - v1.1: Phases 11-14 (complete)
-- v2.0: Phases 15-24 (all phases complete)
+- v2.0: Phases 15-26 (gap closure in progress)
 
 | Milestone | Phases | Plans | Status | Shipped |
 |-----------|--------|-------|--------|---------|
 | v1.0 Engagement Analysis | 1-10 | 49 | Complete | 2026-02-04 |
 | v1.1 Polish | 11-14 | 10 | Complete | 2026-02-05 |
-| v2.0 Workflow, Performance & AI Features | 15-24 | 55 | All 10 phases complete (UAT debt open) | TBD |
-| **Total** | **24** | **114** | **Phases complete** | — |
+| v2.0 Workflow, Performance & AI Features | 15-26 | 55 | 10/12 phases complete; audit gaps → 25-26 | TBD |
+| **Total** | **26** | **114** | **In Progress** | — |
 
 ---
-*Roadmap updated: 2026-12-12 after Phase 24 execution*
+*Roadmap updated: 2026-12-12 after v2.0 milestone audit (phases 25-26 added)*
