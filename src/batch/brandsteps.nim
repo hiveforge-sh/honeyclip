@@ -2,7 +2,7 @@
 ## Each step is an isolated argv-list pass writing a temp file with a real
 ## media extension next to the output, then safely replacing the output.
 
-import std/[os, strutils, strformat, tempfiles]
+import std/[os, strutils, strformat, tempfiles, json]
 import ./templates, ./exec
 import ../brand/[watermark, concat]
 import ../media
@@ -97,6 +97,36 @@ proc captionSkipReason*(transcriptOutput: string): string =
   if NoTranscriptContent in transcriptOutput: "captions skipped: no speech found"
   else: ""
 
+const NonSpeechWords = ["BLANKAUDIO", "SILENCE", "MUSIC", "NOSPEECH", "INAUDIBLE", "NOISE"]
+
+proc isNonSpeechOnly*(words: seq[string]): bool =
+  ## True when whisper's words are only its non-speech markers, which it
+  ## emits for silent or music-only audio instead of nothing: `[BLANK_AUDIO]`
+  ## (often split into "BL" "ANK" "AUD" "IO"), `(chimes)`, `[Music]`, `*sigh*`,
+  ## `♪`. Burning those as captions is wrong, so they count as no speech (WR-12).
+  var joined = words.join("")
+  # Drop bracketed / parenthesised / starred descriptions.
+  for (o, c) in [('[', ']'), ('(', ')'), ('*', '*')]:
+    while true:
+      let i = joined.find(o)
+      if i < 0: break
+      let j = joined.find(c, i + 1)
+      if j < 0:
+        joined = joined[0 ..< i]
+        break
+      joined = joined[0 ..< i] & joined[j + 1 .. ^1]
+  var letters = ""
+  for ch in joined:
+    if ch in {'A'..'Z', 'a'..'z', '0'..'9'}: letters.add ch.toUpperAscii
+  for w in NonSpeechWords:
+    letters = letters.replace(w, "")
+  letters.len == 0
+
+proc transcriptWords(path: string): seq[string] =
+  let j = parseFile(path)
+  for w in j{"words"}.getElems():
+    result.add w{"text"}.getStr()
+
 template fail(step, msg: string): StepResult = (false, step, msg, "")
 
 proc runBrandSteps*(outputPath: string, brand: BrandConfig,
@@ -122,6 +152,9 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
             break captions
           return fail("captions", failureText(o1, c1))
         let stem = splitFile(outputPath).name
+        if isNonSpeechOnly(transcriptWords(work / (stem & ".json"))):
+          notices.add "captions skipped: no speech found"
+          break captions
         let (o2, c2) = runCaptured(ctx.exePath,
           captionBurnArgs(outputPath, work / (stem & ".json"), tmp, brand.captionStyle),
           timeoutMs = ctx.timeoutMs)

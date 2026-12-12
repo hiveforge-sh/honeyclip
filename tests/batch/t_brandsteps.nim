@@ -232,6 +232,15 @@ suite "runBrandSteps":
       else:
         echo "  (webm part skipped: ffmpeg has no libvpx-vp9/libopus)"
 
+  test "whisper non-speech markers count as no speech (WR-12)":
+    # What whisper really writes for a silent clip and a 440 Hz tone.
+    check isNonSpeechOnly(@["BL", "ANK", "AUD", "IO"])
+    check isNonSpeechOnly(@["(", "ch", "imes", ")"])
+    check isNonSpeechOnly(@["[Music]", "[BLANK_AUDIO]", "*sigh*", "\u266A"])
+    check isNonSpeechOnly(@[])
+    check not isNonSpeechOnly(@["Hello", "world"])
+    check not isNonSpeechOnly(@["(", "laughs", ")", "OK", "then"])
+    check not isNonSpeechOnly(@["Music", "is", "great"])
   test "no speech skips captions (WR-12)":
     check captionSkipReason("Extracting...\nError! No transcript content extracted\n") ==
       "captions skipped: no speech found"
