@@ -1,4 +1,5 @@
 import std/[os, strutils, algorithm]
+import ../exportkinds
 
 const VideoExtensions* = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv", ".m4v", ".ts"]
 
@@ -55,3 +56,42 @@ proc generateOutputPath*(inputPath: string, inputRoot: string, outputDir: string
     let (relDir, relName, _) = splitFile(relativePath)
     let outDir = if relDir != "": outputDir / relDir else: outputDir
     result = outDir / (relName & suffix & finalExt)
+
+proc plannedOutput*(input, inputRoot, outputDir, suffix, outputFormat: string): string =
+  ## The single source of truth for where an input's output goes.
+  generateOutputPath(input, inputRoot, outputDir, suffix, outputExtFor(outputFormat))
+
+proc normKey(p: string): string =
+  result = normalizedPath(absolutePath(p))
+  when defined(windows):
+    result = result.toLowerAscii()
+
+proc isBrandTempName(path: string): bool =
+  ## Matches `<stem>.brand<digits><ext>` and `<stem>.brandbak<ext>`.
+  let name = splitFile(path).name
+  let i = name.rfind(".brand")
+  if i < 0: return false
+  let rest = name[i + 6 .. ^1]
+  if rest == "bak": return true
+  if rest.len == 0: return false
+  for c in rest:
+    if c notin Digits: return false
+  true
+
+proc filterBatchInputs*(files: seq[string], inputRoot, outputDir, suffix,
+    outputFormat: string): seq[string] =
+  ## Drop outputs of other inputs (in-place runs, --resume) and crash-left
+  ## brand temp files so a run never rediscovers its own products.
+  var planned: seq[(string, string)] = @[]
+  for f in files:
+    planned.add((normKey(f), normKey(plannedOutput(f, inputRoot, outputDir, suffix, outputFormat))))
+  result = @[]
+  for f in files:
+    if isBrandTempName(f): continue
+    let k = normKey(f)
+    var isOutput = false
+    for (src, outp) in planned:
+      if src != k and outp == k:
+        isOutput = true
+        break
+    if not isOutput: result.add(f)

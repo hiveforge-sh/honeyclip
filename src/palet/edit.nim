@@ -14,6 +14,10 @@ import ../util/fun
 
 import tinyre
 
+## Function names the evaluator in interpretEdit accepts. Keep in sync with its
+## `case` (a unit test in tests/batch/t_validate.nim checks this).
+const EditFunctionNames* = ["or", "and", "xor", "not", "audio", "motion", "subtitle", "regex", "word", "score", "face_count", "is_hook", "speaking_rate", "none", "all", "all/e"]
+
 
 func isSymbol(self: Expr, name, text: string): bool =
   self.kind == ExprSym and name == text[self.`from` ..< self.to]
