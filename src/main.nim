@@ -8,7 +8,7 @@ import edit
 import log
 import ffmpeg
 import cmds/[info, desc, batch, broll as brollCmd, enhance as enhanceCmd, cache, levels, subdump, transcript, voiceover as voiceoverCmd, whisper, caption, chapters as chaptersCmd, engagement, clips as clipsCmd, preview as previewCmd, reframe as reframeCmd, exportcmd, analyze, meta, post as postCmd]
-import util/[color, fun]
+import util/[color, fun, editparse]
 import palet/edit
 import analyze/presets
 
@@ -162,18 +162,6 @@ Options:
 """
   quit(0)
 
-proc parseMargin(val: string): (PackedInt, PackedInt) =
-  var vals = val.strip().split(",")
-  if vals.len == 1:
-    vals.add vals[0]
-  if vals.len != 2:
-    error "--margin has too many arguments."
-  if "end" in vals:
-    error "Invalid number: 'end'"
-  if "start" in vals:
-    error "Invalid number: 'start'"
-  return (parseTime(vals[0]), parseTime(vals[1]))
-
 proc parseTimeRange(val, opt: string): (PackedInt, PackedInt) =
   var vals = val.strip().split(",")
   if vals.len < 2:
@@ -294,40 +282,6 @@ proc listAvailableFilters(): string =
     if filter.name != nil:
       result &= &" {filter.name}"
     filter = av_filter_iterate(addr opaque)
-
-proc parseActions(val: string): seq[Action] =
-  try:
-    let parts = val.strip().split(",")
-
-    for part in parts:
-      let trimmedPart = part.strip()
-
-      if trimmedPart == "nil":
-        discard
-      elif trimmedPart == "cut":
-        result.add Action(kind: actCut)
-      elif trimmedPart.startsWith("speed:"):
-        try:
-          let value = parseFloat(trimmedPart[6 ..< trimmedPart.len])
-          result.add Action(kind: actSpeed, val: value)
-        except ValueError:
-          error &"Invalid speed value in action: {trimmedPart}"
-      elif trimmedPart.startsWith("varispeed:"):
-        try:
-          let value = parseFloat(trimmedPart[10 ..< trimmedPart.len])
-          result.add Action(kind: actVarispeed, val: value)
-        except ValueError:
-          error &"Invalid varispeed value in action: {trimmedPart}"
-      elif trimmedPart.startsWith("volume:"):
-        try:
-          let value = parseFloat(trimmedPart[7 ..< trimmedPart.len])
-          result.add Action(kind: actVolume, val: value)
-        except ValueError:
-          error &"Invalid volume value in action: {trimmedPart}"
-      else:
-        error &"Invalid action: {trimmedPart}"
-  except Exception as e:
-    error &"Error parsing actions '{val}': {e.msg}"
 
 func actionFromUserSpeed(val: float64): seq[Action] =
   if val == 1.0:

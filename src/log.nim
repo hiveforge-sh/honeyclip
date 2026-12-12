@@ -170,7 +170,13 @@ proc closeTempDir*() {.raises:[].} =
     except OSError:
       discard
 
+type HoneyclipError* = object of CatchableError
+
+## Set true only on the main thread while batch validates; never in workers.
+var errorRaises* = false
+
 proc error*(msg: string) {.noreturn.} =
+  if errorRaises: raise newException(HoneyclipError, msg)
   closeTempDir()
   conwrite("")
   try:
