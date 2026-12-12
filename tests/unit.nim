@@ -1459,6 +1459,15 @@ suite "Engagement CLI":
     # Pretty should have newlines
     check prettyJson.contains("\n")
 
+  test "timelineToJson records analysis options (WR-05)":
+    var timeline = EngagementTimeline(segments: @[], duration: 1000,
+      avgScore: 50.0f, hookCount: 0, params: defaultEngagementParams())
+    let j = parseJson(engagementCmd.timelineToJson(timeline,
+      analysis = engagementCmd.analysisOptionsJson(true, false)))
+    check j["analysis"]["no_faces"].getBool() == true
+    check j["analysis"]["no_transcript"].getBool() == false
+    check not parseJson(engagementCmd.timelineToJson(timeline)).hasKey("analysis")
+
   test "engagement types export correctly":
     # Verify we can construct and use engagement types
     var seg = newEngagementSegment(0, 2500)

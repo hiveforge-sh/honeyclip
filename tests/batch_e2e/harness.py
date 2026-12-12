@@ -18,7 +18,10 @@ RES = ROOT / "resources"
 
 ENGAGE_JSON = {"segments": [
     {"start_ms": 0, "end_ms": 2000, "score": 80.0},
-    {"start_ms": 2000, "end_ms": 4000, "score": 10.0}]}
+    {"start_ms": 2000, "end_ms": 4000, "score": 10.0}],
+    # Matches the seeded templates (noFaces/noTranscript = true) so the batch
+    # engage pre-step treats it as fresh (WR-05).
+    "analysis": {"no_faces": True, "no_transcript": True}}
 
 
 def find_binary() -> str:

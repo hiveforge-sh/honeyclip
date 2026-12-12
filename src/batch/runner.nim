@@ -2,7 +2,7 @@
 ## argv-list subprocesses, exactly `-j` workers, per-file progress and
 ## checkpointing, and a BatchReport for the posting handoff.
 
-import std/[os, strformat, strutils, cpuinfo, times, atomics, locks]
+import std/[os, strformat, strutils, cpuinfo, times, atomics, locks, json]
 import malebolgia
 import ./templates
 import ./checkpoint
@@ -47,14 +47,31 @@ proc engageArgs*(input: string, tmpl: BatchTemplate): seq[string] =
   if tmpl.noFaces: result.add "--no-faces"
   if tmpl.noTranscript: result.add "--no-transcript"
 
-proc engageFresh*(input: string): bool =
-  ## True when <dir>/<file name>.engage.json exists and is not older than the input.
+proc engageOptionsMatch*(p: string, tmpl: BatchTemplate): bool =
+  ## True when the JSON at `p` records (in "analysis") the same noFaces /
+  ## noTranscript the template asks for. Files without that record (older
+  ## versions, hand-made) never match, so the pre-step re-runs (WR-05).
+  try:
+    let j = parseFile(p)
+    let a = j{"analysis"}
+    if a == nil or a.kind != JObject: return false
+    let nf = a{"no_faces"}
+    let nt = a{"no_transcript"}
+    if nf == nil or nt == nil or nf.kind != JBool or nt.kind != JBool: return false
+    result = nf.getBool() == tmpl.noFaces and nt.getBool() == tmpl.noTranscript
+  except CatchableError:
+    result = false
+
+proc engageFresh*(input: string, tmpl: BatchTemplate): bool =
+  ## True when <dir>/<file name>.engage.json exists, is not older than the
+  ## input, and was made with the template's noFaces / noTranscript (WR-05).
   ## The legacy `<stem>.engage.json` is never trusted here: it may belong to a
   ## same-stem sibling, and re-running the pre-step is cheap and safe.
   let p = engageJsonPath(input)
   try:
     result = fileExists(p) and fileExists(input) and
-      getLastModificationTime(p) >= getLastModificationTime(input)
+      getLastModificationTime(p) >= getLastModificationTime(input) and
+      engageOptionsMatch(p, tmpl)
   except CatchableError:
     result = false
 
@@ -75,7 +92,7 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
                            tmpl.outputFormat)
     createDir(parentDir(output))
 
-    if tmpl.engage != "" and not engageFresh(input):
+    if tmpl.engage != "" and not engageFresh(input, tmpl):
       let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl))
       if ec != 0:
         return finish(false, "engage: " & errorTail(eo))

@@ -288,7 +288,8 @@ Try:
       error &"Failed to analyze engagement: {e.msg}"
 
     # Save engagement JSON
-    let jsonStr = engagementModule.timelineToJson(timeline)
+    let jsonStr = engagementModule.timelineToJson(timeline,
+      analysis = engagementModule.analysisOptionsJson(noFaces, noTranscript))
     writeFile(engagePath, jsonStr)
     if showProgress:
       echo &"Created: {engagePath}"

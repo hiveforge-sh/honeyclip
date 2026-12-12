@@ -43,7 +43,13 @@ proc segmentToJson*(seg: EngagementSegment): JsonNode =
     "speaker": seg.speaker
   }
 
-proc timelineToJson*(timeline: EngagementTimeline, compact: bool = false): string =
+proc analysisOptionsJson*(noFaces, noTranscript: bool): JsonNode =
+  ## Which analyses produced a timeline. Stored in the JSON as "analysis" so a
+  ## cached file can be checked against the options a caller wants (WR-05).
+  %* {"no_faces": noFaces, "no_transcript": noTranscript}
+
+proc timelineToJson*(timeline: EngagementTimeline, compact: bool = false,
+                     analysis: JsonNode = nil): string =
   ## Convert engagement timeline to JSON
   var root = %* {
     "duration_ms": timeline.duration,
@@ -55,6 +61,8 @@ proc timelineToJson*(timeline: EngagementTimeline, compact: bool = false): strin
 
   for seg in timeline.segments:
     root["segments"].add(segmentToJson(seg))
+  if analysis != nil:
+    root["analysis"] = analysis
 
   if compact:
     result = $root
@@ -317,10 +325,10 @@ Options:
   if showSummary:
     printSummary(timeline)
   elif useStdout:
-    echo timelineToJson(timeline, compact)
+    echo timelineToJson(timeline, compact, analysisOptionsJson(noFaces, noTranscript))
   else:
     # Write to file
-    let jsonStr = timelineToJson(timeline, compact)
+    let jsonStr = timelineToJson(timeline, compact, analysisOptionsJson(noFaces, noTranscript))
     try:
       writeFile(outputPath, jsonStr)
       if showProgress:

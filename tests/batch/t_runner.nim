@@ -47,12 +47,30 @@ suite "argv builders":
     defer: removeDir(d)
     let inp = d / "a.mp4"
     writeFile(inp, "x")
-    check not engageFresh(inp)
-    writeFile(d / "a.mp4.engage.json", "{}")
+    let tm = BatchTemplate(engage: "50")
+    check not engageFresh(inp, tm)
+    writeFile(d / "a.mp4.engage.json",
+      """{"segments": [], "analysis": {"no_faces": false, "no_transcript": false}}""")
     setLastModificationTime(inp, getTime() - initDuration(minutes = 5))
-    check engageFresh(inp)
+    check engageFresh(inp, tm)
     setLastModificationTime(d / "a.mp4.engage.json", getTime() - initDuration(minutes = 10))
-    check not engageFresh(inp)
+    check not engageFresh(inp, tm)
+  test "engage cache must match noFaces / noTranscript (WR-05)":
+    let d = freshDir("hc t25 engopts")
+    defer: removeDir(d)
+    let inp = d / "a.mp4"
+    writeFile(inp, "x")
+    setLastModificationTime(inp, getTime() - initDuration(minutes = 5))
+    let j = d / "a.mp4.engage.json"
+    writeFile(j, """{"segments": [], "analysis": {"no_faces": true, "no_transcript": false}}""")
+    check engageFresh(inp, BatchTemplate(engage: "50", noFaces: true))
+    check not engageFresh(inp, BatchTemplate(engage: "50"))
+    check not engageFresh(inp, BatchTemplate(engage: "50", noFaces: true, noTranscript: true))
+    # No analysis record (older version or hand-made): never trusted.
+    writeFile(j, """{"segments": []}""")
+    check not engageFresh(inp, BatchTemplate(engage: "50"))
+    writeFile(j, "not json")
+    check not engageFresh(inp, BatchTemplate(engage: "50"))
   test "engage JSON is per file, not per stem (CR-02)":
     let d = freshDir("hc t25 engpath")
     defer: removeDir(d)
@@ -65,7 +83,7 @@ suite "argv builders":
     writeFile(mov, "x")
     setLastModificationTime(mov, getTime() - initDuration(minutes = 5))
     writeFile(engageJsonPath(mp4), "{}")
-    check not engageFresh(mov)
+    check not engageFresh(mov, BatchTemplate(engage: "50"))
     # Legacy <stem>.engage.json is read only when no same-stem sibling exists.
     removeFile(engageJsonPath(mp4))
     writeFile(d / "talk.engage.json", "{}")
