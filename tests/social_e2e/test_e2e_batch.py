@@ -5,10 +5,12 @@ import unittest
 
 from social_e2e.mocks import SocialTestBase, MockYoutube, CLIP, TOKEN_ENV
 
-# Only fields the batch subprocess accepts here: `-ex mp4`, --no-faces and
-# --no-transcript are rejected by the binary (unknown export/options).
 EDIT_FIELDS = (
-    'edit = "none"\n'
+    'edit = "audio"\n'
+    'margin = "0.2s"\n'
+    'whenSilent = "cut"\n'
+    'whenNormal = "nil"\n'
+    'outputFormat = "mp4"\n'
     'outputSuffix = "_out"\n'
 )
 
@@ -72,6 +74,26 @@ class BatchPostTests(SocialTestBase):
         self.assertEqual(body["snippet"]["title"], "testsrc part 1")
         self.assertEqual(body["snippet"]["tags"], ["batch"])
         self.assertNotIn(TOKEN_ENV, r.stdout + r.stderr)
+
+    def _partial_input(self):
+        bad = self.inp / "bad.mp4"
+        bad.write_bytes(b"not a video" * 372 + b"\0" * 4)
+
+    def test_post_partial_failure_posts_successes(self):
+        self._partial_input()
+        r = self.batch(self.tpl, "--yes")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(len(self.yt.initiates()), 1, r.stdout + r.stderr)
+        self.assertIn("bad.mp4", r.stdout)
+
+    def test_resume_post_never_reposts(self):
+        self._partial_input()
+        r1 = self.batch(self.tpl, "--yes")
+        self.assertEqual(r1.returncode, 1, r1.stdout + r1.stderr)
+        self.assertEqual(len(self.yt.initiates()), 1)
+        r2 = self.batch(self.tpl, "--resume", "--yes")
+        self.assertEqual(r2.returncode, 1, r2.stdout + r2.stderr)
+        self.assertEqual(len(self.yt.initiates()), 1, r2.stdout + r2.stderr)
 
 
 if __name__ == "__main__":
