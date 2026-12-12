@@ -404,12 +404,12 @@ let (o, code) = runCaptured(ffmpegBin(), args)
 | A6 | Exit 2 for invalid template on a normal run (not just `--check`) | Resume/exit | Existing scripts may expect 1 |
 | A7 | NDJSON confidence default of ~0.5 is fine for captions | Captions | Only affects `[?]` markers in SRT/VTT |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Relative brand paths**: CWD (today) or template directory? Recommend keep CWD and add template-dir as a fallback; confirm with user.
-2. **`.engage.json` side effect in the input folder**: acceptable? The editor hardcodes that path, so there is no alternative without changing the editor.
-3. **Single-pass brand graph** (captions+watermark+join in one ffmpeg run) to avoid three re-encodes: kept as optional optimisation; sequential passes recommended for isolation. Planner/user may flip.
-4. **`clip-sequence`/`default` as outputFormat**: recommend rejecting in batch (multi-file output).
+1. **Relative brand paths** - RESOLVED (user, D-21): resolve relative brand paths (logo, intro, outro, caption font) against the **template file's directory**; absolute paths unchanged.
+2. **`.engage.json` side effect in the input folder** - RESOLVED (user, D-22): acceptable; batch's engage pre-step writes `<input>.engage.json` beside the input, same location `honeyclip engage` uses, and the editor reads it there.
+3. **Single-pass brand graph** - RESOLVED (Claude's discretion, D-23): sequential passes (captions -> watermark -> join), each a separate ffmpeg run with a real-extension temp file; single-pass is a later optimisation, not this phase.
+4. **`clip-sequence`/`default` as outputFormat** - RESOLVED (D-23): `clip-sequence` rejected by batch validation (multi-file output); `default`/`mp4`/empty mean normal video output.
 
 ## Environment Availability
 

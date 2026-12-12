@@ -59,6 +59,10 @@ Not in scope: new brand capabilities on single-file edit runs, Phase 26 GPU/memo
 - **D-19:** With `--post` and some failures: **post the successes** (after the single confirmation), list the failures, exit 1. A later `--resume --post` never re-posts. The post log already blocks duplicates, so a resume may consider all completed outputs and rely on the log to skip anything already posted (audit W1).
 - **D-20:** Progress is **one overall line**: files done of total, percentage, elapsed time and ETA, plus a result line for each file as it finishes. Use or replace the unused `startBatch` / `batchSummary` in `src/util/bar.nim`. Output must stay readable when redirected to a log (no carriage-return spam when not a TTY).
 
+- **D-21:** Relative brand paths (watermark image, intro, outro, caption font) resolve against the **template file's directory**, not the current directory. Absolute paths are used as-is. (Decided after research, 2026-12-12.)
+- **D-22:** Engage filtering in batch runs `honeyclip engage` as a pre-step that writes `<input>.engage.json` **beside the input file** (where the editor reads it); writing into the source folder is acceptable. `noFaces`/`noTranscript` map to that pre-step's flags.
+- **D-23:** Brand steps run as **sequential ffmpeg passes** (captions -> watermark -> join), each writing a temp file with a real media extension. `outputFormat = "clip-sequence"` is rejected by batch validation (multi-file output); `""`, `"default"` and `"mp4"` mean normal video output.
+
 ### Claude's Discretion
 - How the up-front validator is structured. Reuse the edit parser's own validation where possible, so batch and the editor cannot drift apart again.
 - Whether brand steps run inside the worker or as a post-step per file. Correct ordering (D-06) and parallel safety are what matter.
