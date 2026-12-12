@@ -45,6 +45,7 @@ Surface the most engaging moments from any video with a single command — trans
 - ✓ Cross-platform support (Linux, macOS, Windows) — existing
 - ✓ AI Audio Enhancement (DeepFilterNet local, ElevenLabs API, FFmpeg-only fallback) — Phase 22
 - ✓ AI Voice-over (Piper local TTS, ElevenLabs TTS fallback, ducking/replace/track mixing) — Phase 23
+- ✓ Social posting (YouTube, TikTok Direct Post, Instagram Reels; native or queued scheduling; template metadata; batch --post) — Phase 24
 
 ### Active
 
@@ -59,7 +60,6 @@ Surface the most engaging moments from any video with a single command — trans
 - [ ] Clip ranking/sorting by engagement score
 - [ ] Brand templates (logo, intro/outro, caption presets)
 - [ ] AI B-Roll generation (ComfyUI local or API)
-- [ ] Social posting (YouTube, TikTok, Instagram Reels APIs)
 
 ### Out of Scope
 

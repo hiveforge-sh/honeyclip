@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Workflow, Performance & AI Features
-status: verifying
-stopped_at: Phase 24 planned (19 plans, 9 waves)
-last_updated: "2026-12-11T23:11:55.442Z"
+status: milestone_complete
+stopped_at: Milestone complete (Phase 24 was final phase)
+last_updated: 2026-12-12T01:25:00.855Z
 last_activity: 2026-12-11
 progress:
   total_phases: 10
   completed_phases: 10
-  total_plans: 55
-  completed_plans: 55
+  total_plans: 114
+  completed_plans: 114
   percent: 100
 ---
 
@@ -22,24 +22,24 @@ See: .planning/PROJECT.md (updated 2026-02-05)
 
 **Project:** honeyclip — Extract the sweetest moments from your video
 **Core value:** Surface the most engaging moments from any video with a single command — transcript with engagement scores, suggested clips, and speaker-centered reframing.
-**Current focus:** Phase 24 — social-posting
+**Current focus:** Milestone complete
 
 ## Current Position
 
-Phase: 24 (social-posting) — EXECUTING
-Plan: 19 of 19
-Status: Phase complete — ready for verification
-Last activity: 2026-12-11
+Phase: 24
+Plan: 19 of 19 complete
+Status: All v2.0 phases complete — milestone ready to audit/archive
+Last activity: 2026-12-12
 
 Progress v1.0: [████████████████████████████████████████████████] 100%
 Progress v1.1: [████████████████████████████████████████████████] 100%
-Progress v2.0: [████████████████████████████████████████          ] 90% (9/10 phases)
+Progress v2.0: [██████████████████████████████████████████████████] 100% (10/10 phases)
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 95
+- Total plans completed: 114
 - Average duration: 3.6 min
 - Total execution time: ~5.1 hours
 
@@ -50,7 +50,7 @@ Progress v2.0: [█████████████████████�
 | v1.0 Engagement Analysis | 1-10 | 49 | 4 days | 2026-02-04 |
 | v1.1 Polish | 11-14 | 10 | 1 day | 2026-02-05 |
 | v2.0 Workflow, Performance & AI | 15-24 | 36 | In progress (9/10) | TBD |
-| **Total** | **24** | **95** | **5 days** | — |
+| **Total** | **24** | **114** | **5 days** | — |
 
 **Recent Plans:**
 
@@ -137,7 +137,7 @@ None currently.
 
 ### Blockers/Concerns
 
-- ⚠️ [Phases 19-23] Human-verification debt: 19 (3), 20 (3), 21 (4) items still human_needed; Phase 22 has the ElevenLabs live-key test skipped and the DeepFilterNet listening test not done; Phase 23 has 3 pending (real Piper + voice download, audible ducking, live ElevenLabs). Review: /gsd-audit-uat
+- ⚠️ [Phases 19-24] Human-verification debt: 19 (3), 20 (3), 21 (4) items still human_needed; Phase 22 has the ElevenLabs live-key test skipped and the DeepFilterNet listening test not done; Phase 23 has 3 pending (real Piper + voice download, audible ducking, live ElevenLabs); Phase 24 has 14 real-platform steps in 24-HUMAN-UAT.md (YouTube, TikTok, Instagram, OS-scheduled queue run, clean-PC HTTPS, re-check of phase 21-23 HTTPS). Review: /gsd-audit-uat
 - ⚠️ [Phase 22] Chunking uses a fixed -30 dB silencedetect on pre-cleanup audio, so noisy long files get hard cuts at 600 s multiples (crossfades hid them in UAT)
 - ⚠️ [Phase 22] Short noisy speech normalized to -17.4 LUFS, not -16: the -2 dB limiter takes the last dB or two on peaky speech
 
@@ -148,7 +148,7 @@ None — all tech debt items from v1.0 addressed in v1.1.
 ## Session Continuity
 
 Last session: 2026-12-11T23:11:55.433Z
-Stopped at: Phase 24 planned (19 plans, 9 waves)
+Stopped at: Phase 24 complete — v2.0 milestone phases all done
 Resume file: None
 Next: /gsd-execute-phase 24
 
@@ -189,6 +189,8 @@ All 38 v2.0 requirements mapped to 10 phases (15-24). Phases 15-23 execution com
 **Phase 22 COMPLETE** - `honeyclip enhance`: DeepFilterNet local, ElevenLabs Voice Isolator with a cost gate, and an FFmpeg-only chain (denoise, hum notch, de-ess, linear loudness + limiter), with silence-bounded chunking for files over an hour. UAT 2 passed / 1 skipped (no ElevenLabs key); security verified with one accepted risk (AR-22-01).
 
 **Phase 23 COMPLETE** - `honeyclip voiceover`: narration from .txt/SRT/VTT/transcript JSON with timestamp placement (1.25x speed-up cap, push-back warning, silence fill), local Piper by default (HONEYCLIP_PIPER, `piper`, or `python -m piper_tts`), ElevenLabs TTS fallback behind a per-character cost gate, voice catalog with md5-verified downloads, and duck/replace/track mixing into video. Code review: 7 warnings fixed. 3 human UAT items pending (real Piper + voice download, audible ducking, live ElevenLabs).
+
+**Phase 24 COMPLETE** - `honeyclip post`: YouTube (resumable upload, native publishAt scheduling), TikTok Direct Post and Instagram Reels (Graph rupload), with bring-your-own-app PKCE login, named accounts, owner-only token file, a local queue run by the OS scheduler for TikTok/Instagram, template `[post]` metadata with per-platform overrides, a JSON post log that blocks double posting, dry run plus confirmation (--yes for non-TTY), and `batch --post`. Build now uses -d:ssl with -d:sslVersion=3-x64 and bundles the OpenSSL 3 DLLs plus cacert.pem on Windows (HTTPS for phases 21-23 was likely broken before). Code review: 2 blockers + 11 warnings fixed. Also fixed: batch opened every output in the default player (now passes --no-open). 14 real-platform UAT steps pending (24-HUMAN-UAT.md).
 
 ---
 *Updated: 2026-12-11 after Phase 22 verification*

@@ -72,11 +72,11 @@ Requirements for v2.0 major release. Full OpusClip feature parity with local-fir
 
 ### Social Posting
 
-- [ ] **SOCIAL-01**: User can upload clips directly to YouTube via API
-- [ ] **SOCIAL-02**: User can upload clips directly to TikTok via API
-- [ ] **SOCIAL-03**: User can upload clips directly to Instagram Reels via API
-- [ ] **SOCIAL-04**: User can schedule posts for future publishing
-- [ ] **SOCIAL-05**: Upload includes metadata (title, description, tags) from template
+- [x] **SOCIAL-01**: User can upload clips directly to YouTube via API
+- [x] **SOCIAL-02**: User can upload clips directly to TikTok via API
+- [x] **SOCIAL-03**: User can upload clips directly to Instagram Reels via API
+- [x] **SOCIAL-04**: User can schedule posts for future publishing
+- [x] **SOCIAL-05**: Upload includes metadata (title, description, tags) from template
 
 ## Future Requirements
 
@@ -146,11 +146,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | VOICE-01 | Phase 23 | Complete |
 | VOICE-02 | Phase 23 | Complete |
 | VOICE-03 | Phase 23 | Complete |
-| SOCIAL-01 | Phase 24 | Pending |
-| SOCIAL-02 | Phase 24 | Pending |
-| SOCIAL-03 | Phase 24 | Pending |
-| SOCIAL-04 | Phase 24 | Pending |
-| SOCIAL-05 | Phase 24 | Pending |
+| SOCIAL-01 | Phase 24 | Complete |
+| SOCIAL-02 | Phase 24 | Complete |
+| SOCIAL-03 | Phase 24 | Complete |
+| SOCIAL-04 | Phase 24 | Complete |
+| SOCIAL-05 | Phase 24 | Complete |
 
 **Coverage:**
 - v2.0 requirements: 38 total
