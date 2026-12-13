@@ -291,7 +291,7 @@ honeyclip reframe input.mp4 --aspect 9:16 --speed medium   # Balanced
 honeyclip reframe input.mp4 --aspect 9:16 --speed slow     # Every frame
 ```
 
-**Performance (macOS/Linux only, requires ML libraries):**
+**Performance (requires ML libraries; `nimble fetchort` and `nimble makeml`):**
 
 | Speed Preset | Processing Time | Quality | Frames Analyzed |
 |--------------|-----------------|---------|-----------------|
@@ -309,25 +309,45 @@ honeyclip reframe input.mp4 --aspect 9:16 --speed slow     # Every frame
 - Medium (0.5): Balanced (default)
 - High (0.7): Fewer false positives, may miss some faces
 
-**Note:** Face detection not available on Windows (ML libraries require LTO).
+**Note:** Face detection runs on Windows, Linux and macOS (see GPU Acceleration below).
 
 ---
 
 ## Hardware Acceleration
 
-### GPU Acceleration (Planned - Phase 15)
+### GPU Acceleration
 
-**Current Status:** CPU-only. GPU acceleration coming in v2.0.
+**Status:** Face detection (YuNet on ONNX Runtime 1.30.1) runs on the GPU where one is usable, with the CPU as an identical-results fallback.
 
-**Planned Support:**
-- **Linux:** CUDA (NVIDIA GPUs)
-- **macOS:** Metal (Apple Silicon, Intel with discrete GPU)
-- **Windows:** Not planned (ML not supported)
+- **Windows and Linux:** CUDA (NVIDIA). Needs CUDA 12.8+ and cuDNN 9 (see README "Face detection and GPU").
+- **macOS, Apple Silicon:** CoreML, best effort (manual check pending).
+- **macOS, Intel:** unsupported for ONNX; uses the libfacedetection CPU fallback with a notice.
+- **Windows:** supported. ML is on; face detection uses the ONNX Runtime DLLs beside `honeyclip.exe`, and libfacedetection (built with MinGW) is the last-resort fallback.
 
-**Expected Performance (when implemented):**
-- Face detection: ~5-10x faster on GPU
-- Video encoding (H.265 NVENC): ~3-5x faster
-- Quality: Identical to CPU (validated via PSNR/SSIM)
+Select with `--gpu auto|cuda|coreml|cpu` (default `auto`). Each run logs the choice, e.g. `[gpu] backend: cpu (CUDA unavailable: ...)`.
+
+Quality is identical to the CPU: the same model and thresholds run on every backend, and the CPU/GPU comparison (`tests/ml/compare_backends.sh`) checks the per-frame face boxes against a tolerance.
+
+| Face detection timing | CPU | CUDA |
+|-----------------------|-----|------|
+| 4K, 20 s clip | to be filled in by the CUDA verification run (26-16) | to be filled in by the CUDA verification run (26-16) |
+
+Video encoding with GPU encoders is separate; see Hardware Video Encoding below.
+
+### Memory bound (4K)
+
+Decoded frames wait in a queue that holds at most `maxQueueFrames` frames (default 30, clamped to 1-256), so memory does not grow with video length. Each run logs `Face detection: queue bound ...` at the start and `Face detection: peak memory ...` at the end.
+
+Measured on the CPU with `bash tests/ml/peakmem_4k.sh` (4K clips, `--gpu auto`, engage with `--no-transcript`):
+
+| Command | Clip | Peak MiB | Queue bound (frames) | Pool MiB | Max in flight | Seconds |
+|---------|------|----------|----------------------|----------|---------------|---------|
+| engage | 20 s | 578.4 | 30 | 35.1 | 1 | 6 |
+| engage | 60 s | 584.5 | 30 | 35.1 | 1 | 17 |
+| reframe | 20 s | 578.7 | 30 | 35.1 | 1 | 11 |
+| reframe | 60 s | 585.2 | 30 | 35.1 | 1 | 33 |
+
+A 60 s clip peaks about 1.1% higher than a 20 s clip (limit in the test: 15%). The peak is mostly the process baseline (ONNX Runtime and FFmpeg), not the frame queue: the pool is only 35 MiB at 4K. Re-measure on CUDA with `GPU=cuda bash tests/ml/peakmem_4k.sh`.
 
 ### Hardware Video Encoding
 

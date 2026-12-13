@@ -7,6 +7,9 @@ This guide helps you diagnose and fix common issues when building, testing, or u
 - [Build Issues](#build-issues)
   - [FFmpeg Build Failures](#ffmpeg-build-failures)
   - [ML Library Build Failures](#ml-library-build-failures)
+    - [CUDA unavailable](#problem-gpu-backend-cpu-cuda-unavailable-)
+    - [ONNX Runtime not found](#problem-onnx-runtime-unavailable--not-found)
+    - [Face model download failed](#problem-face-model-download-failed--checksum-mismatch)
   - [Nim Compilation Errors](#nim-compilation-errors)
   - [Cross-Compilation Issues](#cross-compilation-issues)
 - [Runtime Issues](#runtime-issues)
@@ -258,32 +261,97 @@ sudo dnf install python3-devel
 
 ---
 
-#### Problem: ML libraries not found during compilation (Windows)
+#### Problem: ML libraries not found during compilation
 
 **Symptoms:**
 ```
 Error: cannot open file 'build/lib/libfacedetection.a'
 ```
+or face detection logs `... using libfacedetection (CPU)` / `face detection is disabled`.
 
-**Cause:** ML features are not supported on Windows.
+**Cause:** The ML libraries have not been built or fetched. ML is supported on Windows, Linux and macOS.
 
 **Solution:**
 
-ML features are disabled on Windows due to LTO compilation issues. The code automatically stubs out ML functions:
-
 ```bash
-# This is expected on Windows:
-nimble make
-# ML features (engage, reframe) will work but without face detection
+nimble fetchort   # pinned ONNX Runtime 1.30.1 (primary face detector)
+nimble makeml     # libfacedetection (fallback detector; MinGW on Windows)
+nimble make       # copies the ONNX Runtime DLLs beside the binary
 ```
 
-To verify ML is properly disabled:
-```bash
-# Should NOT see -d:enable_ml flag
-nimble make --verbose
-```
+Without `nimble makeml` honeyclip still detects faces through ONNX Runtime. Without both, face detection is disabled and engage/reframe run without it.
 
 ---
+
+#### Problem: `[gpu] backend: cpu (CUDA unavailable: ...)`
+
+**Symptoms:**
+```
+[gpu] backend: cpu (CUDA unavailable: ... onnxruntime_providers_cuda.dll ... Error 126 ...)
+```
+The run works but uses the CPU. Typical reasons name `cudnn64_9.dll`, `cublasLt64_12.dll`, `Error 126` (module not found) or `Error 127` (procedure could not be found).
+
+**Cause:** the CUDA execution provider could not load its dependencies.
+
+**Solution:**
+- Install the CUDA 12.8 or newer runtime and cuDNN 9 for CUDA 12 from NVIDIA's official installers. cuDNN 8 is not enough.
+- Put their `bin` folders on `PATH`, or set `HONEYCLIP_CUDA_DIR` to a folder holding the DLLs (`%CUDA_PATH%\bin` is also searched).
+- Error 127 usually means an older CUDA runtime (for example 12.0) comes earlier on `PATH`. Put the 12.8+ folder first.
+- On Windows, install the Visual C++ 2015-2022 redistributable.
+- Rerun with `--gpu cuda` to see the full reason.
+
+---
+
+#### Problem: `--gpu cuda requested but CUDA is unavailable`
+
+**Symptoms:** honeyclip exits with a non-zero status and a message such as `--gpu cuda requested but CUDA is unavailable: <reason>`.
+
+**Cause:** an explicit `--gpu cuda` (or `--gpu coreml`) never falls back.
+
+**Solution:** fix the reason shown (see the entry above), or use `--gpu auto` (uses CUDA when it works, CPU otherwise) or `--gpu cpu`.
+
+---
+
+#### Problem: ONNX Runtime unavailable / not found
+
+**Symptoms:**
+```
+[gpu] backend: none (ONNX Runtime unavailable: ...)
+ONNX face detector unavailable (...); using libfacedetection (CPU)
+```
+
+**Cause:** `onnxruntime.dll` (or `libonnxruntime`) was not found beside the binary.
+
+**Solution:**
+- Run `nimble fetchort`, then `nimble make` (which copies the libraries beside `honeyclip.exe`).
+- Or set `HONEYCLIP_ORT_DIR` to a folder containing the pinned 1.30.1 library. It is loaded by absolute path.
+- Copies of `onnxruntime.dll` elsewhere (the current folder, `PATH`, `System32`) are ignored on purpose so that a different DLL cannot be picked up by accident.
+- Intel Macs have no official ONNX Runtime build; honeyclip uses libfacedetection there.
+
+`HONEYCLIP_ORT_DIR`, `HONEYCLIP_CUDA_DIR` and the model overrides choose which native code and models are loaded. Only point them at official files.
+
+---
+
+#### Problem: face model download failed / checksum mismatch
+
+**Symptoms:** `ONNX face detector unavailable (...)` followed by the libfacedetection notice, or with `--gpu cuda`, `requested but the face model is unavailable: ...`.
+
+**Cause:** the one-time YuNet download (230 KB) could not complete, or the file did not match its pinned SHA-256 (nothing is used in that case).
+
+**Solution:** check the network and proxy, then rerun. For offline use, download `face_detection_yunet_2026may.onnx` from opencv_zoo on another machine and set `HONEYCLIP_FACE_MODEL` to it. The cache is `%LOCALAPPDATA%\honeyclip\models` (Windows) or `~/.local/share/honeyclip/models`; `HONEYCLIP_MODELS_DIR` moves it. The 261 MB ArcFace model is only downloaded with `reframe --arcface auto`; use `HONEYCLIP_ARCFACE_MODEL` offline.
+
+---
+
+#### Problem: Linux `engage` audio stage fails with a distribution FFmpeg
+
+**Symptoms:** `Could not allocate read buffer` during the audio stage of `engage`.
+
+**Cause:** known issue with some distribution FFmpeg builds (seen with Ubuntu's apt FFmpeg 8.0.1). honeyclip's own FFmpeg (`nimble makeff`) is not affected.
+
+**Solution:** build honeyclip against its own FFmpeg with `nimble makeff`.
+
+---
+
 
 ### Nim Compilation Errors
 
@@ -779,29 +847,22 @@ honeyclip /c/path/to/file.mp4
 
 ---
 
-#### Problem: ML features not working (engage, reframe)
+#### Problem: face detection not working (engage, reframe)
 
 **Symptoms:**
 ```
-Warning: Face detection not available on Windows
+[gpu] backend: none (ONNX Runtime unavailable: ...)
+ONNX face detector unavailable (...); using libfacedetection (CPU)
 ```
 
-**Cause:** This is **expected behavior** on Windows.
+**Cause:** the ONNX Runtime DLLs are not beside `honeyclip.exe`, or CUDA is not set up. ML is supported on Windows.
 
-**Solution:**
+**Solution:** run `nimble fetchort` and `nimble make`, then see the entries under "ML Library Build Failures" (CUDA unavailable, ONNX Runtime not found, model download).
 
-ML features are disabled on Windows due to LTO compilation issues with the ML libraries. You can still use:
-- ✅ Audio-based editing (`--edit audio`)
-- ✅ Motion-based editing (`--edit motion`)
-- ✅ Subtitle-based editing (`--edit subtitle`)
-- ✅ Transcription (`honeyclip transcript`)
-- ❌ Face detection (engage, reframe)
-
-For face detection, use Linux or macOS (or WSL2).
-
-**Note:** Native Windows builds are now tested in CI to ensure ML stubs gracefully degrade without crashing.
+Other editing modes do not need face detection: audio (`--edit audio`), motion (`--edit motion`), subtitles (`--edit subtitle`) and transcription (`honeyclip transcript`).
 
 ---
+
 
 ### macOS
 

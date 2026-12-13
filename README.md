@@ -53,7 +53,8 @@ honeyclip example.mp4 --export premiere
 # Build FFmpeg and codecs (first time only)
 nimble makeff
 
-# Build ML libraries (macOS/Linux only)
+# Build ML libraries: ONNX Runtime (pinned 1.30.1) and the libfacedetection fallback
+nimble fetchort
 nimble makeml
 
 # Build honeyclip
@@ -94,13 +95,110 @@ powershell.exe -ExecutionPolicy Bypass -File ./bootstrap.ps1
 # Switch to Git Bash for FFmpeg build (requires Unix tools)
 nimble makeff
 
+# Download ONNX Runtime (face detection) and build the libfacedetection fallback
+nimble fetchort
+nimble makeml
+
 # Build honeyclip (can use PowerShell or Git Bash)
 nimble make
 ```
 
 For better transcription accuracy, use a larger model: `ggml-small.en.bin` (~466MB) or `ggml-medium.en.bin` (~1.5GB).
 
-**Note:** ML features (face detection, engagement scoring) are not available on Windows.
+**Note:** Face detection and GPU options are described in [Face detection and GPU](#face-detection-and-gpu).
+
+## Face detection and GPU
+
+`engage`, `reframe`, `analyze`, `chapters`, `clips` and `broll` detect faces with the YuNet model running on ONNX Runtime (pinned to 1.30.1). This works on Windows, Linux and macOS. The same model runs on every backend, so a CPU run and a GPU run find the same faces.
+
+### Backends
+
+Choose one with `--gpu auto|cuda|coreml|cpu` (default `auto`):
+
+| Value | What it does |
+|-------|--------------|
+| `auto` | Uses the best accelerator for the platform (CUDA on Windows/Linux, CoreML on Apple Silicon). Falls back to CPU if it cannot be used, and says why. |
+| `cuda` | NVIDIA GPU (Windows, Linux). If CUDA is not usable this is an error and honeyclip exits non-zero. |
+| `coreml` | Apple Silicon only. Same error behavior as `cuda`. |
+| `cpu` | Always runs on the CPU. |
+
+Every run logs the decision, for example `[gpu] backend: cpu (CUDA unavailable: ...)` or `[gpu] backend: cuda (<device name>)`.
+
+### Fallbacks
+
+With `--gpu auto` honeyclip tries, in order:
+
+1. the accelerator (CUDA or CoreML);
+2. the same YuNet model on the CPU (identical results);
+3. libfacedetection, if ONNX Runtime or the model cannot be loaded. The log then says `ONNX face detector unavailable (<reason>); using libfacedetection (CPU)`;
+4. no face detection, only if libfacedetection was not built into this binary (`... and libfacedetection is not in this build; face detection is disabled`).
+
+An explicit `--gpu cuda` or `--gpu coreml` never falls back. It stops with `--gpu cuda requested but CUDA is unavailable: <reason>`.
+
+### Building with ML support
+
+```bash
+nimble fetchort   # download the pinned ONNX Runtime 1.30.1 into build/
+nimble makeml     # build libfacedetection (the fallback detector; MinGW on Windows)
+nimble make       # build honeyclip; copies the ONNX Runtime DLLs/libs beside the binary
+```
+
+On Windows `nimble fetchort` downloads the GPU build of ONNX Runtime (about 380 MB). Set `HONEYCLIP_ORT_CPU=1` first to get the smaller CPU-only build. `nimble make` copies `onnxruntime.dll`, `onnxruntime_providers_shared.dll` and `onnxruntime_providers_cuda.dll` next to `honeyclip.exe`.
+
+### CUDA setup (Windows and Linux)
+
+CUDA is not bundled. For `--gpu cuda` (or `auto` to pick it) you need:
+
+- an NVIDIA driver;
+- the CUDA 12.8 or newer runtime (`cudart64_12`, `cublas64_12`, `cublasLt64_12`, `cufft64_11`);
+- cuDNN 9 built for CUDA 12 (cuDNN 8 does not work);
+- on Windows, the Visual C++ 2015-2022 redistributable.
+
+Put the CUDA and cuDNN `bin` folders on `PATH`, set `CUDA_PATH`, or point `HONEYCLIP_CUDA_DIR` at a folder that holds the DLLs. They must come before any older CUDA runtime on `PATH`: an older CUDA 12.0 `cudart` earlier on `PATH` fails with `Error 127: procedure could not be found`. Install CUDA and cuDNN from NVIDIA's official installers or redistributables only.
+
+To confirm it works: `honeyclip reframe clip.mp4 --gpu cuda`. You should see `[gpu] backend: cuda (...)`; if not, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+### macOS
+
+- **Apple Silicon:** `auto` and `coreml` use CoreML. This is best effort (the model has dynamic shapes, so CoreML may run parts on the CPU). It is on the manual test list (`.planning/phases/26-gpu-and-memory-wiring/26-HUMAN-UAT.md`).
+- **Intel Macs:** ONNX Runtime has no official build, so it is unsupported. `nimble fetchort` says so, and honeyclip uses libfacedetection with a notice.
+
+### Models
+
+- **YuNet** (`face_detection_yunet_2026may.onnx`, 230 KB, MIT, from opencv_zoo) downloads automatically on first use and is checked against a pinned SHA-256.
+- **ArcFace** (`arcfaceresnet100-8`, 261 MB, Apache-2.0, from onnx/models) downloads only when you pass `reframe --arcface auto` (or give it a path with `--arcface PATH`). The session loads through the same GPU loader, but the embeddings are not yet used by reframe tracking (`FaceTracker.updateTracks` has no production caller).
+- Models are cached in `%LOCALAPPDATA%\honeyclip\models` on Windows and `$XDG_DATA_HOME/honeyclip/models` (default `~/.local/share/honeyclip/models`) elsewhere.
+- Offline: download the file once and set `HONEYCLIP_FACE_MODEL` (and `HONEYCLIP_ARCFACE_MODEL`) to it.
+
+### Environment variables
+
+These are trusted configuration: they decide which native libraries and model files honeyclip loads, so only point them at files you got from an official source.
+
+| Variable | Purpose |
+|----------|---------|
+| `HONEYCLIP_MODELS_DIR` | Model cache folder |
+| `HONEYCLIP_MODELS_URL` | Alternative download base (https, or http to localhost only) |
+| `HONEYCLIP_FACE_MODEL` | Use this YuNet file instead of the cache (no download) |
+| `HONEYCLIP_ARCFACE_MODEL` | Use this ArcFace file instead of the cache |
+| `HONEYCLIP_ORT_DIR` | Folder to load `onnxruntime` from (loaded by absolute path) |
+| `HONEYCLIP_CUDA_DIR` | Folder with the CUDA and cuDNN DLLs/libraries |
+| `HONEYCLIP_ORT_CPU=1` | Build time: `nimble fetchort` gets the CPU-only ONNX Runtime |
+
+### Memory
+
+Frames are decoded on a separate thread into a queue that holds at most `maxQueueFrames` frames (default 30, clamped to 1-256), so memory does not grow with video length. Each face-detection run logs the bound and a peak figure:
+
+```
+Face detection: queue bound 30 frames of 3840x2160 BGR (~... MiB held at most)
+Face detection: peak memory ... MiB (queue bound 30 frames, ... MiB pool, max 1 in flight)
+```
+
+Measured at 4K, peak memory is about 580 MiB for both a 20 s and a 60 s clip. See [PERFORMANCE.md](PERFORMANCE.md#memory-bound-4k).
+
+### Known limits
+
+- Linux CUDA, Linux libfacedetection, and `engage` with a whisper model inside Docker are untested; the Linux Docker proof ran on the CPU.
+- On Linux with a distribution FFmpeg (for example Ubuntu's apt FFmpeg 8.0.1), the `engage` audio stage can fail with `Could not allocate read buffer`. honeyclip's own FFmpeg build is not affected.
 
 ## Editing Methods
 
