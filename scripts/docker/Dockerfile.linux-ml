@@ -1,0 +1,43 @@
+# Throwaway Linux build/test image for the Phase 26 ML wiring (D-16).
+# Ubuntu 26.04, apt FFmpeg, Nim 2.2.2, PCRE 8.45, ONNX Runtime 1.30.1 linux-x64 CPU.
+# Never shipped. Every download is verified with sha256sum before use.
+FROM ubuntu:26.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential cmake pkg-config curl xz-utils ca-certificates git \
+      libavcodec-dev libavformat-dev libavfilter-dev libavutil-dev \
+      libswscale-dev libswresample-dev libavdevice-dev \
+      libx264-dev libmp3lame-dev libopus-dev libdav1d-dev libssl-dev \
+      ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+# Nim 2.2.2
+RUN curl -fsSL -o /tmp/nim.tar.xz https://nim-lang.org/download/nim-2.2.2-linux_x64.tar.xz \
+    && echo "b3c6d794732b27fab3beaf60551768c80eda3a8991634a1897029e72e87739cb  /tmp/nim.tar.xz" | sha256sum -c - \
+    && mkdir -p /opt/nim && tar -xJf /tmp/nim.tar.xz -C /opt/nim --strip-components=1 \
+    && rm /tmp/nim.tar.xz
+ENV PATH=/opt/nim/bin:/root/.nimble/bin:$PATH
+
+# PCRE 8.45 (honeyclip needs libpcre at run time)
+RUN curl -fsSL -o /tmp/pcre.tar.gz https://ftp.exim.org/pub/pcre/pcre-8.45.tar.gz \
+    && echo "4e6ce03e0336e8b4a3d6c2b70b1c5e18590a5673a98186da90d4f33c23defc09  /tmp/pcre.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/pcre.tar.gz -C /tmp && cd /tmp/pcre-8.45 \
+    && ./configure --enable-utf8 --enable-unicode-properties && make -j"$(nproc)" && make install && ldconfig \
+    && rm -rf /tmp/pcre*
+
+# ONNX Runtime 1.30.1 linux-x64 CPU
+RUN curl -fsSL -o /tmp/ort.tgz https://github.com/microsoft/onnxruntime/releases/download/v1.30.1/onnxruntime-linux-x64-1.30.1.tgz \
+    && echo "35a95c9c2b298bbd7dd2d63c73b333adb039b7a0faa04790fa69243dfddefdd3  /tmp/ort.tgz" | sha256sum -c - \
+    && mkdir -p /opt/ort && tar -xzf /tmp/ort.tgz -C /opt/ort --strip-components=1 \
+    && rm /tmp/ort.tgz
+
+COPY . /src
+WORKDIR /src
+RUN mkdir -p build/include/onnxruntime && cp /opt/ort/include/* build/include/onnxruntime/
+ENV HONEYCLIP_ORT_DIR=/opt/ort/lib \
+    HONEYCLIP_FACE_MODEL=/src/tests/fixtures/yunet/face_detection_yunet_2026may.onnx
+
+RUN nimble install -y --depsOnly
+RUN nim c -d:ssl -d:enable_ort -d:release --path:src --out:/src/honeyclip src/main.nim
+RUN nim c -d:ssl -d:enable_ort --path:src -o:/src/build/faces_harness tests/ml/faces_harness.nim
