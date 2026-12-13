@@ -47,3 +47,27 @@ faces() now decodes on its own thread into a FrameQueue (capacity clamp(maxQueue
 - honeyclip.exe in the tree was rebuilt from final sources except the last source state matches (built after the seek fix).
 
 ## Self-Check: PASSED
+
+## Post-plan fixes (orchestrator-inserted)
+
+Two older bugs that blocked later Phase 26 plans, fixed after plan 26-09.
+
+1. **reframe render for a moving crop** (commit a9944893). `generateCropFilter` emitted one
+   `crop=...:enable='between(t,a,b)'` per interpolated step. crop has no timeline support and the
+   ~35 KB filter exceeded the Windows command-line limit. New `generateCropCommands`
+   (src/reframe/compositor.nim) returns a fixed-size static crop (width/height of the first
+   keyframe; crop w/h cannot change at runtime and a target aspect gives a constant size) plus
+   sendcmd lines `T.TTT crop x X, crop y Y;` at the same 60 fps interpolation, emitted only when x or
+   y changes. `reframe` writes them to `crop.cmd` in a fresh temp dir used as ffmpeg's working dir
+   (filter `sendcmd=f=crop.cmd,crop=...,scale=...`, no colon escaping, absolute input/output paths),
+   and removes the dir on success and failure. Static/single/all-same cases stay plain `crop=`.
+   `generateCropFilter` is unchanged (existing tests and compositor.nim `renderReframe` still use it).
+   Unit tests added to tests/unit.nim. Proof: reframe of build/test-media/face720_10s.mp4 exits 0,
+   output 404x720; a synthetic moving-face clip also rendered with the crop visibly moving.
+2. **engage "Could not allocate read buffer"** (commit ae3b904f). Not silence-related: it failed on
+   real-audio resources/testsrc.mp4 too. src/cmds/engagement.nim passed the video stream `time_base`
+   (1/15360) as `tb`, but audio/motion/faces treat `tb` as a frame rate (like `levels --timebase 30/1`),
+   so the audio chunk became 15360 s and the buffer allocation failed. Now uses `avg_frame_rate`
+   (30/1 fallback). engage succeeds on face720_10s.mp4 and resources/testsrc.mp4.
+   Not fixed (out of scope): src/cmds/{clips,broll,analyze,chapters}.nim use the same
+   `container.video[0].time_base` pattern and likely have the same bug.
