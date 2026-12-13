@@ -17,9 +17,16 @@ type
     deviceName*: string
 
 when defined(windows):
-  # Windows ML features are stubbed (LTO build issues with ML libraries)
+  import std/os
+
+  proc nvidiaDriverPresent*(): bool =
+    ## True when the NVIDIA driver's CUDA library is installed.
+    fileExists(getEnv("SystemRoot", "C:\\Windows") / "System32" / "nvcuda.dll")
+
+  # ML runs via ONNX Runtime; backend selection lives in backend.nim (D-07).
   proc detectGpu*(): GpuRuntime =
-    ## Windows always returns CPU backend
+    ## Windows always returns CPU backend. This chooses NVENC for the proxy
+    ## encoder; ML backend selection lives in backend.nim since Phase 26.
     result = GpuRuntime(
       backend: CPU,
       available: false,
