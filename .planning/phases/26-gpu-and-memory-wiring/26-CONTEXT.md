@@ -51,6 +51,12 @@ Closes v2.0 audit gap B3 (GPU-01, GPU-02, GPU-03, MEM-01, MEM-02).
 - **D-17:** macOS/CoreML can't be tested here: code-reviewed only, and added to the manual (human UAT) test list.
 - **D-18:** A 4K clip runs through `engage`/`reframe` and the measured peak memory is reported against the configured bound (success criterion 4).
 
+### Decisions added after research (2026-12-12)
+- **D-19:** The CUDA run on this PC (D-15) waits behind a human checkpoint. The user installs CUDA 12.8+ and cuDNN 9 themselves. Everything else is built and tested before that checkpoint.
+- **D-20:** Only the YuNet detector (about 230 KB) downloads automatically. The ArcFace model (261 MB) downloads only when the user asks for it explicitly, for example with `--arcface auto`; it is never fetched by default.
+- **D-21:** ONNX Runtime is pinned to **1.30.1**, using the official release assets for Windows x64 GPU, Linux x64 GPU and macOS arm64, each checked by SHA-256.
+- **D-22:** Intel Macs are documented as unsupported for ONNX, because no official ORT build exists for them. They use the libfacedetection CPU fallback and show a notice.
+
 ### Claude's Discretion
 - Which ONNX detector (YuNet vs SCRFD vs similar), input size, and score/NMS thresholds — chosen for accuracy close to or better than libfacedetection.
 - Tolerance for "identical results" between CUDA and CPU providers (e.g. same face count per sampled frame, boxes within a few pixels / IoU threshold).
