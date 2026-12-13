@@ -1,14 +1,24 @@
 ## ONNX Runtime FFI wrapper
 ##
-## Provides type-safe interface to ONNX Runtime C API for ML model inference.
-## Handles environment setup, session management, and tensor operations.
+## One implementation for Windows, Linux and macOS. ONNX Runtime is loaded at
+## run time by absolute path (HONEYCLIP_ORT_DIR, then the executable's
+## directory); only its header is needed to compile (-d:enable_ort). The
+## OrtApi function table is obtained through OrtGetApiBase found with
+## std/dynlib, so there are no link-time ORT symbols.
+##
+## This module never prints. Callers (backend.nim, detectors) log reasons.
 
 import std/strformat
+import gpu_runtime
 
 type
   OrtError* = object of CatchableError
     ## Exception raised when ONNX Runtime operation fails
     code*: int
+
+  OrtProviderError* = object of OrtError
+    ## An explicitly requested execution provider failed to append.
+    ## The message is ONNX Runtime's own text (e.g. the missing cudnn64_9.dll).
 
   OrtEnv* = object
     ## ONNX Runtime environment (global context)
@@ -21,59 +31,73 @@ type
   OrtValue* = object
     ## Tensor value (input/output)
     handle: pointer
+    borrowed: bool  # true for shallow copies: they must not release the handle
 
   OrtMemoryInfo* = object
     ## Memory allocation info
     handle: pointer
 
-when defined(windows) or not defined(enable_ml):
-  # Stub implementations when ONNX Runtime isn't linked: always on Windows
-  # (ML libraries have LTO build issues), and on any build without
-  # -d:enable_ml, which honeyclip.nimble sets only after `nimble makeml`.
-  # TODO: Rebuild ONNX Runtime without LTO for Windows support
+const NotCompiledReason* =
+  "ONNX Runtime support not compiled in (run nimble fetchort, then rebuild)"
+
+when not defined(enable_ort):
+  # Stubs: same surface, every operation reports why ORT is unavailable.
+
+  proc loadOrt*(): string = NotCompiledReason
+  proc loadOrtFrom*(dirs: openArray[string]): string = NotCompiledReason
+  proc ortAvailable*(): bool = false
+  proc ortVersion*(): string = ""
+  proc ortLibraryPath*(): string = ""
+  proc prepareCudaSearchPath*() = discard
 
   proc initOrtEnv*(name: string = "honeyclip", logLevel: int = 3): OrtEnv =
-    raise newException(OrtError, "ONNX Runtime not available in this build (run `nimble makeml`; unsupported on Windows)")
+    raise newException(OrtError, NotCompiledReason)
 
-  proc `=destroy`*(env: var OrtEnv) =
-    discard
+  proc `=destroy`*(env: var OrtEnv) = discard
+  proc `=destroy`*(session: var OrtSession) = discard
+  proc `=destroy`*(value: var OrtValue) = discard
+
+  proc probeCuda*(env: OrtEnv): string = NotCompiledReason
+  proc probeCoreml*(env: OrtEnv): string = NotCompiledReason
 
   proc loadModel*(env: OrtEnv, modelPath: string): OrtSession =
-    raise newException(OrtError, "ONNX Runtime not available in this build (run `nimble makeml`; unsupported on Windows)")
+    raise newException(OrtError, NotCompiledReason)
 
-  proc loadModelWithProviders*(env: OrtEnv, modelPath: string, backend: string): OrtSession =
-    raise newException(OrtError, "ONNX Runtime not available in this build (run `nimble makeml`; unsupported on Windows)")
+  proc loadModelWithProviders*(env: OrtEnv, modelPath: string,
+                               backend: GpuBackend): OrtSession =
+    raise newException(OrtError, NotCompiledReason)
 
-  proc `=destroy`*(session: var OrtSession) =
-    discard
+  proc loadModelWithProviders*(env: OrtEnv, modelPath: string,
+                               backend: string): OrtSession =
+    raise newException(OrtError, NotCompiledReason)
 
   proc createTensor*(data: ptr float32, shape: openArray[int64],
                      elemType: int = 1): OrtValue =
-    raise newException(OrtError, "ONNX Runtime not available in this build (run `nimble makeml`; unsupported on Windows)")
-
-  proc `=destroy`*(value: var OrtValue) =
-    discard
+    raise newException(OrtError, NotCompiledReason)
 
   proc run*(session: OrtSession, inputs: openArray[OrtValue],
             inputNames: openArray[string],
             outputNames: openArray[string]): seq[OrtValue] =
-    raise newException(OrtError, "ONNX Runtime not available in this build (run `nimble makeml`; unsupported on Windows)")
+    raise newException(OrtError, NotCompiledReason)
 
   proc getTensorData*[T](value: OrtValue): ptr UncheckedArray[T] =
-    raise newException(OrtError, "ONNX Runtime not available in this build (run `nimble makeml`; unsupported on Windows)")
+    raise newException(OrtError, NotCompiledReason)
 
 else:
-  # Full implementation for Linux/macOS with ML libraries built
+  import std/[dynlib, os, strutils]
+  when defined(windows):
+    import std/widestrs
 
-  # C API types from onnxruntime_c_wrapper.h
+  # Struct layouts come from the real header; field names must match it.
   type
-    OrtStatus {.importc, header: "onnxruntime_c_wrapper.h".} = object
-    OrtApiBase {.importc, header: "onnxruntime_c_wrapper.h".} = object
+    OrtStatus {.importc, header: "onnxruntime_c_api.h".} = object
+    OrtApiBase {.importc, header: "onnxruntime_c_api.h".} = object
       GetApi*: proc(version: uint32): ptr OrtApi {.cdecl.}
-    OrtApi {.importc, header: "onnxruntime_c_wrapper.h".} = object
+      GetVersionString*: proc(): cstring {.cdecl.}
+    OrtApi {.importc, header: "onnxruntime_c_api.h".} = object
       CreateEnv*: proc(logLevel: cint, logid: cstring, env: ptr pointer): ptr OrtStatus {.cdecl.}
       ReleaseEnv*: proc(env: pointer) {.cdecl.}
-      CreateSession*: proc(env: pointer, modelPath: cstring, options: pointer,
+      CreateSession*: proc(env: pointer, modelPath: pointer, options: pointer,
                            session: ptr pointer): ptr OrtStatus {.cdecl.}
       ReleaseSession*: proc(session: pointer) {.cdecl.}
       CreateSessionOptions*: proc(options: ptr pointer): ptr OrtStatus {.cdecl.}
@@ -93,162 +117,276 @@ else:
       GetTensorMutableData*: proc(value: pointer, data: ptr pointer): ptr OrtStatus {.cdecl.}
       GetErrorMessage*: proc(status: ptr OrtStatus): cstring {.cdecl.}
       ReleaseStatus*: proc(status: ptr OrtStatus) {.cdecl.}
+      CreateCUDAProviderOptions*: proc(o: ptr pointer): ptr OrtStatus {.cdecl.}
+      UpdateCUDAProviderOptions*: proc(o: pointer, keys: ptr cstring,
+                                       values: ptr cstring,
+                                       n: csize_t): ptr OrtStatus {.cdecl.}
+      SessionOptionsAppendExecutionProvider_CUDA_V2*: proc(
+        opts: pointer, cuda: pointer): ptr OrtStatus {.cdecl.}
+      ReleaseCUDAProviderOptions*: proc(o: pointer) {.cdecl.}
 
-  proc OrtGetApiBase(): ptr OrtApiBase {.importc, header: "onnxruntime_c_wrapper.h".}
+  const OrtApiVersion = 30'u32  # ORT_API_VERSION of the pinned 1.30.x header
 
-  # Execution provider functions (standalone C functions, not in OrtApi table)
-  when defined(linux):
-    proc OrtSessionOptionsAppendExecutionProvider_CUDA_V2(
-      options: pointer, cudaOptions: pointer): ptr OrtStatus
-        {.importc, header: "onnxruntime_c_wrapper.h".}
+  var
+    ortLib: LibHandle
+    g_ort: ptr OrtApi
+    ortBase: ptr OrtApiBase
+    ortLoadReason: string
+    ortLoadTried: bool
+    ortLoadedPath: string
 
-  when defined(macosx):
-    proc OrtSessionOptionsAppendExecutionProvider_CoreML(
-      options: pointer, flags: uint32): ptr OrtStatus
-        {.importc, header: "onnxruntime_c_wrapper.h".}
+  proc libNames(): seq[string] =
+    when defined(windows): @["onnxruntime.dll"]
+    elif defined(macosx): @["libonnxruntime.dylib", "libonnxruntime.1.30.1.dylib"]
+    else: @["libonnxruntime.so.1", "libonnxruntime.so"]
 
-  # Global API pointer
-  var g_ort: ptr OrtApi = nil
+  proc loadOrtFrom*(dirs: openArray[string]): string =
+    ## Try each directory (absolute paths only, never a bare library name).
+    ## Does not use the cached result of loadOrt. "" on success, else reason.
+    var tried: seq[string]
+    var lastErr = ""
+    for d in dirs:
+      if d.len == 0: continue
+      let dir = absolutePath(d)
+      for n in libNames():
+        let p = dir / n
+        if not fileExists(p): continue
+        tried.add p
+        let lib = loadLib(p)
+        if lib == nil:
+          lastErr = &"could not load {p}"
+          continue
+        # symAddr("OrtGetApiBase"): no link-time ORT symbols
+        let getBase = cast[proc(): ptr OrtApiBase {.cdecl.}](
+          symAddr(lib, "OrtGetApiBase"))
+        if getBase == nil:
+          lastErr = &"{p} does not export OrtGetApiBase"
+          unloadLib(lib)
+          continue
+        let base = getBase()
+        let api = base.GetApi(OrtApiVersion)
+        if api == nil:
+          lastErr = &"ONNX Runtime at {p} is older than 1.30 (this build needs 1.30.x)"
+          unloadLib(lib)
+          continue
+        if g_ort == nil:
+          ortLib = lib
+          ortBase = base
+          g_ort = api
+          ortLoadedPath = p
+        return ""
+    if lastErr.len > 0: return lastErr
+    var looked: seq[string]
+    for d in dirs:
+      if d.len > 0: looked.add absolutePath(d)
+    result = "ONNX Runtime library not found (looked in: " &
+             looked.join(", ") & ")"
+
+  proc loadOrt*(): string =
+    ## Idempotent. "" when ORT is loaded, else the reason it is not.
+    if ortLoadTried: return ortLoadReason
+    ortLoadTried = true
+    var dirs: seq[string]
+    let envDir = getEnv("HONEYCLIP_ORT_DIR")
+    if envDir.len > 0: dirs.add envDir
+    dirs.add getAppDir()
+    ortLoadReason = loadOrtFrom(dirs)
+    result = ortLoadReason
+
+  proc ortAvailable*(): bool = loadOrt() == ""
+
+  proc ortVersion*(): string =
+    if g_ort == nil: "" else: $ortBase.GetVersionString()
+
+  proc ortLibraryPath*(): string = ortLoadedPath
 
   proc getApi(): ptr OrtApi =
-    ## Get ONNX Runtime API function table
-    if g_ort == nil:
-      let base = OrtGetApiBase()
-      g_ort = base.GetApi(14)  # ORT API version 14 (ONNX Runtime 1.14+)
-    return g_ort
+    let r = loadOrt()
+    if r.len > 0: raise newException(OrtError, r)
+    g_ort
+
+  proc takeMsg(api: ptr OrtApi, st: ptr OrtStatus): string =
+    ## Message of a non-nil status (released); "" for nil.
+    if st == nil: return ""
+    result = $api.GetErrorMessage(st)
+    api.ReleaseStatus(st)
+    if result.len == 0: result = "unknown ONNX Runtime error"
 
   proc checkOrt(status: ptr OrtStatus) =
-    ## Check OrtStatus and raise exception if error occurred
     if status != nil:
-      let api = getApi()
-      let msg = $api.GetErrorMessage(status)
-      api.ReleaseStatus(status)
+      let msg = takeMsg(getApi(), status)
       raise newException(OrtError, "ONNX Runtime error: " & msg)
 
   proc initOrtEnv*(name: string = "honeyclip", logLevel: int = 3): OrtEnv =
     ## Initialize ONNX Runtime environment (do this once at startup)
     let api = getApi()
     var handle: pointer
-    let status = api.CreateEnv(logLevel.cint, name.cstring, addr handle)
-    checkOrt(status)
+    checkOrt(api.CreateEnv(logLevel.cint, name.cstring, addr handle))
     result.handle = handle
 
   proc `=destroy`*(env: var OrtEnv) =
-    ## Automatic cleanup of OrtEnv
-    if env.handle != nil:
-      let api = getApi()
-      api.ReleaseEnv(env.handle)
-      env.handle = nil
-
-  proc loadModel*(env: OrtEnv, modelPath: string): OrtSession =
-    ## Load ONNX model from file path (CPU only, backward compatible)
-    let api = getApi()
-    var handle: pointer
-    let status = api.CreateSession(env.handle, modelPath.cstring, nil, addr handle)
-    checkOrt(status)
-    result.handle = handle
-
-  proc loadModelWithProviders*(env: OrtEnv, modelPath: string, backend: string): OrtSession =
-    ## Load ONNX model with execution provider support
-    ## Backend options: "cuda", "coreml", "cpu"
-    ## Falls back to CPU if provider initialization fails
-    let api = getApi()
-
-    # Create session options
-    var optionsHandle: pointer
-    let optStatus = api.CreateSessionOptions(addr optionsHandle)
-    checkOrt(optStatus)
-    defer:
-      if optionsHandle != nil:
-        api.ReleaseSessionOptions(optionsHandle)
-
-    # Append execution provider based on backend
-    case backend
-    of "cuda":
-      when defined(linux):
-        # Try to append CUDA execution provider
-        # If CUDA is not available, this will fail and we fall back to CPU
-        try:
-          let cudaStatus = OrtSessionOptionsAppendExecutionProvider_CUDA_V2(optionsHandle, nil)
-          if cudaStatus != nil:
-            # CUDA provider failed, continue without it (CPU fallback)
-            echo "[gpu] CUDA execution provider unavailable, falling back to CPU"
-            api.ReleaseStatus(cudaStatus)
-        except:
-          echo "[gpu] CUDA execution provider initialization failed, using CPU"
-      else:
-        echo "[gpu] CUDA not available on this platform, using CPU"
-
-    of "coreml":
-      when defined(macosx):
-        # Try to append CoreML execution provider
-        try:
-          let coremlStatus = OrtSessionOptionsAppendExecutionProvider_CoreML(optionsHandle, 0)
-          if coremlStatus != nil:
-            # CoreML provider failed, continue without it (CPU fallback)
-            echo "[gpu] CoreML execution provider unavailable, falling back to CPU"
-            api.ReleaseStatus(coremlStatus)
-        except:
-          echo "[gpu] CoreML execution provider initialization failed, using CPU"
-      else:
-        echo "[gpu] CoreML not available on this platform, using CPU"
-
-    of "cpu":
-      # No provider append needed, default is CPU
-      discard
-    else:
-      echo "[gpu] Unknown backend '", backend, "', using CPU"
-
-    # Create session with options
-    var sessionHandle: pointer
-    let sessStatus = api.CreateSession(env.handle, modelPath.cstring, optionsHandle, addr sessionHandle)
-    checkOrt(sessStatus)
-    result.handle = sessionHandle
+    if env.handle != nil and g_ort != nil:
+      g_ort.ReleaseEnv(env.handle)
+    env.handle = nil
 
   proc `=destroy`*(session: var OrtSession) =
-    ## Automatic cleanup of OrtSession
-    if session.handle != nil:
-      let api = getApi()
-      api.ReleaseSession(session.handle)
-      session.handle = nil
+    if session.handle != nil and g_ort != nil:
+      g_ort.ReleaseSession(session.handle)
+    session.handle = nil
+
+  proc `=destroy`*(value: var OrtValue) =
+    if value.handle != nil and not value.borrowed and g_ort != nil:
+      g_ort.ReleaseValue(value.handle)
+    value.handle = nil
+
+  proc `=copy`*(dest: var OrtValue, src: OrtValue) =
+    ## Copies (e.g. building an input array) borrow the handle; only the
+    ## original releases it, so there is no double free.
+    if dest.handle != src.handle:
+      `=destroy`(dest)
+    dest.handle = src.handle
+    dest.borrowed = true
+
+
+  # --- execution providers -------------------------------------------------
+
+  var cudaPathPrepared = false
+
+  proc prepareCudaSearchPath*() =
+    ## Windows only, once. ORT loads onnxruntime_providers_cuda.dll from its own
+    ## directory and that DLL's CUDA/cuDNN dependencies through the normal
+    ## Windows search order, which includes PATH (CUDA_PATH alone is not
+    ## consulted). Prepend existing HONEYCLIP_CUDA_DIR, %CUDA_PATH%\bin and the
+    ## ORT directory.
+    when defined(windows):
+      if cudaPathPrepared: return
+      cudaPathPrepared = true
+      var prefix: seq[string]
+      let cd = getEnv("HONEYCLIP_CUDA_DIR")
+      if cd.len > 0 and dirExists(cd): prefix.add absolutePath(cd)
+      let cp = getEnv("CUDA_PATH")
+      if cp.len > 0 and dirExists(cp / "bin"): prefix.add absolutePath(cp / "bin")
+      if ortLoadedPath.len > 0: prefix.add parentDir(ortLoadedPath)
+      if prefix.len > 0:
+        putEnv("PATH", prefix.join(";") & ";" & getEnv("PATH"))
+    else:
+      discard
+
+  proc appendCuda(api: ptr OrtApi, opts: pointer): string =
+    ## "" on success, else ORT's message.
+    var cuda: pointer
+    var msg = takeMsg(api, api.CreateCUDAProviderOptions(addr cuda))
+    if msg.len > 0: return msg
+    defer: api.ReleaseCUDAProviderOptions(cuda)
+    var keys = [cstring"device_id", cstring"use_tf32", cstring"cudnn_conv_algo_search"]
+    var vals = [cstring"0", cstring"0", cstring"HEURISTIC"]
+    msg = takeMsg(api, api.UpdateCUDAProviderOptions(
+      cuda, addr keys[0], addr vals[0], keys.len.csize_t))
+    if msg.len > 0: return msg
+    result = takeMsg(api, api.SessionOptionsAppendExecutionProvider_CUDA_V2(opts, cuda))
+
+  proc appendCoreml(opts: pointer): string =
+    when defined(macosx):
+      let fn = cast[proc(o: pointer, flags: uint32): ptr OrtStatus {.cdecl.}](
+        symAddr(ortLib, "OrtSessionOptionsAppendExecutionProvider_CoreML"))
+      if fn == nil:
+        return "CoreML provider not present in this ONNX Runtime build"
+      result = takeMsg(g_ort, fn(opts, 0'u32))
+    else:
+      result = "CoreML is only available on macOS (Apple Silicon)"
+
+  proc newOptions(api: ptr OrtApi): pointer =
+    checkOrt(api.CreateSessionOptions(addr result))
+
+  proc probeWith(backend: GpuBackend): string =
+    let r = loadOrt()
+    if r.len > 0: return r
+    when defined(macosx):
+      if backend == CUDA: return "CUDA is not available on macOS"
+    if backend == CUDA: prepareCudaSearchPath()
+    let api = g_ort
+    var opts: pointer
+    let m = takeMsg(api, api.CreateSessionOptions(addr opts))
+    if m.len > 0: return m
+    defer: api.ReleaseSessionOptions(opts)
+    case backend
+    of CUDA: result = appendCuda(api, opts)
+    of CoreML: result = appendCoreml(opts)
+    of CPU: result = ""
+
+  proc probeCuda*(env: OrtEnv): string =
+    ## "" when the CUDA provider can be appended, else ORT's reason.
+    probeWith(CUDA)
+
+  proc probeCoreml*(env: OrtEnv): string =
+    probeWith(CoreML)
+
+  proc createSession(env: OrtEnv, modelPath: string, opts: pointer): OrtSession =
+    let api = getApi()
+    var handle: pointer
+    when defined(windows):
+      let w = newWideCString(modelPath)
+      checkOrt(api.CreateSession(env.handle, cast[pointer](w[0].addr), opts, addr handle))
+    else:
+      checkOrt(api.CreateSession(env.handle, cast[pointer](modelPath.cstring), opts, addr handle))
+    result.handle = handle
+
+  proc loadModelWithProviders*(env: OrtEnv, modelPath: string,
+                               backend: GpuBackend): OrtSession =
+    ## CPU is always the base provider. CUDA/CoreML append failures raise
+    ## OrtProviderError with ORT's message; there is no silent fallback.
+    let api = getApi()
+    let opts = newOptions(api)
+    defer: api.ReleaseSessionOptions(opts)
+    case backend
+    of CUDA:
+      when defined(macosx):
+        raise newException(OrtProviderError, "CUDA is not available on macOS")
+      else:
+        prepareCudaSearchPath()
+        let m = appendCuda(api, opts)
+        if m.len > 0: raise newException(OrtProviderError, m)
+    of CoreML:
+      let m = appendCoreml(opts)
+      if m.len > 0: raise newException(OrtProviderError, m)
+    of CPU: discard
+    result = createSession(env, modelPath, opts)
+
+  proc loadModelWithProviders*(env: OrtEnv, modelPath: string,
+                               backend: string): OrtSession =
+    ## Compat overload: "cuda" / "coreml" / "cpu".
+    let b = case backend.toLowerAscii
+      of "cuda": CUDA
+      of "coreml": CoreML
+      of "cpu": CPU
+      else: raise newException(OrtError, &"Unknown backend '{backend}'")
+    loadModelWithProviders(env, modelPath, b)
+
+  proc loadModel*(env: OrtEnv, modelPath: string): OrtSession =
+    ## CPU-only session.
+    loadModelWithProviders(env, modelPath, CPU)
 
   proc createTensor*(data: ptr float32, shape: openArray[int64],
                      elemType: int = 1): OrtValue =
-    ## Create input tensor from float32 array
+    ## Create input tensor over caller-owned float32 memory (not copied).
     let api = getApi()
-
-    # Create CPU memory info
     var memInfoHandle: pointer
-    let memStatus = api.CreateCpuMemoryInfo(1, 0, addr memInfoHandle)
-    checkOrt(memStatus)
+    checkOrt(api.CreateCpuMemoryInfo(1, 0, addr memInfoHandle))
     defer:
       if memInfoHandle != nil:
         api.ReleaseMemoryInfo(memInfoHandle)
 
-    # Calculate total elements
     var totalElements: int64 = 1
     for dim in shape:
       totalElements *= dim
 
     var handle: pointer
-    let status = api.CreateTensorWithDataAsOrtValue(
-      memInfoHandle,
-      data,
+    checkOrt(api.CreateTensorWithDataAsOrtValue(
+      memInfoHandle, data,
       (totalElements * sizeof(float32)).csize_t,
       cast[ptr int64](unsafeAddr shape[0]),
-      shape.len.csize_t,
-      elemType.cint,
-      addr handle
-    )
-    checkOrt(status)
+      shape.len.csize_t, elemType.cint, addr handle))
     result.handle = handle
-
-  proc `=destroy`*(value: var OrtValue) =
-    ## Automatic cleanup of OrtValue
-    if value.handle != nil:
-      let api = getApi()
-      api.ReleaseValue(value.handle)
-      value.handle = nil
 
   proc run*(session: OrtSession, inputs: openArray[OrtValue],
             inputNames: openArray[string],
@@ -259,47 +397,32 @@ else:
         &"Input count mismatch: {inputs.len} tensors but {inputNames.len} names")
 
     let api = getApi()
-
-    # Convert input names to cstring array
     var inputNamesCStr = newSeq[cstring](inputNames.len)
     for i, name in inputNames:
       inputNamesCStr[i] = name.cstring
-
-    # Convert output names to cstring array
     var outputNamesCStr = newSeq[cstring](outputNames.len)
     for i, name in outputNames:
       outputNamesCStr[i] = name.cstring
-
-    # Extract input handles
     var inputHandles = newSeq[pointer](inputs.len)
     for i, inp in inputs:
       inputHandles[i] = inp.handle
-
-    # Allocate output handles
     var outputHandles = newSeq[pointer](outputNames.len)
 
-    # Run inference
-    let status = api.Run(
-      session.handle,
-      nil,  # runOptions
+    checkOrt(api.Run(
+      session.handle, nil,
       cast[ptr cstring](addr inputNamesCStr[0]),
       cast[ptr pointer](addr inputHandles[0]),
       inputs.len.csize_t,
       cast[ptr cstring](addr outputNamesCStr[0]),
       outputNames.len.csize_t,
-      cast[ptr pointer](addr outputHandles[0])
-    )
-    checkOrt(status)
+      cast[ptr pointer](addr outputHandles[0])))
 
-    # Wrap output handles in OrtValue objects
     result = newSeq[OrtValue](outputNames.len)
     for i in 0 ..< outputNames.len:
       result[i] = OrtValue(handle: outputHandles[i])
 
   proc getTensorData*[T](value: OrtValue): ptr UncheckedArray[T] =
-    ## Get pointer to tensor data from OrtValue
     let api = getApi()
     var dataPtr: pointer
-    let status = api.GetTensorMutableData(value.handle, addr dataPtr)
-    checkOrt(status)
+    checkOrt(api.GetTensorMutableData(value.handle, addr dataPtr))
     result = cast[ptr UncheckedArray[T]](dataPtr)
