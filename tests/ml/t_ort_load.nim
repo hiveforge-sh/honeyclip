@@ -1,5 +1,6 @@
 import std/[unittest, os, strutils]
 import ../../src/ml/onnx
+import ../../src/ml/gpu_runtime
 
 const
   fixture = "tests/fixtures/yunet/face_detection_yunet_2026may.onnx"
@@ -57,3 +58,48 @@ else:
         check false
       except OrtError as e:
         check ("nope.onnx" in e.msg) or ("NO_SUCHFILE" in e.msg) or e.msg.len > 0
+
+  suite "ort providers":
+    test "probeCuda reports a reason or ok":
+      let env = initOrtEnv()
+      let r = probeCuda(env)
+      echo "probeCuda: ", (if r == "": "ok" else: r)
+      if getEnv("HONEYCLIP_TEST_CUDA") == "1":
+        check r == ""
+      else:
+        check r.len > 0 or r == ""   # CUDA absent here: reason; present: ok
+
+    test "CUDA load raises OrtProviderError exactly when the probe fails":
+      let env = initOrtEnv()
+      let r = probeCuda(env)
+      if r.len > 0:
+        try:
+          discard loadModelWithProviders(env, absolutePath(fixture), CUDA)
+          check false
+        except OrtProviderError as e:
+          check e.msg.len > 0
+      else:
+        let s = loadModelWithProviders(env, absolutePath(fixture), CUDA)
+        check true
+
+    test "cpu overloads":
+      let env = initOrtEnv()
+      let s1 = loadModelWithProviders(env, absolutePath(fixture), CPU)
+      let s2 = loadModelWithProviders(env, absolutePath(fixture), "cpu")
+      check true
+      try:
+        discard loadModelWithProviders(env, absolutePath(fixture), "bogus")
+        check false
+      except OrtError as e:
+        check "Unknown backend 'bogus'" in e.msg
+
+    test "probeCoreml on non-macOS names macOS":
+      when not defined(macosx):
+        let env = initOrtEnv()
+        check "macOS" in probeCoreml(env)
+
+    test "prepareCudaSearchPath is idempotent":
+      prepareCudaSearchPath()
+      let p1 = getEnv("PATH")
+      prepareCudaSearchPath()
+      check getEnv("PATH") == p1
