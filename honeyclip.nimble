@@ -45,6 +45,9 @@ if enableCuda:
   flags &= "-d:enable_cuda "
 if fileExists("build/lib/libfacedetection.a"):
   flags &= "-d:enable_ml "
+# ONNX Runtime is loaded at run time; only its header is needed to compile.
+if fileExists("build/include/onnxruntime/onnxruntime_c_api.h"):
+  flags &= "-d:enable_ort "
 
 proc findWindowsGcc(): string =
   ## Find the MinGW GCC executable on Windows
@@ -94,6 +97,56 @@ proc copyOpenSslDlls() =
     echo "WARNING: OpenSSL 3 DLLs (libssl-3-x64.dll, libcrypto-3-x64.dll) not found."
     echo "  honeyclip.exe needs them beside it or on PATH to start."
     echo "  Set HONEYCLIP_OPENSSL_DIR to a folder containing them and rerun nimble make."
+
+proc copyOrtDlls() =
+  ## ONNX Runtime is loaded at run time (never linked). Put its libraries next
+  ## to the honeyclip binary so the app-dir search finds them. The Windows CUDA
+  ## DLLs are ~350 MB, so an unchanged copy is detected from a stamp file
+  ## (name, size, mtime of the source) instead of reading the files.
+  ## Search order: HONEYCLIP_ORT_DIR, then build/lib/ort. No CUDA or cuDNN is
+  ## copied or downloaded.
+  var dirs: seq[string] = @[]
+  let override = getEnv("HONEYCLIP_ORT_DIR")
+  if override.len > 0:
+    dirs.add override
+  dirs.add "build/lib/ort"
+  when defined(windows):
+    const required = ["onnxruntime.dll", "onnxruntime_providers_shared.dll"]
+    const names = ["onnxruntime.dll", "onnxruntime_providers_shared.dll",
+                   "onnxruntime_providers_cuda.dll"]
+    let stampFile = "build/ort-dlls.stamp"
+    for d in dirs:
+      if not (fileExists(d / required[0]) and fileExists(d / required[1])):
+        continue
+      var stamp = ""
+      var allThere = true
+      for n in names:
+        if fileExists(d / n):
+          # size + mtime of the source via stat (std/times does not run in NimScript)
+          let (st, _) = gorgeEx(&"stat -c '%s %Y' {d / n}")
+          stamp &= &"{n} {st.strip}\n"
+          if not fileExists(n):
+            allThere = false
+      let old = if fileExists(stampFile): readFile(stampFile) else: ""
+      if allThere and old == stamp:
+        echo &"ONNX Runtime DLLs are up to date next to honeyclip.exe ({d})"
+        return
+      for n in names:
+        if fileExists(d / n):
+          cpFile(d / n, n)
+      mkDir("build")
+      writeFile(stampFile, stamp)
+      echo &"Copied ONNX Runtime DLLs from {d} next to honeyclip.exe"
+      return
+    echo "WARNING: ONNX Runtime DLLs not found (run nimble fetchort); honeyclip will run with the libfacedetection fallback"
+  else:
+    for d in dirs:
+      let (found, code) = gorgeEx(&"ls {d}/libonnxruntime* 2>/dev/null")
+      if code == 0 and found.strip.len > 0:
+        exec &"cp -P {d}/libonnxruntime* ."
+        echo &"Copied ONNX Runtime libraries from {d} next to honeyclip"
+        return
+    echo "WARNING: ONNX Runtime libraries not found (run nimble fetchort); honeyclip will run with the libfacedetection fallback"
 
 proc copyCaBundle() =
   ## On Windows, Nim's TLS looks for cacert.pem beside the exe, then in each
@@ -213,6 +266,7 @@ task make, "Export the project":
     exec &"nim c -d:danger --panics:on {flags} --gcc.exe:\"{gcc}\" --gcc.linkerexe:\"{gcc}\" --out:honeyclip src/main.nim"
     copyOpenSslDlls()
     copyCaBundle()
+    copyOrtDlls()
   else:
     exec &"nim c -d:danger --panics:on {flags} --passC:-flto --passL:-flto --out:honeyclip src/main.nim"
   when defined(macosx):
@@ -221,6 +275,8 @@ task make, "Export the project":
     echo ""
   when defined(linux):
     exec "strip -s honeyclip"
+  when not defined(windows):
+    copyOrtDlls()
 
 task cleanff, "Remove":
   rmDir("ffmpeg_sources")
@@ -446,20 +502,6 @@ let opencv = Package(
   ],
 )
 
-let onnxruntime = Package(
-  name: "onnxruntime",
-  sourceUrl: "https://github.com/microsoft/onnxruntime/archive/refs/tags/v1.20.1.tar.gz",
-  sha256: "d4c005506a2bbf88a838b14f8d1578406b8be2fb64abb50beeff908fb272529e",
-  buildSystem: "onnx",
-  buildArguments: @[
-    "--config", "MinSizeRel",
-    "--minimal_build", "extended",
-    "--disable_ml_ops",
-    "--skip_tests",
-    "--disable_exceptions",
-  ],
-)
-
 proc setupPackages(enableWhisper: bool): seq[Package] =
   result = @[]
   if not defined(macosx):
@@ -476,7 +518,12 @@ proc setupPackages(enableWhisper: bool): seq[Package] =
   return result
 
 proc setupMLPackages(): seq[Package] =
-  return @[libfacedetection, opencv, onnxruntime]
+  # ONNX Runtime is not built from source: `nimble fetchort` downloads the
+  # pinned official binaries. OpenCV is not linked on Windows.
+  when defined(windows):
+    return @[libfacedetection]
+  else:
+    return @[libfacedetection, opencv]
 
 func location(package: Package): string = # tar location
   if package.name == "libvpx":
@@ -499,8 +546,6 @@ func dirName(package: Package): string =
     return "libfacedetection-3.0"
   if package.name == "opencv":
     return "opencv-4.10.0"
-  if package.name == "onnxruntime":
-    return "onnxruntime-1.20.1"
 
   var name = package.location
   for ext in [".tar.gz", ".tar.xz", ".tar.bz2", ".orig"]:
@@ -583,6 +628,32 @@ proc checkHash(package: Package, filename: string) =
     echo filename
     echo &"sha256 hash of {package.name} tarball do not match!\nExpected: {package.sha256}\nGot: {hash}"
     quit(1)
+
+const OrtVersion = "1.30.1"
+## Pinned official ONNX Runtime assets: (name, size, sha256). Never CUDA/cuDNN.
+const OrtAssets = [
+  ("onnxruntime-win-x64-gpu_cuda12-1.30.1.zip", 380122657, "b3e4572f12d68baf879477c5c2cfae3b8a2b8b3bdab432ae299e421fe6c62f2a"),
+  ("onnxruntime-win-x64-1.30.1.zip", 82695782, "9e70d829a7c2014c6f6d2889cd3578733c2e5bbe919e186b5f2038d59176ab13"),
+  ("onnxruntime-linux-x64-1.30.1.tgz", 11318720, "35a95c9c2b298bbd7dd2d63c73b333adb039b7a0faa04790fa69243dfddefdd3"),
+  ("onnxruntime-linux-x64-gpu_cuda12-1.30.1.tgz", 439350611, "c19c47d51fb79828e28270c801b43121f074bf5d9546ddd30cd2029a4ca2d7cf"),
+  ("onnxruntime-osx-arm64-1.30.1.tgz", 42491948, "b9b1f72babd1b121b2323ac3069939623ce1d75db693b282bf5c2e593d340c79"),
+]
+
+proc ortAssetForHost(): string =
+  ## Asset name for this host, or "" when ONNX Runtime has no official build.
+  let cpuOnly = getEnv("HONEYCLIP_ORT_CPU") == "1"
+  when defined(windows):
+    return if cpuOnly: "onnxruntime-win-x64-1.30.1.zip"
+           else: "onnxruntime-win-x64-gpu_cuda12-1.30.1.zip"
+  elif defined(macosx):
+    let (arch, _) = gorgeEx("uname -m")
+    return if arch.strip() == "arm64": "onnxruntime-osx-arm64-1.30.1.tgz" else: ""
+  else:
+    let (arch, _) = gorgeEx("uname -m")
+    if arch.strip() != "x86_64":
+      return ""
+    return if cpuOnly: "onnxruntime-linux-x64-1.30.1.tgz"
+           else: "onnxruntime-linux-x64-gpu_cuda12-1.30.1.tgz"
 
 
 proc archiveFfmpegLibsDirectly(mingwBin: string): int =
@@ -1434,116 +1505,9 @@ proc writeCacheMetadata(package: Package, buildPath: string) =
 }}"""
   writeFile(cacheFile, cacheData)
 
-proc copyOnnxDependencies(onnxBuildDir: string, destLib: string) =
-  ## Copy ONNX Runtime dependencies that aren't installed by make install
-  ## These are required for static linking on macOS and Linux
-  echo "  [onnxruntime] Copying dependencies..."
-
-  # Core ONNX libraries
-  let coreLibs = [
-    (onnxBuildDir / "libonnx.a", destLib / "libonnx.a"),
-    (onnxBuildDir / "libonnx_proto.a", destLib / "libonnx_proto.a"),
-  ]
-  for (src, dest) in coreLibs:
-    if fileExists(src):
-      cpFile(src, dest)
-
-  # Dependencies in _deps subdirectories
-  let depsDir = onnxBuildDir / "_deps"
-
-  # nsync
-  let nsyncLib = depsDir / "google_nsync-build" / "libnsync_cpp.a"
-  if fileExists(nsyncLib):
-    cpFile(nsyncLib, destLib / "libnsync_cpp.a")
-
-  # protobuf
-  let protobufLib = depsDir / "protobuf-build" / "libprotobuf-lite.a"
-  if fileExists(protobufLib):
-    cpFile(protobufLib, destLib / "libprotobuf-lite.a")
-
-  # re2
-  let re2Lib = depsDir / "re2-build" / "libre2.a"
-  if fileExists(re2Lib):
-    cpFile(re2Lib, destLib / "libre2.a")
-
-  # cpuinfo
-  let cpuinfoLib = depsDir / "pytorch_cpuinfo-build" / "libcpuinfo.a"
-  if fileExists(cpuinfoLib):
-    cpFile(cpuinfoLib, destLib / "libcpuinfo.a")
-
-  # clog (cpuinfo dependency)
-  let clogLib = depsDir / "pytorch_clog-build" / "libclog.a"
-  if fileExists(clogLib):
-    cpFile(clogLib, destLib / "libclog.a")
-
-  # Abseil libraries - copy all from various subdirectories
-  let abslBuildDir = depsDir / "abseil_cpp-build" / "absl"
-  if dirExists(abslBuildDir):
-    # Find all .a files recursively in abseil build directory
-    let (findOutput, findCode) = gorgeEx(&"find {abslBuildDir} -name '*.a'")
-    if findCode == 0:
-      for line in findOutput.splitLines():
-        let libPath = line.strip()
-        if libPath.len > 0 and fileExists(libPath):
-          let libName = libPath.splitFile().name & ".a"
-          cpFile(libPath, destLib / libName)
-
-proc onnxBuild(buildPath: string, crossWindows: bool = false) =
-  # ONNX Runtime requires special handling with build.sh
-  if crossWindows:
-    echo "ERROR: ONNX Runtime cross-compilation not yet supported"
-    quit(1)
-
-  # Determine parallelism
-  var nproc = "4"
-  when defined(macosx):
-    let (output, code) = gorgeEx("sysctl -n hw.ncpu")
-    if code == 0:
-      nproc = output.strip()
-  elif defined(linux):
-    let (output, code) = gorgeEx("nproc")
-    if code == 0:
-      nproc = output.strip()
-
-  # Run build.sh with minimal build configuration (static library)
-  # CMAKE_POLICY_VERSION_MINIMUM=3.5 needed for CMake 3.27+ compatibility with older CMakeLists.txt in dependencies
-  exec &"./build.sh --config MinSizeRel --minimal_build extended --disable_ml_ops --skip_tests --disable_exceptions --build_shared_lib OFF --parallel {nproc} --cmake_extra_defines CMAKE_INSTALL_PREFIX={buildPath} CMAKE_POLICY_VERSION_MINIMUM=3.5"
-
-  # Determine OS-specific build directory
-  var osBuildDir: string
-  when defined(macosx):
-    osBuildDir = "build/MacOS/MinSizeRel"
-  elif defined(linux):
-    osBuildDir = "build/Linux/MinSizeRel"
-  else:
-    echo "ERROR: Unsupported OS for ONNX Runtime build"
-    quit(1)
-
-  # Install libraries (build.sh creates build/<OS>/MinSizeRel/)
-  withDir osBuildDir:
-    exec &"make install"
-
-  # Copy dependencies that make install doesn't handle
-  copyOnnxDependencies(osBuildDir, buildPath / "lib")
-
-  # Create wrapper header for convenient include path
-  let wrapperHeader = buildPath / "include" / "onnxruntime" / "onnxruntime_c_wrapper.h"
-  if not fileExists(wrapperHeader):
-    echo "  [onnxruntime] Creating wrapper header..."
-    writeFile(wrapperHeader, """// onnxruntime_c_wrapper.h - Wrapper header for ONNX Runtime C API
-// This file provides a convenient include path for honeyclip
-// Auto-generated by nimble makeml
-
-#ifndef ONNXRUNTIME_C_WRAPPER_H
-#define ONNXRUNTIME_C_WRAPPER_H
-
-#include "core/session/onnxruntime_c_api.h"
-
-#endif // ONNXRUNTIME_C_WRAPPER_H
-""")
-
 task makeml, "Build ML libraries from source":
-  echo "Building ML libraries (libfacedetection, OpenCV, ONNX Runtime)..."
+  echo "Building ML libraries (libfacedetection, OpenCV)..."
+  echo "ONNX Runtime: run nimble fetchort (prebuilt, pinned)"
   echo ""
 
   # Check dependencies first
@@ -1597,9 +1561,6 @@ task makeml, "Build ML libraries from source":
         if package.buildSystem == "cmake":
           echo &"  [{package.name}] Building..."
           cmakeBuild(package, buildPath, crossWindows=false)
-        elif package.buildSystem == "onnx":
-          echo &"  [{package.name}] Building..."
-          onnxBuild(buildPath, crossWindows=false)
         else:
           echo &"ERROR: Unknown build system: {package.buildSystem}"
           quit(1)
@@ -1623,6 +1584,65 @@ task makeml, "Build ML libraries from source":
 
   # Print ccache statistics
   printCcacheStats()
+
+task fetchort, "Download pinned official ONNX Runtime binaries into build/":
+  let asset = ortAssetForHost()
+  if asset == "":
+    echo "ONNX Runtime has no official build for this platform (Intel macOS or non-x86_64 Linux); honeyclip will use the libfacedetection CPU fallback"
+    return
+  var expected = ""
+  for a in OrtAssets:
+    if a[0] == asset:
+      expected = a[2]
+  let url = &"https://github.com/microsoft/onnxruntime/releases/download/v{OrtVersion}/{asset}"
+  mkDir("build/ort")
+  let archive = "build/ort/" & asset
+  if fileExists(archive) and getFileHash(archive) != expected:
+    echo "Cached archive hash differs from the pin; deleting it"
+    rmFile(archive)
+  if fileExists(archive):
+    echo &"Using cached {asset} (hash verified)"
+  else:
+    echo &"Downloading {url}"
+    exec &"curl -sS -L --fail -o {archive} {url}"
+    let got = getFileHash(archive)
+    if got != expected:
+      rmFile(archive)
+      echo &"sha256 mismatch for {asset}!\nExpected: {expected}\nGot:      {got}"
+      quit(1)
+    echo "sha256 verified"
+  let xdir = "build/ort/x"
+  if dirExists(xdir):
+    rmDir(xdir)
+  mkDir(xdir)
+  if asset.endsWith(".zip"):
+    exec &"unzip -q {archive} -d {xdir}"
+  else:
+    exec &"tar xzf {archive} -C {xdir}"
+  var topDir = ""
+  for d in listDirs(xdir):
+    topDir = d
+  if topDir == "":
+    echo "ERROR: archive extracted to nothing"
+    quit(1)
+  mkDir("build/lib/ort")
+  mkDir("build/include/onnxruntime")
+  when defined(windows):
+    for n in ["onnxruntime.dll", "onnxruntime_providers_shared.dll", "onnxruntime_providers_cuda.dll"]:
+      if fileExists(topDir / "lib" / n):
+        cpFile(topDir / "lib" / n, "build/lib/ort" / n)
+  elif defined(macosx):
+    exec &"cp -P {topDir}/lib/libonnxruntime*.dylib build/lib/ort/"
+  else:
+    exec &"cp -P {topDir}/lib/libonnxruntime.so* build/lib/ort/"
+    exec &"sh -c 'cp -P {topDir}/lib/libonnxruntime_providers_*.so build/lib/ort/ 2>/dev/null || true'"
+  for h in listFiles(topDir / "include"):
+    if h.endsWith(".h"):
+      cpFile(h, "build/include/onnxruntime" / h.extractFilename)
+  writeFile("build/lib/ort/VERSION", &"{OrtVersion} {asset}\n")
+  rmDir(xdir)
+  echo &"ONNX Runtime {OrtVersion} ready in build/lib/ort (headers in build/include/onnxruntime)"
+  echo "Rebuild with nimble make to pick up -d:enable_ort"
 
 task makeff, "Build FFmpeg from source":
   setupDeps()
@@ -1703,6 +1723,7 @@ task makeffwin, "Build FFmpeg for Windows cross-compilation":
 
 task makemlwin, "Build ML libraries for Windows cross-compilation":
   echo "Building ML libraries for Windows (libfacedetection, OpenCV)..."
+  echo "ONNX Runtime: run nimble fetchort (prebuilt, pinned)"
   echo ""
 
   # Check dependencies first
