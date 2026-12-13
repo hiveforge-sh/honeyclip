@@ -11,63 +11,50 @@ type
     confidence*: float  # 0.0-1.0
     angle*: int  # Rotation angle in degrees
 
-# Stub implementation when libfacedetection isn't linked: always on Windows
-# (ML libraries have LTO issues), and on any build without -d:enable_ml
-# TODO: Rebuild libfacedetection without -flto for Windows
-when defined(windows) or not defined(enable_ml):
+# Stub implementation for builds without libfacedetection (no -d:enable_ml).
+# Windows links the MinGW-built libfacedetection since Phase 26.
+when not defined(enable_ml):
   proc facedetect_cnn(result_buffer: ptr cint, rgb_image_data: ptr uint8,
-                      width, height, step: cint): cint =
-    # Return 0 faces detected - placeholder until ML libs rebuilt without LTO
+                      width, height, step: cint): ptr cint =
+    # Return 0 faces detected: libfacedetection is not linked in this build
     if result_buffer != nil:
       result_buffer[] = 0
-    return 0
+    return result_buffer
 else:
   # Import using mangled C++ name (library was built without extern "C")
   # Mangled name: _Z14facedetect_cnnPhS_iii
+  # The C function returns a pointer to the buffer (int count, then packed
+  # int16 records), not a face count.
   proc facedetect_cnn(result_buffer: ptr cint, rgb_image_data: ptr uint8,
-                      width, height, step: cint): cint
+                      width, height, step: cint): ptr cint
       {.importc: "_Z14facedetect_cnnPhS_iii", cdecl.}
 
 const
-  DETECT_BUFFER_SIZE = 0x9000  # Required buffer size per libfacedetection docs
+  DETECT_BUFFER_SIZE = 0x20000  # libfacedetection requires exactly 0x20000 bytes
 
 proc parseResults(buffer: ptr cint): seq[FaceRect] =
-  ## Parse the raw detection buffer into FaceRect sequence
-  ## Buffer format: count, then for each face: x, y, w, h, neighbors, angle
+  ## Parse the raw detection buffer into FaceRect sequence.
+  ## Layout (libfacedetection v3.0): int32 count, then per face 142 int16:
+  ## [score*score*100, x, y, w, h, 10 landmark values, ...]
   result = @[]
 
   if buffer == nil:
     return
 
-  # Cast to unchecked array for indexing
-  let arr = cast[ptr UncheckedArray[cint]](buffer)
-  let count = arr[0].int
+  let count = min(buffer[].int, 256)
   if count <= 0:
     return
 
-  # Each face occupies 6 cints: x, y, width, height, neighbors (confidence), angle
-  var offset = 1
+  let faces = cast[ptr UncheckedArray[int16]](cast[uint](buffer) + 4)
   for i in 0 ..< count:
-    let
-      x = arr[offset].int
-      y = arr[offset + 1].int
-      w = arr[offset + 2].int
-      h = arr[offset + 3].int
-      neighbors = arr[offset + 4].int
-      angle = arr[offset + 5].int
-
-    # neighbors represents detection confidence - higher values = more confident
-    # Normalize to 0.0-1.0 range (typical range is 0-100+)
-    let confidence = min(neighbors.float / 100.0, 1.0)
-
+    let o = i * 142
+    let confidence = min(max(faces[o].float / 100.0, 0.0), 1.0)
     result.add(FaceRect(
-      x: x, y: y,
-      width: w, height: h,
+      x: faces[o + 1].int, y: faces[o + 2].int,
+      width: faces[o + 3].int, height: faces[o + 4].int,
       confidence: confidence,
-      angle: angle
+      angle: 0
     ))
-
-    offset += 6
 
 proc detect*(image: ptr uint8, width, height, step: int): seq[FaceRect] =
   ## Detect faces in BGR image data
@@ -87,9 +74,9 @@ proc detect*(image: ptr uint8, width, height, step: int): seq[FaceRect] =
   defer: dealloc(buffer)
 
   # Run CNN detection
-  let numFaces = facedetect_cnn(buffer, image, width.cint, height.cint, step.cint)
+  let res = facedetect_cnn(buffer, image, width.cint, height.cint, step.cint)
 
-  if numFaces <= 0:
+  if res == nil or res[].int <= 0:
     return @[]
 
   # Parse results from buffer

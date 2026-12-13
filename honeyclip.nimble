@@ -441,6 +441,10 @@ proc getLibfacedetectionArgs(): seq[string] =
       result.add("-DENABLE_AVX2=OFF")
       result.add("-DENABLE_AVX512=OFF")
       result.add("-DENABLE_NEON=ON")
+  elif defined(windows):
+    # MinGW build: no OpenMP runtime to ship, no LTO (GCC 11.1 ICE). The
+    # generator and compilers are chosen by cmakeBuild.
+    result.add("-DUSE_OPENMP=OFF")
 
 let libfacedetection = Package(
   name: "libfacedetection",
@@ -1306,19 +1310,25 @@ proc checkMLDependencies() =
   # Check for required build dependencies
   var missingDeps: seq[string] = @[]
 
-  let (cmakeOut, cmakeCode) = gorgeEx("command -v cmake")
-  if cmakeCode != 0:
-    missingDeps.add("cmake")
+  when defined(windows):
+    # cmd.exe has no `command -v`; native Windows builds only libfacedetection
+    let (cmakeOut, cmakeCode) = gorgeEx("where cmake")
+    if cmakeCode != 0:
+      missingDeps.add("cmake")
+  else:
+    let (cmakeOut, cmakeCode) = gorgeEx("command -v cmake")
+    if cmakeCode != 0:
+      missingDeps.add("cmake")
 
-  let (pkgConfigOut, pkgConfigCode) = gorgeEx("command -v pkg-config")
-  if pkgConfigCode != 0:
-    missingDeps.add("pkg-config")
+    let (pkgConfigOut, pkgConfigCode) = gorgeEx("command -v pkg-config")
+    if pkgConfigCode != 0:
+      missingDeps.add("pkg-config")
 
-  let (pythonOut, pythonCode) = gorgeEx("command -v python3")
-  if pythonCode != 0:
-    let (python2Out, python2Code) = gorgeEx("command -v python")
-    if python2Code != 0:
-      missingDeps.add("python3")
+    let (pythonOut, pythonCode) = gorgeEx("command -v python3")
+    if pythonCode != 0:
+      let (python2Out, python2Code) = gorgeEx("command -v python")
+      if python2Code != 0:
+        missingDeps.add("python3")
 
   if missingDeps.len > 0:
     echo "ERROR: Required dependencies missing:"
