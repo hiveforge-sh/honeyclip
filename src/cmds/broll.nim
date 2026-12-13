@@ -6,6 +6,7 @@
 
 import std/[strformat, strutils, os, terminal, times]
 import ../log
+import ../ml/backend
 import ../util/fun
 import ../util/bar
 import ../av
@@ -34,6 +35,8 @@ Options:
   --min-spacing SECS      Minimum seconds between insertions (default: 30)
   --render                Mux final video with B-roll inserts
   -o, --output PATH       Output path (default: {input}_broll.json or _broll.mp4)
+  --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
+                          (not --backend, which picks the B-roll provider)
   --yes                   Skip cost-confirmation prompt (Veo)
   -q, --quiet             Suppress progress output
   --debug                 Show debug information
@@ -61,6 +64,7 @@ proc main*(cArgs: seq[string]) =
   var debugMode = false
 
   var expecting = ""
+  var gpu = gcAuto
   for rawKey in cArgs:
     let key = handleKey(rawKey)
     case key
@@ -83,6 +87,8 @@ proc main*(cArgs: seq[string]) =
       doRender = true
     of "-o", "--output":
       expecting = "output"
+    of "--gpu":
+      expecting = "gpu"
     of "--yes":
       autoYes = true
     of "-q", "--quiet":
@@ -125,6 +131,12 @@ proc main*(cArgs: seq[string]) =
           minSpacingSec = parseInt(key)
         except ValueError:
           error &"--min-spacing requires an integer, got: {key}"
+        expecting = ""
+      of "gpu":
+        try:
+          gpu = parseGpuChoice(key)
+        except ValueError as e:
+          error e.msg
         expecting = ""
       of "output":
         outputPath = key
@@ -204,7 +216,7 @@ proc main*(cArgs: seq[string]) =
     try:
       let params = defaultEngagementParams()
       analyzeEngagement(bar, container, inputPath, transcript, tb, params,
-                        loadBuiltinPatterns(), not quietMode)
+                        loadBuiltinPatterns(), not quietMode, gpu = gpu)
     except Exception as e:
       error &"Failed to analyze engagement: {e.msg}"
   bar.`end`()

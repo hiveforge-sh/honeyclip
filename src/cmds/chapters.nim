@@ -1,5 +1,6 @@
 import std/[strformat, strutils, os, times, json, osproc, tables]
 import ../log
+import ../ml/backend
 import ../util/fun
 import ../util/bar
 import ../util/exe
@@ -52,6 +53,7 @@ proc main*(cArgs: seq[string]) =
 
   # Parse arguments
   var expecting: string = ""
+  var gpu = gcAuto
   for rawKey in cArgs:
     let key = handleKey(rawKey)
     case key:
@@ -75,6 +77,7 @@ Options:
   --min-score N           Minimum engagement score for peaks (default: 60)
   --max-chapters N        Maximum number of chapters (default: 10)
   --no-faces              Skip face detection (faster)
+  --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
   --no-transcript         Skip transcript (scene-only mode)
   --hooks PATH            Custom hook patterns JSON file
   -q, --quiet             Suppress progress output
@@ -107,6 +110,8 @@ Examples:
       expecting = "min-score"
     of "--max-chapters":
       expecting = "max-chapters"
+    of "--gpu":
+      expecting = "gpu"
     of "--no-faces":
       noFaces = true
     of "--no-transcript":
@@ -151,6 +156,12 @@ Examples:
         expecting = ""
       of "max-chapters":
         maxChapters = parseInt(key)
+        expecting = ""
+      of "gpu":
+        try:
+          gpu = parseGpuChoice(key)
+        except ValueError as e:
+          error e.msg
         expecting = ""
       of "hooks":
         hooksPath = key
@@ -255,7 +266,7 @@ Examples:
     try:
       let params = defaultEngagementParams()
       timeline = analyzeEngagement(bar, container, inputPath, transcript, tb,
-                                    params, patterns, not noFaces)
+                                    params, patterns, not noFaces, gpu = gpu)
     except Exception as e:
       error &"Failed to analyze engagement: {e.msg}"
     let analyzeTime = epochTime() - analyzeStart

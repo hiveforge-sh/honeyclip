@@ -1,5 +1,6 @@
 import std/[strformat, strutils, os, times]
 import ../log
+import ../ml/backend
 import ../util/fun
 import ../util/bar
 import ../av
@@ -68,6 +69,7 @@ proc main*(cArgs: seq[string]) =
 
   # Parse arguments
   var expecting: string = ""
+  var gpu = gcAuto
   for rawKey in cArgs:
     let key = handleKey(rawKey)
     case key:
@@ -91,6 +93,7 @@ Options:
   --outro-skip SECS       Skip last N seconds (default: 0)
   --no-metadata           Skip EDL/JSON metadata export
   --no-faces              Skip face detection (faster)
+  --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
   --hooks PATH            Custom hook patterns JSON file
   --concurrent N          Max parallel renders (default: 4)
   --debug                 Show debug information
@@ -119,6 +122,8 @@ Workflow:
       expecting = "outro-skip"
     of "--no-metadata":
       noMetadata = true
+    of "--gpu":
+      expecting = "gpu"
     of "--no-faces":
       noFaces = true
     of "--concurrent":
@@ -160,6 +165,12 @@ Workflow:
         expecting = ""
       of "concurrent":
         concurrent = parseInt(key)
+        expecting = ""
+      of "gpu":
+        try:
+          gpu = parseGpuChoice(key)
+        except ValueError as e:
+          error e.msg
         expecting = ""
       of "hooks":
         hooksPath = key
@@ -234,7 +245,7 @@ Workflow:
   try:
     let params = defaultEngagementParams()
     timeline = analyzeEngagement(bar, container, inputPath, transcript, tb,
-                                  params, patterns, not noFaces)
+                                  params, patterns, not noFaces, gpu = gpu)
   except Exception as e:
     error &"Failed to analyze engagement: {e.msg}"
   let analyzeTime = epochTime() - analyzeStart

@@ -118,3 +118,6 @@ proc decisionLogLine*(d: BackendDecision): string =
   of CUDA: "[gpu] backend: cuda (" & d.reason & ")"
   of CoreML: "[gpu] backend: coreml (" & d.reason & ")"
   of CPU: "[gpu] backend: cpu (" & d.reason & ")"
+
+const GpuHelpLine* =
+  "  --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu"

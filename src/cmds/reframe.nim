@@ -5,6 +5,7 @@
 
 import std/[strformat, strutils, os, osproc, times]
 import ../log
+import ../ml/backend
 import ../util/fun
 import ../util/bar
 import ../util/exe
@@ -56,6 +57,7 @@ proc main*(cArgs: seq[string]) =
 
   # Parse arguments
   var expecting: string = ""
+  var gpu = gcAuto
   for rawKey in cArgs:
     let key = handleKey(rawKey)
     case key:
@@ -77,6 +79,7 @@ Options:
   --arcface PATH          ArcFace ONNX model for re-identification
   --debug-speakers        Show colored boxes around tracked faces
   --no-faces              Skip face tracking, center crop only
+  --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
   --help                  Show this help
 
 Examples:
@@ -101,6 +104,8 @@ Examples:
       expecting = "arcface"
     of "--debug-speakers":
       debugSpeakers = true
+    of "--gpu":
+      expecting = "gpu"
     of "--no-faces":
       noFaces = true
     else:
@@ -135,6 +140,12 @@ Examples:
         expecting = ""
       of "model":
         modelPath = key
+        expecting = ""
+      of "gpu":
+        try:
+          gpu = parseGpuChoice(key)
+        except ValueError as e:
+          error e.msg
         expecting = ""
       of "arcface":
         arcfacePath = key
@@ -201,7 +212,8 @@ Examples:
       baseFps: 1.0,
       maxFps: 5.0,
       sceneThreshold: 0.4,
-      maxQueueFrames: 30
+      maxQueueFrames: 30,
+      gpu: gpu
     )
     frameFaces = faces(bar, container, inputPath, tb, faceParams)
 

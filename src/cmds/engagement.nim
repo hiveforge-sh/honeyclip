@@ -1,5 +1,6 @@
 import std/[strformat, strutils, os, json, algorithm, times, terminal]
 import ../log
+import ../ml/backend
 import ../util/fun
 import ../util/bar
 import ../util/engagepath
@@ -149,6 +150,7 @@ proc main*(cArgs: seq[string]) =
   var verboseMode: bool = false
 
   var expecting: string = ""
+  var gpu = gcAuto
   for rawKey in cArgs:
     let key = handleKey(rawKey)
     case key:
@@ -166,6 +168,7 @@ Options:
   --summary               Print summary instead of writing JSON
   --stdout                Output JSON to terminal
   --no-faces              Skip face detection (faster)
+  --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
   --no-transcript         Skip transcript extraction (motion/faces only)
   --hooks PATH            Custom hook patterns JSON file
   --compact               Minified JSON output
@@ -188,6 +191,8 @@ Options:
       useStdout = true
     of "--compact":
       compact = true
+    of "--gpu":
+      expecting = "gpu"
     of "--no-faces":
       noFaces = true
     of "--no-transcript":
@@ -208,6 +213,11 @@ Options:
           model = key
       of "output":
         outputPath = key
+      of "gpu":
+        try:
+          gpu = parseGpuChoice(key)
+        except ValueError as e:
+          error e.msg
       of "hooks":
         hooksPath = key
       expecting = ""
@@ -299,7 +309,7 @@ Options:
   try:
     let params = defaultEngagementParams()
     timeline = analyzeEngagement(bar, container, inputPath, transcript, tb,
-                                  params, patterns, not noFaces)
+                                  params, patterns, not noFaces, gpu = gpu)
   except Exception as e:
     error &"Failed to analyze engagement: {e.msg}"
   let analyzeTime = epochTime() - analyzeStart

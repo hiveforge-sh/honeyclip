@@ -1,5 +1,6 @@
 import std/[strformat, strutils, os, json, terminal, tables]
 import ../log
+import ../ml/backend
 import ../util/fun
 import ../util/bar
 import ../util/engagepath
@@ -63,6 +64,7 @@ proc main*(cArgs: seq[string]) =
   var verboseMode: bool = false
 
   var expecting: string = ""
+  var gpu = gcAuto
   for rawKey in cArgs:
     let key = handleKey(rawKey)
     case key:
@@ -82,6 +84,7 @@ Options:
                           tiktok, youtube, instagram)
   --hooks PATH            Custom hook patterns JSON file
   --no-faces              Skip face detection (faster)
+  --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
   --no-transcript         Skip transcript extraction (audio/motion only)
   --fresh                 Ignore cache, re-run analysis
   --dry-run               Show what would be analyzed without running
@@ -105,6 +108,8 @@ Workflow:
       quiet = true  # Set global quiet flag for log.nim
     of "--verbose":
       verboseMode = true
+    of "--gpu":
+      expecting = "gpu"
     of "--no-faces":
       noFaces = true
     of "--no-transcript":
@@ -141,6 +146,11 @@ Workflow:
         if not Presets.hasKey(key):
           error &"Unknown preset: {key}. Available: viral, podcast, tutorial, interview, tiktok, youtube, instagram"
         presetName = key
+      of "gpu":
+        try:
+          gpu = parseGpuChoice(key)
+        except ValueError as e:
+          error e.msg
       of "hooks":
         hooksPath = key
       expecting = ""
@@ -279,7 +289,7 @@ Try:
         params.motionWeight = preset.motionWeight
         params.speechWeight = preset.speechWeight
       timeline = analyzeEngagement(bar, container, inputPath, transcript, tb,
-                                    params, patterns, not noFaces)
+                                    params, patterns, not noFaces, gpu = gpu)
     except Exception as e:
       error &"Failed to analyze engagement: {e.msg}"
 
