@@ -34,7 +34,7 @@ RUN curl -fsSL -o /tmp/ort.tgz https://github.com/microsoft/onnxruntime/releases
 
 COPY . /src
 WORKDIR /src
-RUN mkdir -p build/include/onnxruntime && cp /opt/ort/include/* build/include/onnxruntime/
+RUN mkdir -p build/include/onnxruntime && cp -r /opt/ort/include/. build/include/onnxruntime/
 ENV HONEYCLIP_ORT_DIR=/opt/ort/lib \
     HONEYCLIP_FACE_MODEL=/src/tests/fixtures/yunet/face_detection_yunet_2026may.onnx
 

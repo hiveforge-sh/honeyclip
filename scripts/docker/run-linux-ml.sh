@@ -11,7 +11,8 @@ CLIP=build/test-media/face720_10s.mp4
 CTX=$(mktemp -d "${TMPDIR:-/tmp}/honeyclip-linux-ml.XXXXXX")
 git archive HEAD | tar -x -C "$CTX" || exit 1
 mkdir -p "$CTX/test-media" && cp "$ROOT/$CLIP" "$CTX/test-media/"
-MSYS_NO_PATHCONV=1 docker build -t honeyclip-linux-ml:26 -f "$CTX/scripts/docker/Dockerfile.linux-ml" "$CTX"
+WCTX=$(cygpath -m "$CTX")
+MSYS_NO_PATHCONV=1 docker build -t honeyclip-linux-ml:26 -f "$WCTX/scripts/docker/Dockerfile.linux-ml" "$WCTX"
 RC=$?
 if [ $RC -eq 0 ]; then
   MSYS_NO_PATHCONV=1 docker run --rm honeyclip-linux-ml:26 bash /src/scripts/docker/linux-ml-checks.sh
