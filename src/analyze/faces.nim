@@ -639,6 +639,10 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
     q: q
   )
 
+  # Earlier engage stages (audio, motion) leave the shared container at EOF:
+  # rewind so the decode thread sees the whole file (best effort).
+  discard av_seek_frame(processor.formatCtx, -1, 0, AVSEEK_FLAG_BACKWARD)
+
   # 7. Decode on its own thread; detect on this one
   bar.start(inaccurateDur, "Detecting faces")
   var worker: Thread[ptr DecodeCtx]
