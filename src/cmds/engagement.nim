@@ -289,13 +289,16 @@ Options:
     error &"Failed to open media file: {e.msg}"
   defer: container.close()
 
-  # Get timebase from video stream (or audio if no video)
-  var tb: AVRational
+  # The analysis signals (audio, motion, faces) are indexed at a frame RATE
+  # (e.g. 30/1), the same convention as `levels --timebase`. The stream's
+  # time_base (e.g. 1/15360) is a tick length, not a rate: passing it made the
+  # audio chunk 15360 s long and the read buffer allocation fail.
+  var tb = AVRational(num: 30, den: 1)
   if container.video.len > 0:
-    tb = container.video[0].time_base
-  elif container.audio.len > 0:
-    tb = container.audio[0].time_base
-  else:
+    let vs = container.video[0]
+    if vs.avg_frame_rate.num > 0 and vs.avg_frame_rate.den > 0:
+      tb = vs.avg_frame_rate
+  elif container.audio.len == 0:
     error "No video or audio stream found"
 
   # Step 3: Analyze engagement (uses internal per-step progress)
