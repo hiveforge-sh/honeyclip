@@ -3,9 +3,10 @@
 ## Provides face detection types extending libfacedetection FaceRect with
 ## temporal consensus filtering to reduce false positives.
 
-import std/[algorithm, strformat, strutils, tables, options, math]
+import std/[algorithm, strformat, strutils, tables, options, math, typedthreads]
 import ../ml/facedetect
-import ../ml/buffer_pool
+import ../ml/framequeue
+import ../util/peakmem
 import ../av
 import ../ffmpeg
 import ../log
@@ -324,57 +325,26 @@ proc createFilterGraph(timeBase: AVRational, pixFmtName: cstring,
 
   return (filterGraph, bufferSrc, bufferSink)
 
-iterator facesPipeline*(processor: VideoProcessor,
-                        sampler: var AdaptiveSampler,
-                        targetHeight: int = 480): tuple[frame: ptr AVFrame,
-                                                        sceneScore: float,
-                                                        timestamp: float64] =
-  ## Iterator yielding frames at adaptive sampling rate with scene change detection
-  ##
-  ## Args:
-  ##   processor: Video processor with open stream
-  ##   sampler: Adaptive sampler controlling frame selection
-  ##   targetHeight: Target height for face detection (default 480)
-  ##
-  ## Yields:
-  ##   Tuple of (frame, sceneScore, timestamp) for adaptive-rate frames
+proc buildFacesGraph(processor: VideoProcessor, sampler: AdaptiveSampler,
+                     targetHeight: int): (ptr AVFilterGraph, ptr AVFilterContext,
+                     ptr AVFilterContext) =
+  ## Build the sampling filter graph (main thread only; may call `error`).
   ##
   ## Filter chain (adaptive based on available FFmpeg filters):
   ## - fps: Frame rate limiting (if available, otherwise handled by sampler)
   ## - scale: Resize for faster face detection (required)
-  ## - format: BGR24 required by libfacedetection (required)
+  ## - format: BGR24 required by the face detector (required)
   ## - scdet: Scene change detection for adaptive sampling (if available)
-
-  var packet = av_packet_alloc()
-  var frame = av_frame_alloc()
-  var filteredFrame = av_frame_alloc()
-  var ret: cint
-
-  if packet == nil or frame == nil or filteredFrame == nil:
-    error "Could not allocate packet/frame"
-
-  defer:
-    av_packet_free(addr packet)
-    av_frame_free(addr frame)
-    av_frame_free(addr filteredFrame)
-    if processor.codecCtx != nil:
-      avcodec_free_context(addr processor.codecCtx)
-
-  let timeBase = processor.tb
-
   let pixelFormat = processor.codecCtx.pix_fmt
   let pixFmtName = av_get_pix_fmt_name(pixelFormat)
   if pixFmtName == nil:
     error &"Could not get pixel format name for format: {ord(pixelFormat)}"
 
-  # Build filter chain dynamically based on available filters
-  # Check which optional filters are available in this FFmpeg build
   let hasFpsFilter = avfilter_get_by_name("fps") != nil
   let hasScdetFilter = avfilter_get_by_name("scdet") != nil
 
   var filterParts: seq[string] = @[]
 
-  # fps filter - limits frame rate before processing (optional optimization)
   if hasFpsFilter:
     let fpsStr = if sampler.maxFps == float(int(sampler.maxFps)):
                    $int(sampler.maxFps)
@@ -383,96 +353,132 @@ iterator facesPipeline*(processor: VideoProcessor,
                    &"{num}/1000"
     filterParts.add(&"fps={fpsStr}")
 
-  # scale and format - required for face detection
   filterParts.add(&"scale=-1:{targetHeight}")
   filterParts.add("format=bgr24")
 
-  # scdet filter - scene change detection (optional, enables adaptive sampling)
   if hasScdetFilter:
     let scdetStr = formatFloat(sampler.sceneThreshold, ffDecimal, 1)
     filterParts.add(&"scdet=t={scdetStr}:s=1")
 
   let filter = filterParts.join(",")
+  createFilterGraph(processor.tb, pixFmtName, processor.codecCtx, filter)
 
-  let (filterGraph, bufferSrc, bufferSink) = createFilterGraph(
-    timeBase, pixFmtName, processor.codecCtx, filter
-  )
+type
+  DecodeCtx = object
+    ## Plain values only: handed to the decode thread by pointer.
+    formatCtx: ptr AVFormatContext
+    codecCtx: ptr AVCodecContext
+    videoIndex: cint
+    src, sink: ptr AVFilterContext
+    sinkTb: AVRational
+    sampler: AdaptiveSampler
+    q: ptr FrameQueue
 
-  defer:
-    if filterGraph != nil:
-      avfilter_graph_free(addr filterGraph)
+proc pushFiltered(ctx: ptr DecodeCtx, filteredFrame: ptr AVFrame): bool =
+  ## Sample + copy one filtered frame into a pool slot. false => stop decoding.
+  ## Runs on the decode thread: never calls log procs.
+  let timestamp = (filteredFrame.pts * ctx.sinkTb).float64
 
-  while av_read_frame(processor.formatCtx, packet) >= 0:
-    defer: av_packet_unref(packet)
+  var sceneScore = 0.0
+  if filteredFrame.metadata != nil:
+    let metaDict = avdict_to_dict(filteredFrame.metadata)
+    if metaDict.hasKey("lavfi.scd.score"):
+      try:
+        sceneScore = parseFloat(metaDict["lavfi.scd.score"])
+      except ValueError:
+        sceneScore = 0.0
 
-    if packet.stream_index == processor.videoIndex:
-      ret = avcodec_send_packet(processor.codecCtx, packet)
-      if ret < 0 and ret != AVERROR_EAGAIN:
-        error &"Error sending packet to decoder: {av_err2str(ret)}"
+  if ctx.sampler.shouldSampleFrame(timestamp):
+    let q = ctx.q
+    let w = frameWidth(q)
+    let h = frameHeight(q)
+    if filteredFrame.width.int != w or filteredFrame.height.int != h:
+      fail(q, "faces: frame size changed mid-stream (" & $w & "x" & $h &
+           " -> " & $filteredFrame.width & "x" & $filteredFrame.height & ")")
+      return false
+    let idx = acquireBlocking(q)
+    if idx < 0:
+      return false
+    let dst = cast[ptr UncheckedArray[uint8]](slotData(q, idx))
+    let srcData = cast[ptr UncheckedArray[uint8]](filteredFrame.data[0])
+    let srcStride = filteredFrame.linesize[0].int
+    let dstStride = slotStride(q)
+    for row in 0 ..< h:
+      copyMem(addr dst[row * dstStride], addr srcData[row * srcStride], w * 3)
+    setSlotMeta(q, idx, timestamp, sceneScore)
+    push(q, idx)
+  return true
 
-      while ret >= 0:
-        ret = avcodec_receive_frame(processor.codecCtx, frame)
-        if ret == AVERROR_EAGAIN or ret == AVERROR_EOF:
-          break
-        elif ret < 0:
-          error &"Error receiving frame from decoder: {av_err2str(ret)}"
+proc decodeWorker(ctx: ptr DecodeCtx) {.thread.} =
+  ## Decode thread: packets -> filter graph -> pool slots -> queue.
+  ## Failures go through `fail`; nothing here may call log or quit procs.
+  var packet = av_packet_alloc()
+  var frame = av_frame_alloc()
+  var filteredFrame = av_frame_alloc()
+  var ret: cint
 
-        if frame.pts == AV_NOPTS_VALUE:
-          continue
+  if packet == nil or frame == nil or filteredFrame == nil:
+    fail(ctx.q, "Could not allocate packet/frame")
+    av_packet_free(addr packet)
+    av_frame_free(addr frame)
+    av_frame_free(addr filteredFrame)
+    return
 
-        if av_buffersrc_write_frame(bufferSrc, frame) < 0:
-          error "Error adding frame to filter"
+  block decodeLoop:
+    while av_read_frame(ctx.formatCtx, packet) >= 0:
+      if packet.stream_index == ctx.videoIndex:
+        ret = avcodec_send_packet(ctx.codecCtx, packet)
+        if ret < 0 and ret != AVERROR_EAGAIN:
+          fail(ctx.q, "Error sending packet to decoder: " & $av_err2str(ret))
+          av_packet_unref(packet)
+          break decodeLoop
 
-        ret = av_buffersink_get_frame(bufferSink, filteredFrame)
-        if ret < 0:
-          continue
+        while ret >= 0:
+          ret = avcodec_receive_frame(ctx.codecCtx, frame)
+          if ret == AVERROR_EAGAIN or ret == AVERROR_EOF:
+            break
+          elif ret < 0:
+            fail(ctx.q, "Error receiving frame from decoder: " & $av_err2str(ret))
+            av_packet_unref(packet)
+            break decodeLoop
 
-        # Extract timestamp
-        let timestamp = (filteredFrame.pts * processor.formatCtx.streams[
-            processor.videoIndex].time_base).float64
+          if frame.pts == AV_NOPTS_VALUE:
+            continue
 
-        # Extract scene score from metadata
-        var sceneScore = 0.0
-        if filteredFrame.metadata != nil:
-          let metaDict = avdict_to_dict(filteredFrame.metadata)
-          if metaDict.hasKey("lavfi.scd.score"):
-            try:
-              sceneScore = parseFloat(metaDict["lavfi.scd.score"])
-            except ValueError:
-              sceneScore = 0.0
+          if av_buffersrc_write_frame(ctx.src, frame) < 0:
+            fail(ctx.q, "Error adding frame to filter")
+            av_packet_unref(packet)
+            break decodeLoop
 
-        # Check if this frame should be sampled (adaptive rate control)
-        if sampler.shouldSampleFrame(timestamp):
-          yield (filteredFrame, sceneScore, timestamp)
+          ret = av_buffersink_get_frame(ctx.sink, filteredFrame)
+          if ret < 0:
+            continue
 
-        av_frame_unref(filteredFrame)
+          let keepGoing = pushFiltered(ctx, filteredFrame)
+          av_frame_unref(filteredFrame)
+          if not keepGoing:
+            av_packet_unref(packet)
+            break decodeLoop
+      av_packet_unref(packet)
 
-  # Flush decoder
-  discard avcodec_send_packet(processor.codecCtx, nil)
-  while avcodec_receive_frame(processor.codecCtx, frame) >= 0:
-    if frame.pts == AV_NOPTS_VALUE:
-      continue
-
-    ret = av_buffersrc_write_frame(bufferSrc, frame)
-    if ret >= 0:
-      ret = av_buffersink_get_frame(bufferSink, filteredFrame)
+    # Flush decoder
+    discard avcodec_send_packet(ctx.codecCtx, nil)
+    while avcodec_receive_frame(ctx.codecCtx, frame) >= 0:
+      if frame.pts == AV_NOPTS_VALUE:
+        continue
+      ret = av_buffersrc_write_frame(ctx.src, frame)
       if ret >= 0:
-        let timestamp = (filteredFrame.pts * processor.formatCtx.streams[
-            processor.videoIndex].time_base).float64
+        ret = av_buffersink_get_frame(ctx.sink, filteredFrame)
+        if ret >= 0:
+          let keepGoing = pushFiltered(ctx, filteredFrame)
+          av_frame_unref(filteredFrame)
+          if not keepGoing:
+            break decodeLoop
 
-        var sceneScore = 0.0
-        if filteredFrame.metadata != nil:
-          let metaDict = avdict_to_dict(filteredFrame.metadata)
-          if metaDict.hasKey("lavfi.scd.score"):
-            try:
-              sceneScore = parseFloat(metaDict["lavfi.scd.score"])
-            except ValueError:
-              sceneScore = 0.0
-
-        if sampler.shouldSampleFrame(timestamp):
-          yield (filteredFrame, sceneScore, timestamp)
-
-        av_frame_unref(filteredFrame)
+  closeProducer(ctx.q)
+  av_packet_free(addr packet)
+  av_frame_free(addr frame)
+  av_frame_free(addr filteredFrame)
 
 # ===== Main face analysis function =====
 
@@ -612,62 +618,89 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   elif container.duration != 0.0:
     inaccurateDur = container.duration / float(tb)
 
-  # 6. Memory tracking for bounded decode queue
-  # Calculate expected peak memory usage based on maxQueueFrames
-  # Frames are scaled to targetHeight before detection, so use scaled dimensions
-  let targetWidth = int((params.targetHeight.float * 16.0 / 9.0).round)  # Assume 16:9 aspect ratio
-  let frameBytes = targetWidth * params.targetHeight * 3  # BGR = 3 channels
-  let peakMemoryBytes = frameBytes * params.maxQueueFrames
-  let peakMB = peakMemoryBytes.float / (1024.0 * 1024.0)
-  info fmt"Face detection: max {params.maxQueueFrames} frames in memory (~{peakMB:.0f}MB)"
+  # 6. Filter graph (main thread) and bounded frame queue sized to the real scaled frame
+  var (filterGraph, bufferSrc, bufferSink) = buildFacesGraph(
+    processor, sampler, params.targetHeight.int)
+  let scaledW = av_buffersink_get_w(bufferSink).int
+  let scaledH = av_buffersink_get_h(bufferSink).int
+  let sinkTb = av_buffersink_get_time_base(bufferSink)
+  let bound = clamp(params.maxQueueFrames, 1, 256)
+  let q = newFrameQueue(bound, scaledW, scaledH, 3)
+  info "Face detection: " & memoryEstimateLine(q)
 
-  # NOTE: Buffer pool integration
-  # The buffer pool will be used when GPU-based ONNX face detection is added (Plan 15-01).
-  # Current libfacedetection path uses FFmpeg's frame buffers directly, which are already
-  # managed by the decode pipeline. When ONNX detection is integrated:
-  #
-  #   var pool = newBufferPool(targetWidth, params.targetHeight, 3, maxBuffers = 4)
-  #   ...
-  #   let buf = pool.acquire()
-  #   if buf != nil:
-  #     copyMem(buf.data, frame.data[0], frameBytes)
-  #     # Call ONNX face detection on buf.data
-  #     pool.release(buf)
-  #
-  # This prevents per-frame allocation in the hot loop for GPU inference.
+  var dctx = DecodeCtx(
+    formatCtx: processor.formatCtx,
+    codecCtx: processor.codecCtx,
+    videoIndex: processor.videoIndex,
+    src: bufferSrc,
+    sink: bufferSink,
+    sinkTb: sinkTb,
+    sampler: sampler,
+    q: q
+  )
 
-  # 7. Process frames
+  # 7. Decode on its own thread; detect on this one
   bar.start(inaccurateDur, "Detecting faces")
-  for (frame, sceneScore, timestamp) in processor.facesPipeline(sampler, params.targetHeight):
-    let frameIndex = round(timestamp * tb.float64).int64
+  var worker: Thread[ptr DecodeCtx]
+  createThread(worker, decodeWorker, addr dctx)
+  try:
+    while true:
+      let idx = popBlocking(q)
+      if idx < 0:
+        break
+      let timestamp = slotTimestamp(q, idx)
+      let frameIndex = round(timestamp * tb.float64).int64
 
-    # Detect faces in frame
-    let rawFaces = detectFaces(
-      frame.data[0],
-      frame.width.int, frame.height.int,
-      frame.linesize[0].int,
-      frameIndex,
-      params.minConfidence
-    )
+      # Detect faces in the pooled frame
+      let rawFaces = detectFaces(
+        slotData(q, idx),
+        scaledW, scaledH,
+        slotStride(q),
+        frameIndex,
+        params.minConfidence
+      )
+      release(q, idx)
 
-    # Filter by size
-    let filteredFaces = filterBySize(rawFaces, frame.height.int, params.minFaceRatio)
+      # Filter by size
+      let filteredFaces = filterBySize(rawFaces, scaledH, params.minFaceRatio)
 
-    # Add to consensus
-    consensus.addFrame(filteredFaces)
+      # Add to consensus
+      consensus.addFrame(filteredFaces)
 
-    # Get stable faces for this frame
-    let stableFaces = consensus.getStableFaces()
+      # Get stable faces for this frame
+      let stableFaces = consensus.getStableFaces()
 
-    result.add(FrameFaces(
-      frameIndex: frameIndex,
-      timestamp: timestamp,
-      faces: stableFaces
-    ))
+      result.add(FrameFaces(
+        frameIndex: frameIndex,
+        timestamp: timestamp,
+        faces: stableFaces
+      ))
 
-    bar.tick(frameIndex.float)
+      bar.tick(frameIndex.float)
+  finally:
+    cancel(q)
+    joinThread(worker)
+
+  var decodeFailed = failed(q)
+  var decodeMsg = ""
+  if decodeFailed:
+    decodeMsg = errorMessage(q)
+  let poolBytes = bytesAllocated(q).int64
+  let depthSeen = maxDepthSeen(q)
+  let queueCap = capacity(q)
+  freeFrameQueue(q)
+  if filterGraph != nil:
+    avfilter_graph_free(addr filterGraph)
+  if processor.codecCtx != nil:
+    avcodec_free_context(addr processor.codecCtx)
+  if decodeFailed:
+    error decodeMsg
 
   bar.`end`()
+
+  info "Face detection: peak memory " & formatMiB(peakMemoryBytes()) &
+    " (queue bound " & $queueCap & " frames, " & formatMiB(poolBytes) &
+    " pool, max " & $depthSeen & " in flight)"
 
   # 7. Write cache
   writeFaceCache(toCacheEntries(result), path, tb, cacheArgs)
