@@ -3,7 +3,7 @@
 ## This command ties together face detection, tracking, and compositor to
 ## produce speaker-centered vertical videos suitable for mobile/social platforms.
 
-import std/[strformat, strutils, os, osproc]
+import std/[strformat, strutils, os, osproc, times]
 import ../log
 import ../util/fun
 import ../util/bar
@@ -357,36 +357,58 @@ Examples:
     echo "Video may not be suitable for speaker tracking reframing"
     echo ""
 
-  # Generate FFmpeg crop filter
-  let cropFilter = comp.generateCropFilter(30.0)
-  if cropFilter.len == 0:
+  # Generate FFmpeg crop: static geometry plus sendcmd x/y updates for motion
+  # (crop has no timeline/enable support, and a per-step filter chain would
+  # exceed the Windows command-line limit).
+  let cropCmds = comp.generateCropCommands()
+  if cropCmds.width <= 0 or cropCmds.height <= 0:
     error "Failed to generate crop filter"
 
+  # The commands file lives in a fresh temp dir that becomes ffmpeg's working
+  # directory, so the filter refers to it by bare name (no drive-letter colon
+  # escaping in the filter graph).
+  let cmdFileName = "crop.cmd"
+  var workDir = ""
+  var cropExpr = &"crop=w={cropCmds.width}:h={cropCmds.height}:x={cropCmds.x}:y={cropCmds.y}"
+  if cropCmds.commands.len > 0:
+    workDir = getTempDir() / &"honeyclip_reframe_{getCurrentProcessId()}_{int(epochTime() * 1000)}"
+    createDir(workDir)
+    writeFile(workDir / cmdFileName, cropCmds.commands)
+    cropExpr = &"sendcmd=f={cmdFileName},{cropExpr}"
+
   # Build complete filter chain
-  let filterChain = &"{cropFilter},scale={targetWidth}:{targetHeight}"
+  let filterChain = &"{cropExpr},scale={targetWidth}:{targetHeight}"
 
   # Find ffmpeg: honeyclip's own build first, then PATH (never the CWD)
   let ffmpegPath = ffmpegBin()
   if ffmpegPath == "":
+    if workDir != "": removeDir(workDir)
     error "Could not find ffmpeg executable (set HONEYCLIP_FFMPEG or add ffmpeg to PATH)"
 
   # Execute FFmpeg command
   let args = @[
     "-y",
-    "-i", inputPath,
+    "-i", absolutePath(inputPath),
     "-vf", filterChain,
     "-c:v", "libx264",
     "-preset", "fast",
     "-crf", "23",
     "-c:a", "copy",
-    outputPath
+    absolutePath(outputPath)
   ]
 
   echo "Running FFmpeg..."
   echo &"  Filter: {filterChain}"
-  let process = startProcess(ffmpegPath, args = args, options = {poUsePath, poParentStreams})
-  defer: process.close()
-  let exitCode = process.waitForExit()
+  var exitCode = -1
+  try:
+    let process = startProcess(ffmpegPath, workingDir = workDir, args = args,
+                               options = {poUsePath, poParentStreams})
+    defer: process.close()
+    exitCode = process.waitForExit()
+  finally:
+    if workDir != "":
+      try: removeDir(workDir)
+      except OSError: discard
   if exitCode != 0:
     error &"FFmpeg failed with exit code {exitCode}"
 

@@ -211,6 +211,46 @@ proc generateCropFilter*(comp: Compositor, fps: float = 30.0): string =
   # Join all crop filters
   result = filters.join(",")
 
+type
+  CropCommands* = object
+    ## Static crop plus time-stamped x/y updates for FFmpeg's sendcmd filter.
+    ## crop has no timeline (enable=) support, but it accepts x and y as
+    ## runtime commands, so a moving crop is one crop filter fed by sendcmd.
+    width*, height*, x*, y*: int
+    commands*: string  ## sendcmd file text; "" when the crop never moves
+
+proc generateCropCommands*(comp: Compositor): CropCommands =
+  ## Build the static crop geometry and sendcmd command lines for the
+  ## compositor's keyframes (60 fps interpolation, same as generateCropFilter).
+  ##
+  ## Width/height are fixed to the first keyframe's size (a target aspect gives
+  ## a constant size; crop's w/h are not runtime-changeable). A line is emitted
+  ## only when x or y differs from the previous line, e.g.
+  ##   0.017 crop x 658, crop y 0;
+  if comp.keyframes.len == 0:
+    return
+  let first = comp.keyframes[0].crop
+  result = CropCommands(width: first.width, height: first.height,
+                        x: first.x, y: first.y)
+  if comp.keyframes.len == 1:
+    return
+  const internalFps = 60.0
+  let startTime = comp.keyframes[0].timestamp
+  let duration = comp.keyframes[^1].timestamp - startTime
+  if duration <= 0.0:
+    return
+  let numFrames = int(duration * internalFps) + 1
+  let frameDuration = duration / numFrames.float
+  var lastX = first.x
+  var lastY = first.y
+  for i in 0..<numFrames:
+    let t = startTime + i.float * frameDuration
+    let c = comp.getCropAtTime(t)
+    if c.x != lastX or c.y != lastY:
+      result.commands.add &"{t:.3f} crop x {c.x}, crop y {c.y};\n"
+      lastX = c.x
+      lastY = c.y
+
 proc renderReframe*(inputPath, outputPath: string, comp: Compositor,
                    width, height: int): bool =
   ## Render reframed video using FFmpeg

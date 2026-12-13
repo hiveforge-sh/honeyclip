@@ -1781,6 +1781,33 @@ suite "Reframe Compositor":
     # No keyframes should produce empty filter
     check filter.len == 0
 
+  test "generateCropCommands moving crop":
+    var comp = newCompositor()
+    comp.addKeyframe(0.0, CropRegion(x: 100, y: 0, width: 607, height: 1080, timestamp: 0.0), trackId = 0)
+    comp.addKeyframe(2.0, CropRegion(x: 300, y: 0, width: 607, height: 1080, timestamp: 2.0), trackId = 0)
+    let cc = comp.generateCropCommands()
+    check cc.width == 607
+    check cc.height == 1080
+    check cc.x == 100
+    check cc.commands.len > 0
+    check cc.commands.count("crop x ") > 5
+    check not cc.commands.contains("enable=")
+    # filter-free: every line is "T crop x X, crop y Y;"
+    for line in cc.commands.splitLines():
+      if line.len > 0:
+        check line.endsWith(";")
+        check line.contains(", crop y ")
+
+  test "generateCropCommands static crop has no commands":
+    var comp = newCompositor()
+    let crop = CropRegion(x: 100, y: 50, width: 607, height: 1080, timestamp: 0.0)
+    comp.addKeyframe(0.0, crop, trackId = 0)
+    comp.addKeyframe(1.0, crop, trackId = 0)
+    let cc = comp.generateCropCommands()
+    check cc.commands.len == 0
+    check cc.x == 100 and cc.y == 50
+    check newCompositor().generateCropCommands().width == 0
+
   test "renderReframe generates valid filter":
     var comp = newCompositor()
     let crop1 = CropRegion(x: 100, y: 100, width: 607, height: 1080, timestamp: 0.0)
