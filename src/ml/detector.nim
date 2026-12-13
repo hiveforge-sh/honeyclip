@@ -30,6 +30,7 @@ const LibfdId = "libfd-v3"
 
 var
   sharedEnv: ptr OrtEnv
+  lastId: string
   lastDecision: BackendDecision =
     BackendDecision(backend: CPU, useOnnx: true, reason: "default")
 
@@ -41,6 +42,8 @@ proc sharedOrtEnv*(): ptr OrtEnv =
   sharedEnv
 
 proc lastBackendDecision*(): BackendDecision = lastDecision
+
+proc lastDetectorId*(): string = lastId
 
 proc firstLine(s: string, maxLen = 100): string =
   let l = s.splitLines()
@@ -142,9 +145,16 @@ proc openFaceDetectorWith*(req: GpuChoice, probes: Probes,
   result.kind = dkYuNet
   lastDecision = result.decision
 
+proc detectorId*(d: FaceDetector): string =
+  case d.kind
+  of dkYuNet: YuNetDetectorId
+  of dkLibfd: LibfdId
+  of dkNone: "none"
+
 proc openFaceDetector*(req: GpuChoice, allowDownload = true): FaceDetector =
-  openFaceDetectorWith(req, realProbes(),
+  result = openFaceDetectorWith(req, realProbes(),
     proc(): EnsureResult = ensureModel(YuNetSpec, allowDownload))
+  lastId = detectorId(result)
 
 proc detect*(d: var FaceDetector, image: ptr uint8,
              width, height, stride: int): seq[FaceRect] =
@@ -152,12 +162,6 @@ proc detect*(d: var FaceDetector, image: ptr uint8,
   of dkYuNet: d.yunet.detect(image, width, height, stride)
   of dkLibfd: facedetect.detect(image, width, height, stride)
   of dkNone: @[]
-
-proc detectorId*(d: FaceDetector): string =
-  case d.kind
-  of dkYuNet: YuNetDetectorId
-  of dkLibfd: LibfdId
-  of dkNone: "none"
 
 proc logLines*(d: FaceDetector): seq[string] =
   result = @[decisionLogLine(d.decision)]

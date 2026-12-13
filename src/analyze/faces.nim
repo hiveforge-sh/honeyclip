@@ -5,6 +5,8 @@
 
 import std/[algorithm, strformat, strutils, tables, options, math, typedthreads]
 import ../ml/facedetect
+import ../ml/backend
+import ../ml/detector
 import ../ml/framequeue
 import ../util/peakmem
 import ../av
@@ -188,6 +190,19 @@ proc detectFaces*(imageData: ptr uint8, width, height, stride: int,
         frameIndex: frameIndex,
         stable: false  # Will be determined by consensus
       ))
+
+proc detectFaces*(det: var FaceDetector, imageData: ptr uint8,
+                  width, height, stride: int, frameIndex: int64,
+                  minConfidence: float = 0.3): seq[FaceDetection] =
+  ## Same as the libfacedetection overload but through the FaceDetector facade
+  ## (YuNet on the resolved backend, or the logged fallback). Main thread only.
+  result = @[]
+  for rect in detect(det, imageData, width, height, stride):
+    if rect.confidence >= minConfidence:
+      result.add(FaceDetection(
+        x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+        confidence: rect.confidence, angle: rect.angle,
+        frameIndex: frameIndex, stable: false))
 
 proc newAdaptiveSampler*(baseFps: float = 1.0, maxFps: float = 5.0,
                          sceneThreshold: float = 0.4,
@@ -495,14 +510,18 @@ type
     maxFps*: float          # Max sampling during spikes (default 5.0)
     sceneThreshold*: float  # Scene change threshold (default 0.4)
     maxQueueFrames*: int    # Max decoded frames in memory (default 30)
+    gpu*: GpuChoice         # Backend request (default auto); NOT in the cache key
 
-proc toCacheArgs(params: FaceAnalysisParams): string =
+proc toCacheArgs(params: FaceAnalysisParams, detectorId: string): string =
   ## Convert params to cache key string for proper invalidation
   ## Include ALL parameters that affect output
+  ## The detector identity is included (different detectors give different
+  ## results); the gpu/backend choice is deliberately NOT, so GPU and CPU runs
+  ## of the same detector share cached results.
   fmt"{params.stream},{params.targetHeight},{params.minConfidence}," &
   fmt"{params.consensusWindow},{params.consensusThreshold},{params.minFaceRatio}," &
   fmt"{params.baseFps},{params.maxFps},{params.sceneThreshold}," &
-  fmt"{params.maxQueueFrames}"
+  fmt"{params.maxQueueFrames},{detectorId}"
 
 proc toCachedFace(face: FaceDetection): CachedFace =
   ## Convert runtime face to cache format
@@ -553,19 +572,15 @@ proc fromCacheEntries(entries: seq[FaceCacheEntry]): seq[FrameFaces] =
     for j, cached in entry.faces:
       result[i].faces[j] = toFaceDetection(cached, entry.frameIndex.int64)
 
+proc defaultFaceParams*(): FaceAnalysisParams =
+  FaceAnalysisParams(
+    stream: 0, targetHeight: 480, minConfidence: 0.3,
+    consensusWindow: 3, consensusThreshold: 0.6, minFaceRatio: 0.05,
+    baseFps: 1.0, maxFps: 5.0, sceneThreshold: 0.4,
+    maxQueueFrames: 30, gpu: gcAuto)
+
 proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
-            params: FaceAnalysisParams = FaceAnalysisParams(
-              stream: 0,
-              targetHeight: 480,
-              minConfidence: 0.3,
-              consensusWindow: 3,
-              consensusThreshold: 0.6,
-              minFaceRatio: 0.05,
-              baseFps: 1.0,
-              maxFps: 5.0,
-              sceneThreshold: 0.4,
-              maxQueueFrames: 30
-            )): seq[FrameFaces] =
+            params: FaceAnalysisParams = defaultFaceParams()): seq[FrameFaces] =
   ## Main face analysis function - analyzes video and returns stable face detections
   ##
   ## This is the primary API for face detection. It:
@@ -588,8 +603,18 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   ## Cache location: .honeyclip/ folder alongside video file
   ## Cache invalidation: Any parameter change invalidates cache
 
+  # 0. Open the detector first: it decides the cache key and honours --gpu
+  # (an explicitly requested backend that is unavailable is fatal, D-04).
+  var det: FaceDetector
+  try:
+    det = openFaceDetector(params.gpu)
+  except BackendUnavailable as e:
+    error e.msg
+  for line in logLines(det):
+    info line
+
   # 1. Check cache first
-  let cacheArgs = params.toCacheArgs()
+  let cacheArgs = params.toCacheArgs(detectorId(det))
   let cacheData = readFaceCache(path, tb, cacheArgs)
   if cacheData.isSome:
     return fromCacheEntries(cacheData.get())
@@ -657,6 +682,7 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
 
       # Detect faces in the pooled frame
       let rawFaces = detectFaces(
+        det,
         slotData(q, idx),
         scaledW, scaledH,
         slotStride(q),

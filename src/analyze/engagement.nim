@@ -14,6 +14,7 @@ import ./hooks
 import ./audio
 import ./motion
 import ./faces
+import ../ml/backend
 import ../transcript/types
 import ../av
 import ../ffmpeg
@@ -280,7 +281,8 @@ proc analyzeEngagement*(bar: Bar, container: InputContainer, path: string,
                         transcript: Transcript, tb: AVRational,
                         params: EngagementParams = defaultEngagementParams(),
                         hookPatterns: seq[HookPattern] = loadBuiltinPatterns(),
-                        useFaceDetection: bool = true): EngagementTimeline =
+                        useFaceDetection: bool = true,
+                        gpu: GpuChoice = gcAuto): EngagementTimeline =
   ## Main engagement analysis API
   ## Combines audio, motion, speech, and face signals into engagement scores
 
@@ -300,7 +302,9 @@ proc analyzeEngagement*(bar: Bar, container: InputContainer, path: string,
   var faceFrames: seq[FrameFaces] = @[]
   if useFaceDetection and container.video.len > 0:
     # Use default FaceAnalysisParams
-    faceFrames = faces(bar, container, path, tb)
+    var fp = defaultFaceParams()
+    fp.gpu = gpu
+    faceFrames = faces(bar, container, path, tb, fp)
     bar.`end`()
 
   # 4. Compute normalization bounds for audio and motion
