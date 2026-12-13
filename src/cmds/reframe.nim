@@ -6,6 +6,10 @@
 import std/[strformat, strutils, os, osproc, times]
 import ../log
 import ../ml/backend
+import ../ml/detector
+import ../ml/gpu_runtime
+import ../ml/modelcache
+import ../tracking/embeddings
 import ../util/fun
 import ../util/bar
 import ../util/exe
@@ -76,7 +80,8 @@ Options:
   --strategy MODE         Speaker selection: active-speaker, largest-face (default: active-speaker)
   --fallback MODE         Fallback: center, motion (default: center)
   --model NAME            Whisper model for transcript (needed for active-speaker)
-  --arcface PATH          ArcFace ONNX model for re-identification
+  --arcface auto|PATH     ArcFace re-identification model; 'auto' downloads the pinned 261 MB
+                          model once (SHA-256 verified)
   --debug-speakers        Show colored boxes around tracked faces
   --no-faces              Skip face tracking, center crop only
   --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
@@ -220,9 +225,21 @@ Examples:
     conwrite(&"Detected faces in {frameFaces.len} frames")
 
     # Initialize tracker with optional ArcFace model
-    if arcfacePath != "" and fileExists(arcfacePath):
-      conwrite("Loading ArcFace model for face re-identification...")
-      tracker = newTracker(arcfacePath)
+    # ArcFace is resolved explicitly (D-20): only `--arcface auto` may download.
+    if arcfacePath == "auto" and not ensureModel(ArcFaceSpec, allowDownload = false).ok:
+      conwrite("Downloading ArcFace model (261 MB, one time)...")
+    let (arcPath, arcErr, _) = resolveArcfaceModel(arcfacePath)
+    if arcErr != "":
+      warning "ArcFace disabled: " & arcErr
+      tracker = newTracker()
+    elif arcPath != "":
+      let d = lastBackendDecision()
+      let arcBackend = if d.useOnnx: d.backend else: CPU
+      tracker = newTracker(arcPath, backend = arcBackend)
+      if tracker.embedderError != "":
+        warning "ArcFace disabled: " & tracker.embedderError
+      else:
+        info "ArcFace: loaded on " & $arcBackend
     else:
       tracker = newTracker()
 
