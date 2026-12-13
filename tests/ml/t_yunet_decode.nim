@@ -58,9 +58,9 @@ suite "yunet preprocess":
     var img = newSeq[uint8](9 * 4)
     var dst: seq[float32]
     discard preprocessBgr(addr img[0], 3, 1, 9, dst)
-    let p = addr dst[0]
+    let p = cast[int](addr dst[0])
     discard preprocessBgr(addr img[0], 3, 1, 9, dst)
-    check addr dst[0] == p
+    check cast[int](addr dst[0]) == p
 
 suite "yunet decode":
   test "single face":
