@@ -11,8 +11,10 @@ type
     minIou*: float         ## min IoU between paired boxes
 
 const
-  # Numbers from RESEARCH A7. Tunable after the first CUDA run (plan 26-15).
-  DefaultParity* = ParityTolerance(maxEdgePx: 2, maxScoreDiff: 0.02, minIou: 0.95)
+  # Numbers from RESEARCH A7. Tunable after the first CUDA run (plan 26-16).
+  DefaultParity* = ParityTolerance(maxEdgePx: 2, maxScoreDiff: 0.02, minIou: 0.80)
+  # minIou is a backstop: the 2 px edge limit is the real bound. 0.80 lets a
+  # ~50 px face at 480p with 2 px drift on every edge (IoU ~0.85) pass.
 
 proc iouRect*(a, b: FaceRect): float =
   let iw = min(a.x + a.width, b.x + b.width) - max(a.x, b.x)
