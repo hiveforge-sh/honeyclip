@@ -5,6 +5,8 @@
 
 import std/[math, os]
 import ../ml/onnx
+import ../ml/gpu_runtime
+import ../ml/modelcache
 
 type
   FaceEmbedder* = object
@@ -17,15 +19,14 @@ type
   EmbeddingError* = object of CatchableError
     ## Exception raised when embedding extraction fails
 
-proc initEmbedder*(modelPath: string): FaceEmbedder =
-  ## Initialize face embedder with ArcFace ONNX model
-  ##
-  ## Args:
-  ##   modelPath: Path to ArcFace .onnx model file
-  ##     (e.g., face-recognition-resnet100-arcface-onnx)
-  ##
-  ## Returns:
-  ##   FaceEmbedder with loaded model
+const ArcFaceRawInput* = true
+  ## Feed raw 0..255 RGB: the pinned onnx/models arcfaceresnet100-8 graph
+  ## normalizes internally (_minusscalar0/_mulscalar0). Flip to false only if
+  ## the real-model check shows otherwise.
+
+proc initEmbedder*(modelPath: string, backend: GpuBackend = CPU): FaceEmbedder =
+  ## Initialize face embedder with an ArcFace ONNX model, loaded through
+  ## loadModelWithProviders on the given backend (no silent fallback).
   ##
   ## Raises:
   ##   EmbeddingError: If model file doesn't exist or can't be loaded
@@ -33,17 +34,29 @@ proc initEmbedder*(modelPath: string): FaceEmbedder =
   if not fileExists(modelPath):
     raise newException(EmbeddingError,
       "ArcFace model not found at: " & modelPath &
-      "\nDownload from: https://huggingface.co/garavv/arcface-onnx" &
-      "\nor OpenVINO model zoo: face-recognition-resnet100-arcface-onnx")
+      ". Use --arcface auto to download the pinned onnx/models " &
+      "arcfaceresnet100-8 (261 MB, SHA-256 verified), or set HONEYCLIP_ARCFACE_MODEL.")
 
   try:
     result.env = initOrtEnv("honeyclip-embedder", logLevel = 3)
-    result.session = loadModel(result.env, modelPath)
+    result.session = loadModelWithProviders(result.env, modelPath, backend)
     result.inputSize = 112      # ArcFace standard input
     result.embeddingDim = 512   # ArcFace output dimension
   except OrtError as e:
     raise newException(EmbeddingError,
-      "Failed to load ArcFace model: " & e.msg)
+      "Failed to load ArcFace model on " & $backend & ": " & e.msg)
+
+proc resolveArcfaceModel*(arg: string, download: DownloadFn = realModelDownload):
+    tuple[path: string, err: string, downloaded: bool] =
+  ## "" -> nothing (no network); "auto" -> pinned download via the model cache
+  ## (the only place a 261 MB fetch can start, D-20); otherwise a user path.
+  if arg == "": return ("", "", false)
+  if arg == "auto":
+    let r = ensureModel(ArcFaceSpec, allowDownload = true, download)
+    if r.ok: return (r.path, "", r.downloaded)
+    return ("", r.err, false)
+  if fileExists(arg): return (arg, "", false)
+  ("", "ArcFace model not found: " & arg, false)
 
 proc preprocessFace*(imageData: ptr uint8, x, y, w, h, stride, imgW, imgH: int): seq[float32] =
   ## Preprocess face region for ArcFace inference
@@ -56,7 +69,7 @@ proc preprocessFace*(imageData: ptr uint8, x, y, w, h, stride, imgW, imgH: int):
   ##
   ## Returns:
   ##   Flattened float32 array [1, 3, 112, 112] = 37632 elements
-  ##   Normalized to [-1, 1] range
+  ##   Raw 0..255 RGB when ArcFaceRawInput, else normalized to [-1, 1]
 
   const targetSize = 112
   const channels = 3
@@ -96,10 +109,10 @@ proc preprocessFace*(imageData: ptr uint8, x, y, w, h, stride, imgW, imgH: int):
       let g = imageArray[pixelOffset + 1].float32
       let r = imageArray[pixelOffset + 2].float32
 
-      # Convert BGR -> RGB and normalize
-      let rNorm = (r - 127.5f) / 128.0f
-      let gNorm = (g - 127.5f) / 128.0f
-      let bNorm = (b - 127.5f) / 128.0f
+      # Convert BGR -> RGB; the pinned graph normalizes internally
+      let rNorm = if ArcFaceRawInput: r else: (r - 127.5f) / 128.0f
+      let gNorm = if ArcFaceRawInput: g else: (g - 127.5f) / 128.0f
+      let bNorm = if ArcFaceRawInput: b else: (b - 127.5f) / 128.0f
 
       # Store in CHW layout (channel, height, width)
       let outIdx = outY * targetSize + outX

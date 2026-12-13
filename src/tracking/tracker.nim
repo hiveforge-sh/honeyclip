@@ -10,6 +10,7 @@ import ./kalman
 import ./embeddings
 import ./assignment
 import ../ml/facedetect
+import ../ml/gpu_runtime
 import ../ffmpeg
 import ../transcript/types
 
@@ -21,11 +22,13 @@ type
     kalmanFilters*: seq[KalmanFilter]  # Kalman filters for each track
     iouThreshold*: float               # IoU match threshold (default 0.5)
     embeddingThreshold*: float         # Cosine similarity threshold (default 0.7)
+    embedderError*: string             # Why the ArcFace model failed to load ("" if ok)
 
   TrackerError* = object of CatchableError
     ## Exception raised when tracker operations fail
 
-proc newTracker*(modelPath: string = "", maxAge: int = 90, minHits: int = 3): FaceTracker =
+proc newTracker*(modelPath: string = "", maxAge: int = 90, minHits: int = 3,
+                  backend: GpuBackend = CPU): FaceTracker =
   ## Initialize face tracker with optional embedding model
   ##
   ## Args:
@@ -48,8 +51,9 @@ proc newTracker*(modelPath: string = "", maxAge: int = 90, minHits: int = 3): Fa
   # Try to load embedder if model path provided
   if modelPath != "":
     try:
-      result.embedder = some(initEmbedder(modelPath))
-    except EmbeddingError:
+      result.embedder = some(initEmbedder(modelPath, backend))
+    except EmbeddingError as e:
+      result.embedderError = e.msg
       # Gracefully degrade to IoU-only mode
       result.embedder = none(FaceEmbedder)
   else:
