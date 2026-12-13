@@ -1,0 +1,116 @@
+import std/[unittest, os, strutils]
+import ../../src/ml/detector
+import ../../src/ml/backend
+import ../../src/ml/gpu_runtime
+import ../../src/ml/modelcache
+import ../../src/ml/facedetect
+
+const
+  fixture = "tests/fixtures/yunet/face_detection_yunet_2026may.onnx"
+  frame = "tests/fixtures/yunet/face_320x320.bgr"
+
+when not defined(enable_ort):
+  echo "SKIP: ONNX Runtime unavailable: -d:enable_ort not set"
+else:
+  if getEnv("HONEYCLIP_ORT_DIR").len == 0:
+    putEnv("HONEYCLIP_ORT_DIR", absolutePath("build/lib/ort"))
+  putEnv("HONEYCLIP_FACE_MODEL", absolutePath(fixture))
+
+  proc okP(): Probes =
+    Probes(ortLoaded: proc(): string = "",
+           cudaUsable: proc(): string = "",
+           coremlUsable: proc(): string = "",
+           deviceName: "Fake GPU")
+  proc cudaFails(why: string): Probes =
+    result = okP()
+    result.cudaUsable = proc(): string = why
+  proc ortFails(why: string): Probes =
+    result = okP()
+    result.ortLoaded = proc(): string = why
+  proc ensureOk(): EnsureResult = (true, absolutePath(fixture), "", false)
+  proc ensureBad(): EnsureResult =
+    (false, "", "download failed for face_detection_yunet_2026may.onnx: timeout", false)
+  let libfdKind = when defined(enable_ml): dkLibfd else: dkNone
+
+  suite "face detector facade":
+    let raw = readFile(frame)
+    var bgr = newSeq[uint8](raw.len)
+    for i in 0 ..< raw.len: bgr[i] = uint8(raw[i])
+
+    test "cpu -> yunet":
+      let d = openFaceDetectorWith(gcCpu, okP(), ensureOk)
+      check d.kind == dkYuNet
+      check d.decision.backend == CPU
+      check d.detectorId == "yunet-2026may-s0.6-n0.3"
+
+    test "auto with failing cuda falls back to cpu yunet with notice":
+      let d = openFaceDetectorWith(gcAuto, cudaFails("no cuDNN"), ensureOk)
+      check d.kind == dkYuNet
+      check d.decision.backend == CPU
+      check "CUDA unavailable: no cuDNN" in d.logLines[0]
+
+    test "auto and cpu give identical results (SC-2)":
+      var a = openFaceDetectorWith(gcAuto, cudaFails("none"), ensureOk)
+      var c = openFaceDetectorWith(gcCpu, okP(), ensureOk)
+      let ra = a.detect(addr bgr[0], 320, 320, 960)
+      let rc = c.detect(addr bgr[0], 320, 320, 960)
+      check ra.len >= 1
+      check ra == rc
+
+    test "ort failure falls back to libfd/none":
+      let d = openFaceDetectorWith(gcAuto, ortFails("not found"), ensureOk)
+      check d.kind == libfdKind
+      var found = false
+      for n in d.logLines:
+        if "not found" in n and "libfacedetection" in n: found = true
+      check found
+      check d.detectorId == (if libfdKind == dkLibfd: "libfd-v3" else: "none")
+
+    test "model download failure falls back with the reason":
+      let d = openFaceDetectorWith(gcCpu, okP(), ensureBad)
+      check d.kind == libfdKind
+      var found = false
+      for n in d.notices:
+        if "download failed" in n: found = true
+      check found
+
+    test "explicit cuda with model failure raises":
+      expect BackendUnavailable:
+        discard openFaceDetectorWith(gcCuda, okP(), ensureBad)
+      try:
+        discard openFaceDetectorWith(gcCuda, okP(), ensureBad)
+      except BackendUnavailable as e:
+        check "download failed" in e.msg
+
+    test "explicit cuda with failing probe raises":
+      expect BackendUnavailable:
+        discard openFaceDetectorWith(gcCuda, cudaFails("x"), ensureOk)
+
+    test "probe lies on auto: session failure falls back to cpu":
+      let d = openFaceDetectorWith(gcAuto, okP(), ensureOk)
+      when defined(windows) or defined(linux):
+        # only meaningful where CUDA is absent; if CUDA works the session is CUDA
+        if d.decision.fellBack:
+          check d.kind == dkYuNet
+          check d.decision.backend == CPU
+          var found = false
+          for n in d.notices:
+            if "CUDA session failed" in n: found = true
+          check found
+      check d.kind == dkYuNet
+
+    test "explicit cuda with lying probe raises":
+      when defined(windows) or defined(linux):
+        let d0 = openFaceDetectorWith(gcAuto, okP(), ensureOk)
+        if d0.decision.fellBack:
+          expect BackendUnavailable:
+            discard openFaceDetectorWith(gcCuda, okP(), ensureOk)
+
+    test "dkNone detect returns empty":
+      var d = FaceDetector(kind: dkNone)
+      check d.detect(addr bgr[0], 320, 320, 960).len == 0
+      check d.detectorId == "none"
+
+    test "lastBackendDecision tracks the last opened detector":
+      let d = openFaceDetectorWith(gcAuto, cudaFails("zzz"), ensureOk)
+      check lastBackendDecision() == d.decision
