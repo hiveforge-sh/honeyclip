@@ -200,7 +200,8 @@ Examples:
       minFaceRatio: 0.05,
       baseFps: 1.0,
       maxFps: 5.0,
-      sceneThreshold: 0.4
+      sceneThreshold: 0.4,
+      maxQueueFrames: 30
     )
     frameFaces = faces(bar, container, inputPath, tb, faceParams)
 
