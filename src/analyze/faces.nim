@@ -373,7 +373,8 @@ proc buildFacesGraph(processor: VideoProcessor, sampler: AdaptiveSampler,
 
   if hasScdetFilter:
     let scdetStr = formatFloat(sampler.sceneThreshold, ffDecimal, 1)
-    filterParts.add(&"scdet=t={scdetStr}:s=1")
+    # No s=1 (sc_pass): that would pass ONLY scene-change frames downstream.
+    filterParts.add(&"scdet=t={scdetStr}")
 
   let filter = filterParts.join(",")
   createFilterGraph(processor.tb, pixFmtName, processor.codecCtx, filter)
