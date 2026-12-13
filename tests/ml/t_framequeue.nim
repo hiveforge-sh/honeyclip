@@ -21,7 +21,7 @@ proc producer(a: ProdArgs) {.thread.} =
     let idx = acquireBlocking(a.q)
     if idx < 0:
       return
-    let p = slotData(a.q, idx)
+    let p = cast[ptr UncheckedArray[uint8]](slotData(a.q, idx))
     p[0] = uint8(n and 0xFF)
     setSlotMeta(a.q, idx, float64(n) * 0.5, float(n))
     push(a.q, idx)
@@ -53,7 +53,7 @@ suite "FrameQueue":
     while true:
       let idx = popBlocking(q)
       if idx < 0: break
-      check slotData(q, idx)[0] == uint8(got and 0xFF)
+      check cast[ptr UncheckedArray[uint8]](slotData(q, idx))[0] == uint8(got and 0xFF)
       check slotTimestamp(q, idx) == float64(got) * 0.5
       check slotSceneScore(q, idx) == float(got)
       inc got
