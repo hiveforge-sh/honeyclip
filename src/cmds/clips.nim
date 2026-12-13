@@ -209,13 +209,9 @@ Workflow:
   var container = av.open(inputPath)
   defer: container.close()
 
-  var tb: AVRational
-  if container.video.len > 0:
-    tb = container.video[0].time_base
-  elif container.audio.len > 0:
-    tb = container.audio[0].time_base
-  else:
+  if container.video.len == 0 and container.audio.len == 0:
     error "No video or audio stream found"
+  let tb = container.analysisRate()
 
   # Load hooks (built-in + custom if provided)
   var patterns: seq[HookPattern]

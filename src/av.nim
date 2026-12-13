@@ -70,6 +70,18 @@ type InputContainer* = object
   attachment*: seq[ptr AVStream]
   streams*: seq[ptr AVStream]
 
+
+proc analysisRate*(c: InputContainer): AVRational =
+  ## Frame RATE used to index analysis signals (audio, motion, faces), the
+  ## same convention as `levels --timebase`. A stream's time_base (e.g.
+  ## 1/15360) is a tick length, not a rate; passing it made audio chunks
+  ## thousands of seconds long. Uses the video's average frame rate, else 30/1.
+  result = AVRational(num: 30, den: 1)
+  if c.video.len > 0:
+    let r = c.video[0].avg_frame_rate
+    if r.num > 0 and r.den > 0:
+      result = r
+
 proc open*(filename: string): InputContainer =
   result = InputContainer()
   result.packet = av_packet_alloc()

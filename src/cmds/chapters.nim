@@ -211,13 +211,9 @@ Examples:
     error &"Failed to open media file: {e.msg}"
   defer: container.close()
 
-  var tb: AVRational
-  if container.video.len > 0:
-    tb = container.video[0].time_base
-  elif container.audio.len > 0:
-    tb = container.audio[0].time_base
-  else:
+  if container.video.len == 0 and container.audio.len == 0:
     error "No video or audio stream found"
+  let tb = container.analysisRate()
 
   # Get duration from container
   let duration = if container.video.len > 0:
