@@ -18,6 +18,6 @@ if [ $RC -eq 0 ]; then
   MSYS_NO_PATHCONV=1 docker run --rm honeyclip-linux-ml:26 bash /src/scripts/docker/linux-ml-checks.sh
   RC=$?
 fi
-MSYS_NO_PATHCONV=1 docker image rm honeyclip-linux-ml:26 >/dev/null 2>&1
+[ -n "${KEEP_IMAGE:-}" ] || MSYS_NO_PATHCONV=1 docker image rm honeyclip-linux-ml:26 >/dev/null 2>&1
 rm -rf "$CTX"
 exit $RC

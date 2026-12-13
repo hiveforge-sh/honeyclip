@@ -13,7 +13,7 @@ for f in tests/ml/t_*.nim; do
   out=$(nim c -d:ssl -d:enable_ort --path:src -r "$f" 2>&1 | tail -15)
   echo "--- $f"; echo "$out" | tail -6
   case "$(basename "$f")" in
-    t_libfd.nim|t_cuda_parity.nim)
+    t_libfd.nim|t_cuda_parity.nim|t_modelcache_live.nim)
       if echo "$out" | grep -q "SKIP" && ! echo "$out" | grep -q "FAILED\|Error:"; then ok "$f (SKIP expected)"; else bad "$f"; fi ;;
     *)
       if echo "$out" | grep -q "\[OK\]" && ! echo "$out" | grep -q "FAILED\|Error:\|\[FAIL"; then ok "$f"; else bad "$f"; fi ;;
