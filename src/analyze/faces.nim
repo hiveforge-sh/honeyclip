@@ -628,7 +628,9 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   var processor = VideoProcessor(
     formatCtx: container.formatContext,
     codecCtx: initDecoder(videoStream.codecpar),
-    tb: tb,
+    # The filter graph needs the stream's own tick length (frame pts are in it);
+    # the `tb` argument is the analysis frame RATE and only indexes results.
+    tb: videoStream.time_base,
     videoIndex: videoStream.index,
   )
 
