@@ -79,3 +79,13 @@ libstdc++-6.dll
 
 # Windows CA bundle copied next to honeyclip.exe by nimble make
 cacert.pem
+
+# Phase 26: ML tests and the YuNet fixture (MIT, 230 KB)
+!tests/ml/
+!tests/ml/*.nim
+!tests/ml/*.sh
+tests/ml/*.exe
+!tests/fixtures/yunet/
+!tests/fixtures/yunet/*.onnx
+!tests/fixtures/yunet/*.bgr
+!tests/fixtures/yunet/*.md
