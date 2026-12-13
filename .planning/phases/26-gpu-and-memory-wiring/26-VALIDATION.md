@@ -2,7 +2,7 @@
 phase: 26
 slug: gpu-and-memory-wiring
 status: draft
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-12-12
 ---
@@ -89,3 +89,26 @@ The planner maps these rows to task IDs. They come from 26-RESEARCH.md § Valida
 - [ ] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
+
+---
+
+## Task Mapping (added by the planner, 2026-12-12)
+
+| Validation row | Plan / task | Automated command |
+|----------------|-------------|-------------------|
+| GPU-03 resolution matrix | 26-02 T1-T2 | `-r tests/ml/t_backend.nim` |
+| GPU-03 auto == cpu on fixture | 26-08 T2 (unit), 26-10 T2 (pipeline, `cmp` of harness frames) | `-r tests/ml/t_detector.nim`; `faces_harness --frames-only` x2 + `cmp` |
+| GPU-03 explicit unavailable exits non-zero | 26-10 T2, 26-11 T2 | `bash tests/ml/cli_gpu_smoke.sh` |
+| GPU-01 CUDA parity + timings | 26-08 T3 (opt-in test), 26-14 T2 (tooling), 26-16 T2 (run after checkpoint T1) | `HONEYCLIP_TEST_CUDA=1 ... -r tests/ml/t_cuda_parity.nim`; `A=cpu B=cuda bash tests/ml/compare_backends.sh` |
+| GPU-02 CoreML guard + UAT | 26-02 (coreml on non-mac raises), 26-07 T2 (probeCoreml), 26-15 T2 (UAT) | `-r tests/ml/t_backend.nim`, `-r tests/ml/t_ort_load.nim` |
+| MEM-01 N buffers, no per-frame alloc | 26-03 T1, 26-09 T1-T2 | `-r tests/ml/t_framequeue.nim` |
+| MEM-02 depth <= bound, blocking, clean join | 26-03 T1, 26-09 T2, 26-13 T2 (`--max-queue 2`) | `-r tests/ml/t_framequeue.nim` |
+| MEM-02 estimate == allocated | 26-03 T1, 26-09 T2 | `-r tests/ml/t_framequeue.nim`; engage log line |
+| MEM-02 / D-18 4K peak report | 26-14 T1 | `bash tests/ml/peakmem_4k.sh` |
+| decode / NMS | 26-05 T1 | `-r tests/ml/t_yunet_decode.nim` |
+| D-05 / D-06 ensureModel | 26-04 T1-T2 | `-r tests/ml/t_modelcache.nim` |
+| D-16 Linux Docker | 26-13 T1-T2 | `bash scripts/docker/run-linux-ml.sh` |
+| SC-5 Windows documented | 26-15 T1 | grep checks in 26-15 acceptance criteria |
+| Fixtures / Wave 0 | 26-01 T1-T2 | `-r tests/ml/t_fixtures.nim`; `bash tests/ml/make_test_media.sh` |
+
+Every implementation task has an automated verify; the only manual step is the CUDA install checkpoint (26-16 T1), and the macOS CoreML UAT (26-HUMAN-UAT.md).

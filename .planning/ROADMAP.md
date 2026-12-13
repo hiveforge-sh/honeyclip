@@ -437,7 +437,25 @@ Plans:
 
 **Requirements:** GPU-01, GPU-02, GPU-03, MEM-01, MEM-02
 
-**Plans:** 0 plans (run /gsd-plan-phase 26)
+**Plans:** 16 plans
+
+Plans:
+- [ ] 26-01-PLAN.md — Wave 0: git whitelist, nimble tests/ml loop, YuNet + face-frame fixtures, 720p/4K clip generator
+- [ ] 26-02-PLAN.md — Backend resolution for --gpu (auto/cuda/coreml/cpu) with injectable probes (TDD)
+- [ ] 26-03-PLAN.md — Thread-safe frame pool / bounded decode queue + peak-memory reader (TDD)
+- [ ] 26-04-PLAN.md — Model cache: pinned URL + SHA-256 download (YuNet automatic, ArcFace on request) (TDD)
+- [ ] 26-05-PLAN.md — YuNet preprocess/decode/NMS (pure) + backend parity tolerance (TDD)
+- [ ] 26-06-PLAN.md — Build plumbing: nimble fetchort (ORT 1.30.1), DLLs beside honeyclip.exe, libfacedetection on MinGW
+- [ ] 26-07-PLAN.md — ONNX Runtime FFI rewrite: dynamic load, CUDA_V2/CoreML via API table, wide paths
+- [ ] 26-08-PLAN.md — YuNet ORT detector + FaceDetector facade with fallback chain; opt-in CUDA parity test
+- [ ] 26-09-PLAN.md — Face pipeline decode thread + bounded queue, exact memory log, peak memory, timestamp fix
+- [ ] 26-10-PLAN.md — Detector wired into faces(), detector id in cache key, --gpu through analyzeEngagement, harness
+- [ ] 26-11-PLAN.md — --gpu on engage/reframe/analyze/chapters/clips/broll + CLI smoke matrix
+- [ ] 26-12-PLAN.md — ArcFace via loadModelWithProviders, reframe --arcface auto, preprocessing fix
+- [ ] 26-13-PLAN.md — Linux proof in a throwaway Docker container (CPU fallback, queue, timestamp fix)
+- [ ] 26-14-PLAN.md — 4K peak-memory report (engage/reframe) + backend comparison tooling
+- [ ] 26-15-PLAN.md — Docs: Windows decision, --gpu, models, memory; HUMAN-UAT (CoreML, Intel mac)
+- [ ] 26-16-PLAN.md — CUDA proof on the RTX 3090 Ti after the user installs CUDA 12.8+/cuDNN 9 (checkpoint)
 
 **Success Criteria:**
 
