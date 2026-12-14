@@ -156,6 +156,14 @@ CUDA is not bundled. For `--gpu cuda` (or `auto` to pick it) you need:
 
 Put the CUDA and cuDNN `bin` folders on `PATH`, set `CUDA_PATH`, or point `HONEYCLIP_CUDA_DIR` at a folder that holds the DLLs. They must come before any older CUDA runtime on `PATH`: an older CUDA 12.0 `cudart` earlier on `PATH` fails with `Error 127: procedure could not be found`. Install CUDA and cuDNN from NVIDIA's official installers or redistributables only.
 
+#### Windows: step-by-step
+
+1. **CUDA Toolkit 12.8 or a newer 12.x.** Download it from NVIDIA's archive: <https://developer.nvidia.com/cuda-toolkit-archive> (12.8 directly: <https://developer.nvidia.com/cuda-12-8-0-download-archive>). Choose Windows, x86_64, 11, exe (local). Use a **12.x** release, not 13.x, because ONNX Runtime 1.30.1 is built for CUDA 12. The Express install sets `CUDA_PATH` and adds its `bin` folder to `PATH`.
+2. **cuDNN 9 for CUDA 12.** Download it from <https://developer.nvidia.com/cudnn-downloads> and choose Windows, x86_64, CUDA 12 (a free NVIDIA developer sign-in may be needed). If you take the zip, copy the DLLs from its `bin` folder (`cudnn64_9.dll` and the `cudnn_*64_9.dll` files) into `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.x\bin`.
+3. **Visual C++ 2015-2022 x64 redistributable**, if it is not already installed: <https://aka.ms/vs/17/release/vc_redist.x64.exe>.
+4. **Make sure the new CUDA wins.** Other apps can ship their own older CUDA runtime and put it on `PATH`; for example, Pieces OS puts CUDA 12.4 DLLs in `C:\Program Files\Pieces OS`. At startup honeyclip puts `HONEYCLIP_CUDA_DIR` and `%CUDA_PATH%\bin` ahead of `PATH` for its own process, so after the official installer this is usually handled. If you still get `Error 127`, set `HONEYCLIP_CUDA_DIR` to the CUDA `v12.x\bin` folder, or move that folder above the other one in System Properties > Environment Variables > `PATH`.
+5. **Open a new terminal and confirm.** `where.exe cudnn64_9.dll` should print a path, and `where.exe cudart64_12.dll` should list the CUDA 12.8+ folder first. Then run `honeyclip reframe clip.mp4 --gpu cuda` and look for `[gpu] backend: cuda (...)`.
+
 To confirm it works: `honeyclip reframe clip.mp4 --gpu cuda`. You should see `[gpu] backend: cuda (...)`; if not, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ### macOS
