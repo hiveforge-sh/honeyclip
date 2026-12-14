@@ -12,8 +12,11 @@ honeyclip is a command-line video editing tool written in Nim that automatically
 # Build FFmpeg and dependencies from source (required first time, takes 1-2 hours)
 nimble makeff
 
-# Build ML libraries (libfacedetection, OpenCV, ONNX Runtime)
+# Build ML libraries (libfacedetection, the CPU fallback face detector)
 nimble makeml
+
+# Download the pinned ONNX Runtime 1.30.1 release (YuNet face detection, GPU)
+nimble fetchort
 
 # Compile honeyclip binary (release build with LTO)
 nimble make
@@ -91,7 +94,7 @@ The build deliberately disables unused FFmpeg codecs to reduce binary size. See 
 - cmake, nasm, pkg-config
 - meson, ninja (for dav1d)
 - For Windows cross-compile: mingw-w64
-- For ML features: cmake, python3 (for ONNX Runtime build)
+- For ML features: cmake (libfacedetection); ONNX Runtime is downloaded prebuilt by `nimble fetchort`
 
 ### Quick Setup
 
@@ -122,9 +125,12 @@ Building natively on Windows requires:
 4. **Pre-built FFmpeg libraries**: Run `nimble makeff` in Git Bash first
    - This builds FFmpeg and codec libraries into `build/`
 
-5. **Build honeyclip**: `nimble make`
+5. **ML libraries**: `nimble makeml` (libfacedetection, built with MinGW) and `nimble fetchort` (ONNX Runtime 1.30.1, about 380 MB into `build/`)
+
+6. **Build honeyclip**: `nimble make` (copies the ONNX Runtime DLLs beside `honeyclip.exe`)
+
+7. **Optional, NVIDIA GPU**: install CUDA 12.8+ (12.x) and cuDNN 9 for CUDA 12. See README "Face detection and GPU" > "Windows: step-by-step" for links. Without them `--gpu auto` uses the CPU.
 
 **Known limitations on Windows:**
 - LTO is disabled due to GCC 11.1.0 internal compiler error (binary is larger)
-- ML features (face detection, ONNX) are stubbed out due to LTO issues with the ML libraries
-- The `engage` and `reframe` commands work but without ML-based face detection
+- `nimble make`, `nimble fetchort` and `nimble makeml` print a spurious "Failed to execute task" error even when they succeed; check the output files instead
