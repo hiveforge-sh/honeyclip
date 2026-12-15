@@ -7,9 +7,6 @@ import std/[strformat, strutils, os, osproc, tempfiles]
 import ../log
 import ../ml/backend
 import ../ml/detector
-import ../ml/gpu_runtime
-import ../ml/modelcache
-import ../tracking/embeddings
 import ../util/fun
 import ../util/bar
 import ../util/exe
@@ -80,8 +77,8 @@ Options:
   --strategy MODE         Speaker selection: active-speaker, largest-face (default: active-speaker)
   --fallback MODE         Fallback: center, motion (default: center)
   --model NAME            Whisper model for transcript (needed for active-speaker)
-  --arcface auto|PATH     ArcFace re-identification model; 'auto' downloads the pinned 261 MB
-                          model once (SHA-256 verified)
+  --arcface auto|PATH     Reserved: ArcFace re-identification is not wired into reframe yet,
+                          so the model is not downloaded or loaded (accepted, no effect)
   --debug-speakers        Show colored boxes around tracked faces
   --no-faces              Skip face tracking, center crop only
   --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
@@ -198,7 +195,6 @@ Examples:
 
   conwrite(&"Video: {sourceWidth}x{sourceHeight}, duration: {duration:.1f}s")
 
-  # Step 2: Face detection and tracking (unless --no-faces)
   var tracker: FaceTracker
   var frameFaces: seq[FrameFaces]
 
@@ -224,24 +220,12 @@ Examples:
 
     conwrite(&"Detected faces in {frameFaces.len} frames")
 
-    # Initialize tracker with optional ArcFace model
-    # ArcFace is resolved explicitly (D-20): only `--arcface auto` may download.
-    if arcfacePath == "auto" and not ensureModel(ArcFaceSpec, allowDownload = false).ok:
-      conwrite("Downloading ArcFace model (261 MB, one time)...")
-    let (arcPath, arcErr, _) = resolveArcfaceModel(arcfacePath)
-    if arcErr != "":
-      warning "ArcFace disabled: " & arcErr
-      tracker = newTracker()
-    elif arcPath != "":
-      let d = lastBackendDecision()
-      let arcBackend = if d.useOnnx: d.backend else: CPU
-      tracker = newTracker(arcPath, backend = arcBackend)
-      if tracker.embedderError != "":
-        warning "ArcFace disabled: " & tracker.embedderError
-      else:
-        info "ArcFace: loaded on " & $arcBackend
-    else:
-      tracker = newTracker()
+    # ArcFace re-identification is not wired into reframe tracking yet
+    # (FaceTracker.updateTracks has no caller), so --arcface is accepted but
+    # the 261 MB model is neither downloaded nor loaded: nothing would use it.
+    if arcfacePath != "":
+      info "ArcFace: --arcface is not used by reframe yet (re-identification " &
+           "is not wired in); the model is not downloaded or loaded"
 
     conwrite("Tracking speakers across frames...")
   else:

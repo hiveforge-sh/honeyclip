@@ -338,7 +338,7 @@ ONNX face detector unavailable (...); using libfacedetection (CPU)
 
 **Cause:** the one-time YuNet download (230 KB) could not complete, or the file did not match its pinned SHA-256 (nothing is used in that case).
 
-**Solution:** check the network and proxy, then rerun. For offline use, download `face_detection_yunet_2026may.onnx` from opencv_zoo on another machine and set `HONEYCLIP_FACE_MODEL` to it. The cache is `%LOCALAPPDATA%\honeyclip\models` (Windows) or `~/.local/share/honeyclip/models`; `HONEYCLIP_MODELS_DIR` moves it. The 261 MB ArcFace model is only downloaded with `reframe --arcface auto`; use `HONEYCLIP_ARCFACE_MODEL` offline.
+**Solution:** check the network and proxy, then rerun. For offline use, download `face_detection_yunet_2026may.onnx` from opencv_zoo on another machine and set `HONEYCLIP_FACE_MODEL` to it. The cache is `%LOCALAPPDATA%\honeyclip\models` (Windows) or `~/.local/share/honeyclip/models`; `HONEYCLIP_MODELS_DIR` moves it. The 261 MB ArcFace model is never downloaded at the moment: `reframe --arcface` is accepted but not used yet (it prints a notice).
 
 ---
 
