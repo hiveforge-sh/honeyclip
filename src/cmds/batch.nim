@@ -3,13 +3,16 @@ import ../log
 import ../http_client
 import ../config as hcconfig
 import ../exportkinds
-import ../batch/[templates, discover, runner, checkpoint, validate, progress]
+import ../batch/[templates, discover, runner, checkpoint, validate, progress, gpugate]
+import ../ml/backend
 import ../social/[types, runner as postrunner, batchpost, probe]
 
 type
   BatchArgs* = object
     inputPath*, templatePath*, outputDir*: string
     jobs*: int
+    gpu*: string
+    gpuWorkers*: int
     resume*, dryRun*, check*, postFlag*, postDryRun*, yes*: bool
     postTo*: seq[Platform]
 
@@ -18,6 +21,8 @@ const UsageText = "Usage: honeyclip batch <input-path> --template <template.toml
   "  -t, --template FILE    TOML template with processing settings (required)\n" &
   "  -o, --output DIR       Output directory (default: same as input)\n" &
   "  -j, --jobs N           Number of parallel workers (default: CPU cores)\n" &
+  "  --gpu BACKEND          Face detection backend for engage: auto (default), cuda, coreml, cpu (also HONEYCLIP_GPU, template gpu)\n" &
+  "  --gpu-workers N        Max files on CUDA at once (default: from free VRAM; 0 = all CPU; also HONEYCLIP_GPU_WORKERS)\n" &
   "  --resume               Resume from previous checkpoint\n" &
   "  --check                Validate the template and show the plan without processing\n" &
   "  --dry-run              Show what would be processed without doing it\n" &
@@ -28,7 +33,7 @@ const UsageText = "Usage: honeyclip batch <input-path> --template <template.toml
 
 proc parseBatchArgs*(cArgs: seq[string]): tuple[args: BatchArgs, code: int, msg: string] =
   ## No echo/quit: usage problems come back as code 2 plus a message.
-  var a: BatchArgs
+  var a = BatchArgs(gpuWorkers: -1)
   var i = 0
   template bad(m: string) =
     return (a, 2, m)
@@ -51,6 +56,22 @@ proc parseBatchArgs*(cArgs: seq[string]): tuple[args: BatchArgs, code: int, msg:
       except ValueError:
         bad &"--jobs requires a whole number, got '{cArgs[i]}'"
       if a.jobs < 0: bad &"--jobs must not be negative, got '{cArgs[i]}'"
+    of "--gpu":
+      inc i
+      if i >= cArgs.len: bad "--gpu requires a backend (auto, cuda, coreml or cpu)"
+      try:
+        discard parseGpuChoice(cArgs[i])
+      except ValueError as e:
+        bad e.msg
+      a.gpu = cArgs[i]
+    of "--gpu-workers":
+      inc i
+      if i >= cArgs.len: bad "--gpu-workers requires a number"
+      try:
+        a.gpuWorkers = parseInt(cArgs[i])
+      except ValueError:
+        bad &"--gpu-workers requires a whole number >= 0, got '{cArgs[i]}'"
+      if a.gpuWorkers < 0: bad &"--gpu-workers requires a whole number >= 0, got '{cArgs[i]}'"
     of "--resume": a.resume = true
     of "--dry-run": a.dryRun = true
     of "--check": a.check = true
@@ -131,6 +152,10 @@ proc main*(cArgs: seq[string]) =
 
   let ctx = defaultValidateCtx()
   var report = validateAll(tmpl, ctx)
+  let gr = resolveGpuSettings(args.gpu, args.gpuWorkers, getEnv(GpuEnv),
+    getEnv(GpuWorkersEnv), getEnv(GpuReserveEnv), getEnv(GpuSessionEnv), tmpl.gpu)
+  for p in gr.problems:
+    report.problems.add p
 
   let outputDir = if args.outputDir != "": args.outputDir else: tmpl.outputDir
   let inputRoot = if dirExists(args.inputPath): args.inputPath
@@ -155,6 +180,8 @@ proc main*(cArgs: seq[string]) =
     echo &"[batch] Notice: {n}"
   for w in report.warnings & validateTemplate(tmpl):
     echo &"[batch] Warning: {w}"
+  let gpuWarn = gpuNoEffectWarning(gr.s.source, tmpl.engage.strip() != "", tmpl.noFaces)
+  if gpuWarn != "": echo &"[batch] Warning: {gpuWarn}"
 
   if report.problems.len > 0:
     echo &"Error! Template has {report.problems.len} problem(s):"
@@ -174,6 +201,11 @@ proc main*(cArgs: seq[string]) =
     if posting:
       targets = if args.postTo.len > 0: args.postTo.mapIt($it) else: tmpl.post.to
     echo formatPlan(files, tmpl, inputRoot, outputDir, targets)
+    if tmpl.engage.strip() != "" and not tmpl.noFaces:
+      let workers = effectiveWorkers(args.jobs, files.len)
+      let cap = if gpuIsGated(gr.s.choice): computeCudaSlots(workers, gr.s)
+                else: (slots: 0, why: "")
+      echo formatGpuPlan(gr.s, cap.slots, workers, cap.why)
     echo "[batch] Template OK"
     quit 0
 
@@ -198,7 +230,9 @@ proc main*(cArgs: seq[string]) =
     resume: args.resume,
     templatePath: absolutePath(args.templatePath),
     exePath: "",
-    whisperModel: ctx.whisperModel
+    whisperModel: ctx.whisperModel,
+    gpu: gr.s,
+    gpuSet: true
   )
   let batchReport = runBatch(config)
 

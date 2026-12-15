@@ -18,6 +18,20 @@ suite "batch args":
     check parseBatchArgs(@["in", "-t", "t", "-j", "-3"]).code == 2
     check parseBatchArgs(@["in", "other"]).code == 2
 
+suite "batch gpu args":
+  test "gpu flags":
+    let (a, c, _) = parseBatchArgs(@["in", "-t", "t.toml", "--gpu", "cuda", "--gpu-workers", "2"])
+    check c == 0 and a.gpu == "cuda" and a.gpuWorkers == 2
+    let d = parseBatchArgs(@["in", "-t", "t.toml"])
+    check d.args.gpu == "" and d.args.gpuWorkers == -1
+    let b = parseBatchArgs(@["in", "--gpu", "bogus"])
+    check b.code == 2 and "Use auto, cuda, coreml or cpu" in b.msg
+    check parseBatchArgs(@["in", "--gpu"]).code == 2
+    check parseBatchArgs(@["in", "--gpu-workers", "-1"]).code == 2
+    check parseBatchArgs(@["in", "--gpu-workers", "x"]).code == 2
+    let z = parseBatchArgs(@["in", "--gpu-workers", "0"])
+    check z.code == 0 and z.args.gpuWorkers == 0
+
 suite "planSteps":
   test "plain edit":
     check planSteps(BatchTemplate(edit: "audio")) == @["edit"]
