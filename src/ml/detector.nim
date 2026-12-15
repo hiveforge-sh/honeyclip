@@ -98,6 +98,11 @@ proc realProbes*(): Probes =
   result.deviceNameFn = deviceNameProbe  # lazy: only runs when CUDA is chosen
 
 proc fallback(d: var FaceDetector, why: string) =
+  ## The decision must describe the detector that actually runs: ONNX is
+  ## not used any more (reframe reads useOnnx to place ArcFace).
+  d.decision.useOnnx = false
+  d.decision.backend = CPU
+  d.decision.reason = why
   when defined(enable_ml):
     d.kind = dkLibfd
     d.notices.add "ONNX face detector unavailable (" & why &
@@ -207,6 +212,14 @@ proc detect*(d: var FaceDetector, image: ptr uint8,
   of dkLibfd: facedetect.detect(image, width, height, stride)
   of dkNone: @[]
 
+proc backendLogLine*(d: FaceDetector): string =
+  ## The "[gpu] backend:" line for the detector actually in use (after any
+  ## fallback), not just the resolved ONNX backend.
+  case d.kind
+  of dkYuNet: decisionLogLine(d.decision)
+  of dkLibfd: "[gpu] backend: libfacedetection (cpu; " & d.decision.reason & ")"
+  of dkNone: "[gpu] backend: none (face detection disabled: " & d.decision.reason & ")"
+
 proc logLines*(d: FaceDetector): seq[string] =
-  result = @[decisionLogLine(d.decision)]
+  result = @[backendLogLine(d)]
   for n in d.notices: result.add n

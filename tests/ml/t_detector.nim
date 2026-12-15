@@ -182,3 +182,26 @@ else:
       let d = openFaceDetectorWith(gcCpu, okP(), other, real)
       check d.kind == dkYuNet
       check d.detectorId.startsWith("yunet-2026may-s0.6-n0.3+")
+
+  suite "backend log reflects the detector in use (WR-09)":
+    test "model unavailable: decision says no ONNX, log names libfacedetection":
+      let d = openFaceDetectorWith(gcAuto, okP(), ensureBad)
+      check d.kind == libfdKind
+      check not d.decision.useOnnx
+      check d.decision.backend == CPU
+      check "download failed" in d.decision.reason
+      check "Fake GPU" notin d.logLines[0]
+      if libfdKind == dkLibfd:
+        check d.logLines[0].startsWith("[gpu] backend: libfacedetection")
+      else:
+        check d.logLines[0].startsWith("[gpu] backend: none")
+      check lastBackendDecision() == d.decision
+
+    test "session failure on CPU: decision says no ONNX":
+      let d = openFaceDetectorWith(gcCpu, okP(), ensureOk, failOn({CPU}))
+      check not d.decision.useOnnx
+      check "[gpu] backend: cpu (requested)" notin d.logLines[0]
+
+    test "yunet keeps the ONNX decision line":
+      let d = openFaceDetectorWith(gcCpu, okP(), ensureOk)
+      check d.logLines[0] == "[gpu] backend: cpu (requested)"
