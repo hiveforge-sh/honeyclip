@@ -328,9 +328,17 @@ Select with `--gpu auto|cuda|coreml|cpu` (default `auto`). Each run logs the cho
 
 Quality is identical to the CPU: the same model and thresholds run on every backend, and the CPU/GPU comparison (`tests/ml/compare_backends.sh`) checks the per-frame face boxes against a tolerance.
 
-| Face detection timing | CPU | CUDA |
-|-----------------------|-----|------|
-| 4K, 20 s clip | to be filled in by the CUDA verification run (26-16) | to be filled in by the CUDA verification run (26-16) |
+Measured on the RTX 3090 Ti (driver 621.47, CUDA 12.9, cuDNN 9.29.0.40, ONNX Runtime 1.30.1). Timings are end to end (decode, detection, comparison) except the first row, which is the detector alone.
+
+| Clip | CPU | CUDA | Speedup | Parity (CPU vs CUDA) |
+|------|-----|------|---------|----------------------|
+| Detector only, `t_cuda_parity` (5 inputs) | 12.34 ms/frame | 9.56 ms/frame | 1.29x | 5/5 matched |
+| 720p, 10 s (10 frames) | 735 ms | 988 ms | 0.74x | 7 exact, 3 within tolerance, 0 mismatched |
+| 4K, 20 s (20 frames) | 5668 ms | 5404 ms | 1.05x | 12 exact, 8 within tolerance, 0 mismatched |
+| 4K reframe, 20 s, whole command | 9.8 s | 9.9 s | 1.0x | n/a |
+| 4K engage, 20 s, whole command | 21.4 s | 21.4 s | 1.0x | n/a |
+
+YuNet is a very small network, so the GPU gives little on top of decode time (4K decode and BGR conversion dominate). CUDA is for result parity and ArcFace, not a large speedup. CUDA peak memory on 4K is about 1.3 GiB (CPU: about 0.58 GiB). ArcFace embeddings for the same crop agree between CPU and CUDA (cosine similarity 0.9999999).
 
 Video encoding with GPU encoders is separate; see Hardware Video Encoding below.
 

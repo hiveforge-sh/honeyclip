@@ -113,5 +113,12 @@ else:
         let b = emb.extractEmbedding(addr bgr[0], f.x, f.y, f.width, f.height, 960, 320, 320)
         check a.len == 512
         check cosineSimilarity(a, b) > 0.99
+        if getEnv("HONEYCLIP_TEST_CUDA") == "1":
+          # D-15: same crop, CPU vs CUDA embedding
+          let embC = initEmbedder(realArc, CUDA)
+          let c = embC.extractEmbedding(addr bgr[0], f.x, f.y, f.width, f.height, 960, 320, 320)
+          let sim = cosineSimilarity(a, c)
+          echo "arcface cpu-vs-cuda similarity: ", sim
+          check sim > 0.99
 
   removeDir(modelsTmp)
