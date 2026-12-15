@@ -86,7 +86,12 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
   3. User passes a ComfyUI URL that is neither https nor loopback http and gets an error naming the rule and exit code 2 before any network probe
   4. User sets the dedicated opt-in flag or env var and a plain-http LAN/WSL/Docker ComfyUI URL is accepted, while social posting and OAuth URL checks stay as strict as before
   5. `nimble test` builds and passes with `src/ml/buffer_pool.nim` and its test block gone
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 27-01-PLAN.md — (wave 1) Remove orphaned buffer_pool.nim and its unit test block; prove nimble test/make (FIX-05)
+- [ ] 27-02-PLAN.md — (wave 2) ComfyUI URL policy module (strict + --allow-insecure-comfy / HONEYCLIP_ALLOW_INSECURE_COMFY opt-in) with unit tests (FIX-03, FIX-04)
+- [ ] 27-03-PLAN.md — (wave 3) broll CLI: -q keeps faces, --no-faces, exit-2 URL gate before any probe, E2E tests, README (FIX-01..04)
 
 ### Phase 28: Batch GPU Control
 **Goal**: Users control which GPU backend a batch uses, batch never exhausts VRAM with too many CUDA workers, and a GPU failure on one file costs a CPU retry instead of the file
