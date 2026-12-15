@@ -1,282 +1,268 @@
 # Project Research Summary
 
-**Project:** honeyclip v1.2 - Workflow & Performance
-**Domain:** Video processing CLI - batch processing, GPU acceleration, 4K optimization, chapter detection
-**Researched:** 2026-02-05
-**Confidence:** HIGH
+**Project:** honeyclip, milestone v2.1 Hardening
+**Domain:** Nim CLI video editor (FFmpeg built from source, ONNX Runtime loaded at runtime, subprocess batch workers). Closes v2.0 debt only, no new features.
+**Researched:** 2026-12-15
+**Confidence:** MEDIUM-HIGH. Repo facts are HIGH. VRAM budgets, ArcFace cost, libass on MinGW and ORT arena key names are LOW-MEDIUM and need measurement.
 
 ## Executive Summary
 
-honeyclip v1.2 extends an existing, validated video CLI tool with workflow and performance features. The research reveals that most requirements can be met with minimal new dependencies: only nim-toml for batch configuration files. GPU acceleration leverages existing CUDA/Metal support already integrated for whisper.cpp. 4K memory optimization is achieved through application-level patterns (downsampling frames before ML analysis) rather than new libraries. Chapter detection uses FFmpeg's built-in scene detection filter combined with transcript analysis. Preview generation already exists and needs only batch integration.
+v2.1 is five pieces of debt cleanup:
+- small fixes (broll `-q` faces, ComfyUI URL allow-list, remove `buffer_pool.nim`);
+- batch GPU backend choice with a CUDA session cap and OOM fallback;
+- ArcFace re-ID wiring into reframe;
+- brand steps (watermark, intro/outro, burned captions) off the external ffmpeg;
+- a final hands-on UAT phase.
 
-The recommended approach is to build workflow features first (batch processing, chapter detection) before performance optimizations (GPU acceleration, 4K memory optimization). This ordering allows users to gain immediate value from batch processing while the team validates GPU integration complexity on production workloads. Critical risk: GPU acceleration requires careful memory transfer management - frames must stay GPU-resident to avoid PCIe bandwidth bottlenecks that negate performance gains.
+No new language runtime or inference library is needed. The work is Nim code on libraries already in the tree, a few more ORT C API bindings, and one FFmpeg rebuild.
 
-The architecture cleanly extends existing patterns: batch processing wraps the single-file pipeline, chapter detection follows the analyzer pattern established by audio/motion/engagement modules, and GPU acceleration adds backend selection to existing ML modules. No parallel systems needed. The main technical debt risk is Nim's garbage collector not tracking C-allocated FFmpeg frame buffers - migration to --gc:orc recommended for deterministic cleanup of 32MB 4K frames.
+**Brand steps are much bigger than "use the built-in FFmpeg".**
+- The in-tree FFmpeg is libraries only: `--disable-programs` means no CLI is built.
+- Its filter whitelist is tiny. It lacks `overlay`, `colorchannelmixer`, `concat`, `fps`, `setsar` and `ass`, and it has no libass.
+- It has no PNG decoder, because zlib is not enabled.
+- So this item is a build change on three OSes, at 1-2 hours per attempt. libass on MinGW is the main schedule risk. It also needs a new in-process filter-pass module.
+- `caption burn` also calls `ffmpegBin()`, so patching only `brandsteps.nim` would leave captions on the ffmpeg from PATH.
+- About 20 other `ffmpegBin()` call sites stay external whichever way this goes. The docs must limit the claim to brand steps.
+
+**Two corrections to the audit's framing.**
+- A CUDA session cannot be shared across batch workers, because the workers are subprocesses. The fix is to cap sessions and fall back to CPU.
+- Face detection already falls back on inference-time OOM (`recoverFromFailure`). The real gaps are:
+  - the ArcFace embedder (`extractEmbedding` swallows every exception and returns `@[]`);
+  - explicit `--gpu cuda`, which is fatal by design (D-04).
+
+**ArcFace has to be wired inside `faces()`.**
+- It must run before the pooled BGR slot is released. `updateTracks` takes a `ptr AVFrame`, which does not exist at that point.
+- It needs landmark-aligned crops, embedding only where needed, and tracker settings tuned to the sample rate. Without those it will be slow and inaccurate.
+
+**Recommended order:** small fixes, then batch GPU, ArcFace and brand steps (start the brand build spike early), with UAT last and a gap-closure slot.
+
+## Open Decisions for the User
+
+**(a) Brand steps: in-process libavfilter + libass, or a curated ffmpeg CLI beside the binary.**
+- **In-process.** This matches the stated "libav*, not external ffmpeg" goal.
+  - It needs the big FFmpeg rebuild: filters, zlib, and libass with FreeType, HarfBuzz and FriBidi, including libass on MinGW.
+  - It needs a new multi-input transcode module, `src/brand/render.nim`. That module carries PTS, timebase, flush and leak risks (Pitfalls 2, 3, 22).
+  - It fixes only brand steps and captions.
+- **Curated CLI.** Change `--disable-programs` to `--disable-ffplay --disable-ffprobe`, so that `besideApp("ffmpeg")` finds the built executable.
+  - It is cheaper, with no Nim transcode loop.
+  - It fixes all ~20 external-ffmpeg call sites.
+  - It still needs the same filter, zlib and libass build changes.
+- **Recommendation:** decide after the build spike in the first plan of the brand phase. Both options need the same build changes, so the spike is useful either way.
+  - Choose the CLI for the cheapest path with the widest payoff.
+  - Choose in-process if "a single binary, no second executable" is the goal.
+
+**(b) Batch handling of explicit `--gpu cuda`: "prefer, retry once on CPU", or strict D-04.**
+- **Recommendation:** at the batch layer only, treat it as "prefer, retry once on CPU", with a visible notice and a line in the summary.
+- Standalone `engage --gpu cuda` stays fatal.
+- This amends a locked decision (D-04), so it needs your explicit sign-off.
+
+**(c) ComfyUI over LAN `http:`: strict, or an explicit opt-in.**
+- `isAllowedBaseUrl` allows `https`, or `http` on exact loopback only. That rejects ComfyUI on a LAN machine, in WSL or in Docker.
+- **Recommendation:** strict by default, with an error that names the rule.
+  - Add a dedicated opt-in for LAN http (a flag or env var).
+  - Never widen the shared `isAllowedBaseUrl`, which social posting and OAuth also use.
+  - Check the URL when arguments are parsed and exit 2.
+
+**(d) `.flv` in brand containers.**
+- `BrandContainers` lists `.flv`, but the build has `CONFIG_FLV_MUXER 0`.
+- **Recommendation:** drop `.flv`, or enable the muxer in the same rebuild.
+
+**(e) UAT counting rule.**
+- The audit tool counts 20 items. The VERIFICATION and HUMAN-UAT files list about 36 at finer granularity.
+- **Recommendation:** track the granular items and report both numbers.
+
+**Possible latent bug (verify, not a decision).**
+- `faces()` returns boxes in the 480p detection space.
+- `reframe.nim:330-338` appears to use them against source width and height with no rescale.
+- If this is real, reframe crops are mispositioned on 1080p and 4K sources. Check it first in the ArcFace phase. Confidence: MEDIUM (read, not run).
 
 ## Key Findings
 
-### Recommended Stack
+### Recommended Stack (see STACK.md)
 
-v1.2 builds on the validated v1.0-v1.1 stack without major changes. Only one new dependency: nim-toml (50 KB) for batch configuration files. GPU acceleration extends existing CUDA 12.8 (Linux) and Metal (macOS) support from whisper.cpp by enabling OpenCV CUDA module via cmake flags. No new runtime dependencies - just build configuration changes.
+- **FFmpeg 8.0.1 rebuild**
+  - Add the filters `overlay,colorchannelmixer,concat,fps,setsar,ass`.
+  - Add `--enable-zlib` for the PNG decoder.
+  - Add `--enable-libass` with libass 0.17.5, FreeType 2.15.0, HarfBuzz 15.2.0 and FriBidi 1.0.18, pinned and hash-verified.
+  - Build without fontconfig and always stage a font through `fontsdir`.
+- **ONNX Runtime 1.30.1 (unchanged version)**
+  - Set `gpu_mem_limit`, `arena_extend_strategy=kSameAsRequested` and `cudnn_conv_use_max_workspace=0`. The last one has defaulted to 1 since ORT 1.14 and likely adds to the ~1.2 GB per session.
+  - Keep HEURISTIC.
+  - Bind `SetIntraOpNumThreads`.
+- **ArcFace**
+  - Keep the pinned `arcfaceresnet100-8.onnx`.
+  - Add 5-point alignment in pure Nim. Landmarks must be carried through both detectors, which drop them today.
+  - No OpenCV.
+- **GPU probe:** extend the existing `nvidia-smi` call to read `memory.free,memory.total`. No NVML. The batch parent never opens a CUDA session itself.
 
-**Core technologies:**
-- **nim-toml (NEW)**: Human-editable batch templates - chosen over JSON (no comments) and YAML (implicit typing bugs)
-- **OpenCV CUDA module (build flag)**: GPU-accelerated face detection - already have CUDA 12.8 for whisper, just enable OpenCV integration
-- **FFmpeg scdet filter (existing)**: Scene change detection for chapter boundaries - built-in, no new dependency
-- **Memory-mapped I/O (existing)**: FFmpeg already uses this - 4K optimization is application-level frame management, not library changes
-- **ONNX Runtime CoreML EP (optional)**: Enable via --use_coreml build flag on macOS for Apple Neural Engine acceleration
+### Expected Features (see FEATURES.md)
 
-**What NOT to add:**
-- TensorRT (NVIDIA): Overkill for v1.2, defer to Phase 3+ if needed
-- OpenCL: Deprecated on macOS, inferior to CUDA on Linux
-- Vulkan Compute: Immature video ecosystem
-- SQLite job queue: Start with simple TOML, add only if 1000+ video batches become common
+**Must have:**
+- `--arcface` actually changes tracking.
+  - It falls back to IoU-only tracking and exits 0 if the model is missing.
+  - The model download is opt-in only.
+  - The face-cache key includes whether ArcFace is on.
+  - Reframe follows the track ID, with hysteresis.
+- `batch --gpu`, a template `gpu` key and `HONEYCLIP_GPU`.
+  - Precedence is flag > env > template > auto.
+  - It is resolved once in the parent and checked by `--check`.
+- A capped number of CUDA sessions (default around 2, overridable).
+  - Workers beyond the cap use the CPU.
+  - On OOM the file still finishes.
+  - The summary reports any fallbacks.
+- A branded batch works with no ffmpeg on PATH, and its output matches the old path.
+- `broll -q` keeps face detection.
+- The ComfyUI URL is checked.
+- `buffer_pool.nim` is removed together with its test import.
 
-### Expected Features
+**Should have:**
+- Embed only new or unmatched detections, plus a periodic refresh.
+- A "tracks: N (re-identified M)" summary line.
+- `broll --no-faces`.
 
-**Must have (table stakes) - Users expect these from modern video CLI tools:**
-- **Batch template/preset system**: Content creators process multiple videos with same settings - YAML/JSON config is standard (FFmpeg-batch, HandBrake presets)
-- **Batch progress reporting**: Overall progress (N/M files, ETA), not just current file - GNU Parallel's --progress is expected
-- **Batch error recovery**: One failure shouldn't stop 50-video overnight batch - job log with skip/resume capability
-- **Parallel processing**: Use all CPU cores, not serial - GNU Parallel pattern
-- **Chapter: Scene change detection**: Adobe/DaVinci/Final Cut all have this - FFmpeg filter provides parity
-- **Chapter: Transcript-based markers**: When transcripts exist, users expect auto-chapters from topic changes (Descript, Sonix)
-- **Preview: Low-res proxy generation**: 720p proxies for 4K+ source is standard NLE workflow
-- **Preview: Fast preview mode**: Quick preview at 2-3x faster than realtime before full render
-- **GPU: CUDA on Linux**: Linux users with NVIDIA expect CUDA for ML - 3-22x speedup for face detection
-- **GPU: Metal on macOS**: Apple's GPU API since 2014 - CoreML + Metal Performance Shaders expected
-- **Memory: Streaming decode**: 4K at 60fps = 1GB/sec uncompressed - frame-at-a-time is mandatory
-- **Memory: Frame pooling**: Reuse buffers to prevent allocation churn and fragmentation
+**Defer:**
+- A dynamic cap based on free VRAM.
+- A serialized face pre-step.
+- Identity across files.
+- Gallery embeddings.
+- Moving the other ~20 ffmpeg call sites.
 
-**Should have (differentiators) - Novel features that set honeyclip apart:**
-- **Engagement-driven chapters**: Use existing engagement scores to set boundaries at high-engagement moments (novel in CLI space)
-- **Hook pattern chapters**: Chapters at detected hooks from v1.1 (questions, cliffhangers) - "Chapter 1: How to optimize..."
-- **Multi-modal boundaries**: Combine transcript + scene changes + engagement drops for smarter boundaries (most tools use single signal)
-- **GPU automatic fallback**: Detect CUDA/Metal availability, gracefully fall back to CPU without user intervention
-- **Hybrid CPU+GPU pipeline**: GPU for face detection, CPU for I/O and timeline - minimize data transfer overhead
+### Architecture Approach (see ARCHITECTURE.md)
 
-**Defer (v2+) - High complexity or lower priority:**
-- Folder watch mode (HIGH complexity, async monitoring)
-- Adaptive resolution processing (HIGH complexity, auto-downscale based on available RAM)
-- Progress checkpointing for 3hr+ videos (HIGH complexity)
-- Multi-preview generation (multiple types in one pass)
+1. **`src/batch/gpugate.nim` (new).** An atomic GPU-slot gate in `SharedCtx`.
+   - Workers denied a slot run with `--gpu cpu`.
+   - A failed worker is retried once on CPU, keyed on a `GpuFailureMarker` constant.
+2. **Tracking:** `src/tracking/{tracker,embeddings}.nim`, `src/analyze/faces.nim` and `src/facecache.nim`.
+   - A `BgrView` overload for the tracker.
+   - `trackId` stored in the cache, with a cache version bump.
+   - The embedder raises `EmbeddingError` instead of returning `@[]`, and uses `sharedOrtEnv()`.
+3. **`src/brand/render.nim` (new, if in-process).** `runFilterPass` builds a multi-input graph, then encodes and muxes.
+   - The `ffmpeg` field in `ValidateCtx` is replaced by filter probes.
+4. **Batch plumbing:** `src/batch/{templates,validate,runner}.nim` and `src/cmds/batch.nim` get the `gpu` field, flag and env var.
 
-### Architecture Approach
+### Critical Pitfalls (29 in total in PITFALLS.md)
 
-v1.2 features integrate cleanly with honeyclip's existing pipeline architecture. All new features extend existing components rather than creating parallel systems. Batch processing wraps the single-file workflow with job queue orchestration. Chapter detection follows the analyzer pattern (audio.nim, motion.nim, engagement.nim). Preview generation already exists. GPU acceleration extends ML modules with backend selection. 4K optimization touches frame decoding loop and analyzer buffering.
-
-**Major components:**
-1. **batch.nim (NEW)**: Job queue, worker pool, progress aggregation - wraps main() with batch orchestration, reuses existing editMedia() per file
-2. **analyze/chapters.nim (NEW)**: Topic segmentation with sliding window + TF-IDF cosine similarity - follows analyzer pattern, consumes existing Transcript type
-3. **render/previews.nim (EXISTING)**: Already has contact sheets, thumbnails, snippets - just needs batch wrapper and progress reporting
-4. **ml/facedetect.nim (MODIFIED)**: Add AcceleratorBackend enum (CPU, CUDA, Metal) - backend dispatch transparent to callers
-5. **av.nim (MODIFIED)**: Add downscale helper for 4K optimization - analyzers request 640x360 frames instead of 3840x2160 for face detection (36x memory reduction)
-
-**Integration pattern:** Existing pipeline is decode → analyze → timeline → render → export. Batch wraps this as orchestrator. Chapter detection inserts between transcript and timeline. GPU acceleration is drop-in backend replacement in ML modules. 4K optimization is application-level buffering, not pipeline changes.
-
-### Critical Pitfalls
-
-1. **GPU memory round-trip bottleneck**: Missing `-hwaccel_output_format cuda` flag causes frames to copy from GPU to system RAM after decode, then back to GPU for encoding - PCIe bandwidth saturation defeats GPU acceleration (2x throughput loss). Prevention: Add platform-specific hwaccel flags, verify GPU-resident pipeline with nvidia-smi profiling.
-
-2. **Thread count misconfiguration for hybrid workloads**: Using default thread_count=0 (all cores) with GPU encoding causes 100% CPU saturation while GPU sits at 20% utilization - cache thrashing, system unresponsiveness. Prevention: Dynamic thread allocation - limit to 4 threads when GPU available, use all cores for CPU-only fallback.
-
-3. **4K frame buffer accumulation without backpressure**: Decode queue fills faster than encode drains - 30 frames × 32MB = 960MB spike, multiple files = OOM kill. Prevention: Bounded queue with max 8 frames for 4K (256MB ceiling), block decode when queue full, implement drain logic.
-
-4. **Batch processing without checkpoint/resume**: Multi-hour batch fails at file 99/100 - entire batch restarts from file 1, wasting 50 hours. Prevention: Save checkpoint after EACH file completes, include batch ID (hash of inputs), install signal handler for graceful Ctrl+C shutdown.
-
-5. **Chapter detection without speaker diarization**: Topic changes during conversation create 60 micro-chapters instead of 8 meaningful segments - splits mid-sentence during natural topic pivots. Prevention: Implement speaker diarization (whisper.cpp has tinydiarize support) before chapter algorithm, only create boundaries on speaker change + topic change.
+1. **Writing brand code before the build has the filters and libass.** It fails at runtime with "No such filter" while `--check` passes.
+   - Change the build first.
+   - Unit-test every graph against the build.
+2. **Rewriting the verified brand pipeline from scratch.**
+   - Keep the graph strings.
+   - Add an A/B golden test plus fixtures with mismatched inputs.
+   - Keep the old path as a fallback until all three OSes pass.
+3. **ArcFace done wrong.** The current code has unaligned crops, embeds on every frame, uses `maxAge` tuned for 30 fps while sampling is 1-5 fps, and never re-normalizes the blended embedding.
+   - Fix alignment first and add golden vectors.
+   - Tune on a labelled two-speaker fixture.
+4. **OOM and session limits.** Sessions can't be shared, `gpu_mem_limit` caps only the arena, the embedder swallows errors, and WDDM pages memory instead of failing.
+   - Cap sessions and make the fallback sticky.
+   - Catch `OrtError` only.
+   - Re-run the CPU/CUDA parity check.
+5. **ComfyUI and `broll -q` UX.** The URL check breaks LAN setups, and `broll -q` now loads ORT.
+   - Add an opt-in for LAN http and `--no-faces`.
+   - Delete `buffer_pool.nim` and its test block in the same commit.
+6. **UAT hazards.** Live posts are public and irreversible, and API calls cost money.
+   - Use private, unlisted or test accounts and spend caps.
+   - Record hardware checks as "not run: needs <hw>", never as a pass.
 
 ## Implications for Roadmap
 
-Based on research, suggested phase structure prioritizes user value and risk management:
+Phases continue at 27.
 
-### Phase 1: Batch Processing Foundation
-**Rationale:** Lowest risk, highest immediate value. No new dependencies beyond nim-toml. Wraps existing pipeline without modifying analyzers. Validates orchestration patterns before adding GPU complexity.
+### Phase 27: Small Fixes
+- **Rationale:** independent, and it removes risk from the broll GPU path used later.
+- **Delivers:**
+  - `broll -q` keeps face detection, plus `--no-faces`.
+  - The ComfyUI URL is checked when arguments are parsed.
+  - `buffer_pool.nim` and its test are removed.
+  - The stale line in PERFORMANCE.md is fixed.
+- **Avoids:** Pitfalls 15-17.
 
-**Delivers:**
-- Process 10-100 videos without manual intervention
-- TOML template system for preset configurations
-- Parallel processing (N workers = CPU cores)
-- Progress reporting with ETA calculation
-- Checkpoint/resume capability
+### Phase 28: Batch GPU Control
+- **Rationale:** it must come before ArcFace, because both change the `faces.nim` error paths and ArcFace adds a second CUDA session.
+- **Delivers:**
+  - Flag, template key and env var, checked by `--check`.
+  - The session cap in `gpugate`.
+  - ORT memory options, measured first.
+  - The retry on CPU from decision (b).
+  - A fallback summary line.
+- **Avoids:** Pitfalls 7-9, 18, 19.
 
-**Addresses:**
-- Table stakes: batch template system, progress reporting, error recovery, parallel processing (FEATURES.md)
-- User workflow: "Process folder like this file" pattern
+### Phase 29: ArcFace Re-ID Wiring
+- **Delivers:**
+  - The face-box coordinate check, and a fix if needed.
+  - Landmarks through both detectors.
+  - An aligned 112x112 crop.
+  - The `BgrView` tracker, called from `faces()`.
+  - `trackId` in the cache.
+  - Embedding only where needed.
+  - Tracker settings tuned to the sample rate.
+  - Reframe follows the track ID.
+  - The embedder falls back on `OrtError`.
+  - A two-speaker fixture and an ID-switch metric.
+- **Avoids:** Pitfalls 10-14.
 
-**Avoids:**
-- Pitfall 4: Checkpoint/resume from start (not retrofit)
-- Pitfall 7: Per-file context isolation to prevent error cascade
+### Phase 30: Brand Steps Off External ffmpeg
+- **Rationale:** the largest and riskiest item. Start the build spike early; it can run in parallel with 28 and 29. Merges must be serialized on `validate.nim` and `runner.nim`.
+- **Delivers:**
+  - The FFmpeg rebuild on three OSes.
+  - A filter-availability test and `--check` probes.
+  - Decision (a), carried out.
+  - Captions routed through the same path.
+  - Encoder parity.
+  - `.flv` handled per decision (d).
+  - Docs that limit the claim to brand steps.
+- **Avoids:** Pitfalls 1-6, 20-22, 29.
 
-**Research flag:** SKIP RESEARCH - Standard orchestration pattern, well-documented. Implement directly from ARCHITECTURE.md producer-consumer model.
-
-### Phase 2: Chapter Detection & Export
-**Rationale:** Builds on existing transcript pipeline (v1.1 whisper integration). Enables clip boundary improvements. FFmpeg scdet filter is built-in, no complex dependencies.
-
-**Delivers:**
-- Scene change detection via FFmpeg scdet filter
-- Transcript-based topic segmentation (sliding window + TF-IDF)
-- Engagement-driven chapter boundaries (novel differentiator)
-- Export formats: YouTube chapters, EDL markers, FCPXML markers
-
-**Uses:**
-- Existing Transcript type (src/transcript/types.nim)
-- Existing engagement scores (src/analyze/engagement.nim)
-- FFmpeg scdet filter (built-in)
-
-**Implements:**
-- analyze/chapters.nim following analyzer pattern
-- cmds/chapters.nim new subcommand
-
-**Avoids:**
-- Pitfall 5: Implement speaker diarization first (whisper.cpp tinydiarize)
-
-**Research flag:** NEEDS RESEARCH for Phase 2b - Speaker diarization integration with whisper.cpp is experimental (2026 feature). Research: tinydiarize API, WhisperX alternative, Falcon integration options.
-
-### Phase 3: Preview Enhancement & Batch Integration
-**Rationale:** Builds on existing previews.nim (already implemented in v1.1). Low risk enhancement. Adds batch support and progress reporting.
-
-**Delivers:**
-- Batch preview generation (process multiple clips)
-- Progress bars during preview generation
-- 4K-aware preview (downscale before thumbnail extraction)
-- Integration with batch command from Phase 1
-
-**Uses:**
-- Existing src/render/previews.nim
-- Batch orchestrator from Phase 1
-- FFmpeg thumbnail filter, tile filter
-
-**Avoids:**
-- Pitfall 9: Streaming preview generation (decode → thumbnail → discard, not accumulate frames)
-
-**Research flag:** SKIP RESEARCH - Enhancement of existing feature, patterns established.
-
-### Phase 4: GPU Acceleration (Optional Performance)
-**Rationale:** Complex dependencies (CUDA toolkit), optional feature. Comes after core workflow features deliver user value. GPU reduces memory pressure for Phase 5's 4K optimization.
-
-**Delivers:**
-- CUDA backend for face detection (Linux, NVIDIA GPUs)
-- CoreML backend for neural inference (macOS, Apple Silicon)
-- Automatic fallback to CPU if GPU unavailable
-- 5-10x speedup for face detection on supported hardware
-
-**Uses:**
-- Existing CUDA 12.8 from whisper.cpp build
-- OpenCV CUDA module (enable via cmake flag)
-- ONNX Runtime CoreML EP (rebuild with --use_coreml)
-
-**Implements:**
-- Modified src/ml/facedetect.nim (AcceleratorBackend enum)
-- New src/gpu.nim (runtime capability detection)
-
-**Avoids:**
-- Pitfall 1: GPU memory round-trip (use -hwaccel_output_format cuda)
-- Pitfall 2: Thread misconfiguration (limit to 4 threads when GPU active)
-- Pitfall 6: macOS Metal assumption (detect at runtime, support pre-2017 Macs)
-- Pitfall 12: GPU capability detection (query compute capability, graceful degradation)
-
-**Research flag:** NEEDS RESEARCH for Phase 4a - CUDA integration specifics: OpenCV CUDA module build flags, compute capability requirements, memory transfer patterns. Research: nvidia-smi integration, pinned memory allocation, benchmark data transfer overhead.
-
-### Phase 5: 4K Memory Optimization
-**Rationale:** Optimization, not new feature. Benefits from Phase 4's GPU acceleration (less memory to transfer). Touches core decode loop and all analyzers - highest integration risk, goes last.
-
-**Delivers:**
-- Downsampled face detection (4K → 640x360 = 36x memory reduction)
-- Bounded frame queue with backpressure (max 8 frames for 4K = 256MB ceiling)
-- Sparse sampling for face detection (1 FPS instead of 30 FPS = 30x speedup)
-- Memory budget enforcement across batch jobs
-
-**Uses:**
-- Modified src/av.nim (downscale helper, bounded decode queue)
-- Modified src/analyze/faces.nim (request downscaled frames)
-- Modified src/cache.nim (cache keys include downscale factor)
-
-**Implements:**
-- Frame pool with backpressure mechanism
-- Resolution-based queue sizing (queueDepth = min(16, 256MB / frameSize))
-
-**Avoids:**
-- Pitfall 3: 4K frame buffer accumulation (bounded queue from start)
-- Pitfall 8: Nim GC not tracking C buffers (migrate to --gc:orc for deterministic cleanup)
-
-**Research flag:** SKIP RESEARCH for implementation, but ADD VALIDATION - Profile with valgrind, test with ulimit -v to simulate memory constraints, benchmark peak RSS with 4K 10-minute test videos.
-
-### Phase Ordering Rationale
-
-- **Workflow before performance**: Batch processing (Phase 1) delivers immediate user value. GPU acceleration (Phase 4) is optional enhancement - users without NVIDIA GPUs still get full functionality.
-- **Simple before complex**: Chapter detection (Phase 2) uses built-in FFmpeg filter. GPU acceleration (Phase 4) requires CUDA toolkit and complex build configuration.
-- **Foundation before optimization**: 4K optimization (Phase 5) goes last because it touches core decode loop and all analyzers - highest integration risk. GPU acceleration (Phase 4) reduces memory transfer needs for Phase 5.
-- **Validation via usage**: Phases 1-3 deliver complete workflow features. Phases 4-5 are performance optimizations that can be validated with real user workloads from Phases 1-3.
-
-**Dependency graph:**
-- Phase 1 (Batch) → independent, can start immediately
-- Phase 2 (Chapters) → depends on existing transcript pipeline (v1.1), independent of Phase 1
-- Phase 3 (Previews) → depends on Phase 1 (batch wrapper), independent of Phase 2
-- Phase 4 (GPU) → independent of Phases 1-3, but Phase 3 benefits from GPU speedup
-- Phase 5 (4K) → benefits from Phase 4 (less GPU memory to transfer), touches all phases
+### Phase 31: Hands-On UAT
+- **Rationale:** last, so the checks run against the final code. It includes a gap-closure slot.
+- **Delivers:** three lists.
+  - Checks an agent can run on Windows or WSL, run and recorded.
+  - Visual and audio checks, with a results sheet for you.
+  - Mac and live-account checks, recorded as handed to you and pending, with exact commands.
+- Record WSL2 CUDA results as WSL2, not bare metal. Expect fixes to the ASSUMED TikTok and Instagram endpoints.
+- **Avoids:** Pitfalls 23-26.
 
 ### Research Flags
-
-**Phases needing deeper research during planning:**
-- **Phase 2b (Speaker Diarization)**: Whisper.cpp tinydiarize is experimental 2026 feature. Need to research API stability, accuracy benchmarks, fallback options (WhisperX, Falcon). Estimated research: 2-4 hours.
-- **Phase 4a (CUDA Integration)**: OpenCV CUDA module build process, compute capability detection, pinned memory patterns. Estimated research: 4-6 hours.
-
-**Phases with standard patterns (skip research-phase):**
-- **Phase 1 (Batch Processing)**: Producer-consumer pattern, well-documented in GNU Parallel, FFmpeg-batch, AWS Batch. ARCHITECTURE.md provides sufficient detail.
-- **Phase 3 (Preview Enhancement)**: Existing previews.nim established patterns. Extension, not net-new.
-- **Phase 5 (4K Optimization)**: Application-level buffering, no new libraries. PITFALLS.md covers backpressure patterns. Needs profiling validation, not research.
+- **Needs phase research:**
+  - Phase 30: highest risk (libass on MinGW and macOS, fonts, the in-process vs. CLI choice).
+  - Phase 28: measure VRAM and check ORT key names.
+  - Phase 29: labelled footage, landmarks from YuNet, ArcFace CPU cost.
+- **Standard patterns:**
+  - Phase 27.
+  - Phase 31: re-check platform terms before any live run.
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | Minimal new dependencies (only nim-toml). GPU acceleration extends existing CUDA/Metal from whisper.cpp. Verified via official NVIDIA, Apple docs. |
-| Features | MEDIUM | Table stakes verified across FFmpeg-batch, GNU Parallel, HandBrake patterns. Differentiators (engagement-driven chapters) are novel but build on existing v1.1 features. Speaker diarization tooling experimental. |
-| Architecture | HIGH | Clean extension of existing patterns. Batch wraps pipeline, chapters follow analyzer pattern, GPU adds backend selection. No parallel systems. Validated via CVPR 2025 chaptering research, IMG.LY batch processing patterns. |
-| Pitfalls | HIGH | GPU memory round-trip, thread misconfiguration, 4K OOM documented in NVIDIA official guides, FFmpeg 7.x release notes, Linux kernel docs. Checkpoint patterns from AWS/Azure/HTCondor. Speaker diarization gap from Auphonic, WhisperX sources. |
-
-**Overall confidence:** HIGH
+| Stack | MEDIUM-HIGH | Read from the local build output. ORT behavior from the official docs. libass on MinGW untested; VRAM unmeasured. |
+| Features | MEDIUM-HIGH | Current behavior from the code is HIGH. Thresholds and defaults are judgment calls. |
+| Architecture | HIGH | Call paths read at a2c47262. |
+| Pitfalls | MEDIUM-HIGH | Points grounded in the code are HIGH. ORT, libass and platform policy points are MEDIUM or LOW. |
 
 ### Gaps to Address
-
-**Speaker diarization accuracy:** Research shows whisper.cpp tinydiarize is experimental (2026). WhisperX provides production-ready alternative but requires Python dependency. Falcon Speaker Diarization is offline but integration unclear.
-
-**How to handle:** Phase 2a implements topic-based chapters WITHOUT speaker diarization (accept micro-chapter risk for single-speaker content). Phase 2b adds speaker diarization after validating tinydiarize stability or selecting WhisperX/Falcon alternative. Flag Phase 2b for `/gsd:research-phase` during roadmap execution.
-
-**GPU performance variability:** Research shows 3-22x speedup range for face detection depending on implementation. Data transfer overhead can negate gains if not managed carefully.
-
-**How to handle:** Phase 4 must include profiling gates: measure GPU memory usage (nvidia-smi), verify frames stay GPU-resident (no system RAM spikes), benchmark throughput vs CPU baseline. If speedup <3x, revisit memory transfer patterns before declaring phase complete.
-
-**Nim GC with C FFI:** Current codebase uses default refc GC. Research indicates ARC/ORC better for multimedia (deterministic cleanup, no GC pauses). Migration risk unclear.
-
-**How to handle:** Phase 5 (4K optimization) tests --gc:orc on isolated module first (av.nim). If stable, migrate incrementally. Document fallback to manual av_frame_free() if ORC issues surface. Add memory leak tests with valgrind to validate cleanup.
+- Decisions (a) through (e).
+- Check the face-box coordinate issue on a 1080p or 4K clip.
+- Measure per-session VRAM and the cost of ArcFace on the RTX 3090 Ti.
+- Confirm the arena-shrinkage key name in the pinned ORT header.
+- Check that libass finds fonts through `fontsdir` with no font provider.
+- Check whether `embeddingThreshold` is actually used in `assignment.nim`.
+- Create a two-speaker fixture.
+- Confirm that adding the `fps` filter does not change the output of `faces.nim`.
 
 ## Sources
 
-### Primary (HIGH confidence)
-- [NVIDIA FFmpeg Transcoding Guide](https://developer.nvidia.com/blog/nvidia-ffmpeg-transcoding-guide/) - GPU acceleration patterns, hwaccel flags
-- [OpenCV CUDA Module Documentation](https://docs.opencv.org/4.x/d2/dbc/cuda_intro.html) - CUDA integration for face detection
-- [FFmpeg 7.x Release Notes](https://www.phoronix.com/news/FFmpeg-CLI-Multi-Threaded) - Multi-threaded pipeline architecture
-- [IMG.LY FFmpeg Batch Processing](https://img.ly/blog/building-a-production-ready-batch-video-processing-server-with-ffmpeg/) - Producer-consumer patterns
-- [Chapter-Llama CVPR 2025](https://openaccess.thecvf.com/content/CVPR2025/papers/Ventura_Chapter-Llama_Efficient_Chaptering_in_Hour-Long_Videos_with_LLMs_CVPR_2025_paper.pdf) - Video chaptering algorithms
-- [Auphonic Automatic Chapters](https://auphonic.com/help/algorithms/speech_recognition.html) - Speaker diarization + chapters
-- [AWS SageMaker Checkpoints](https://docs.aws.amazon.com/sagemaker/latest/dg/model-checkpoints.html) - Checkpoint/resume patterns
-- [Linux Kernel V4L2 Decoder](https://docs.kernel.org/userspace-api/media/v4l/dev-stateless-decoder.html) - Buffer management
+- **Primary (HIGH):**
+  - Repo source and build output at a2c47262: `honeyclip.nimble`, `src/ml/*`, `src/analyze/faces.nim`, `src/tracking/*`, `src/batch/*`, `src/brand/*`, `src/render/captions.nim`, `src/util/{exe,videocodec}.nim`, `src/http_client.nim`, `src/broll/provider.nim`, `src/cmds/{batch,broll,reframe}.nim`, and the generated `ffmpeg_sources/ffmpeg` config files.
+  - The v2.0 audit and the VERIFICATION and HUMAN-UAT files for phases 19-26.
+  - ONNX Runtime CUDA EP docs.
+  - libass releases.
+- **Secondary (MEDIUM):**
+  - ONNX Runtime C API docs.
+  - Release pages for HarfBuzz, FriBidi and FreeType.
+- **Tertiary (LOW):**
+  - Social platform UAT restrictions.
+  - InsightFace licensing.
+  - ArcFace CPU cost.
+  - ORT OOM behavior.
 
-### Secondary (MEDIUM confidence)
-- [FFmpeg Threads Performance Study](https://streaminglearningcenter.com/blogs/ffmpeg-command-threads-how-it-affects-quality-and-performance.html) - Thread count impact
-- [WhisperX Pipeline Guide](https://vogla.com/whisperx-transcription-pipeline-guide/) - Speaker diarization options
-- [Whisper.cpp Speaker Diarization](https://picovoice.ai/blog/whisper-cpp-speaker-diarization/) - Tinydiarize integration
-- [NVIDIA RTX 4K AI Performance](https://blogs.nvidia.com/blog/rtx-ai-garage-ces-2026-open-models-video-generation/) - Memory optimization patterns
-- [Nim ARC/ORC Documentation](https://nim-lang.org/araq/destructors.html) - GC alternatives for FFI
-- [MuleSoft Batch Error Handling](https://mulesy.com/error-handling-in-batch-job/) - Error isolation patterns
-
-### Tertiary (LOW confidence, needs validation)
-- TOML vs YAML vs JSON comparison (dev.to) - Configuration format selection
-- ComfyUI VRAM management (GitHub) - GPU memory patterns
-- Video segmentation methods (DagShub blog) - ML-based segmentation options
-
----
-*Research completed: 2026-02-05*
-*Ready for roadmap: yes*
+*Research completed: 2026-12-15. Ready for roadmap.*

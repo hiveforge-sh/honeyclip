@@ -1,489 +1,154 @@
-# Technology Stack Additions for v1.2
-
-**Project:** honeyclip v1.2 - Workflow & Performance
-**Research Date:** 2026-02-05
-**Scope:** Stack additions for GPU acceleration, 4K memory optimization, batch processing, and chapter detection
-
-## Executive Summary
+# Technology Stack: v2.1 Hardening
 
-v1.2 builds on the validated v1.0-v1.1 stack without replacing existing libraries. This research focuses on **NEW capabilities only**: GPU acceleration for face detection, memory-efficient 4K+ processing, batch configuration formats, and chapter detection algorithms.
-
-**Key Finding:** Most requirements can be met with **existing stack + configuration flags**. No new major dependencies needed except optional CUDA 12.8 on Linux.
+**Project:** honeyclip (Nim CLI, FFmpeg built from source)
+**Researched:** 2026-12-15
+**Scope:** Only what the v2.1 fixes need. The existing stack is not re-researched: Nim 2.2, FFmpeg 8.0.1 (curated static build), ONNX Runtime 1.30.1 loaded at runtime, YuNet, libfacedetection, whisper.cpp.
+**Overall confidence:** MEDIUM-HIGH. Repo facts are HIGH (read from code and from the local `ffmpeg_sources/ffmpeg` configure output). ORT option semantics are HIGH (official docs). VRAM budget numbers and the ArcFace license note are LOW and must be measured in UAT.
 
-## Existing Stack (DO NOT CHANGE)
+## Headline
 
-| Library | Version | Status |
-|---------|---------|--------|
-| Nim | 2.2.2+ | Core language |
-| FFmpeg | 8.0.1 | Video processing |
-| whisper.cpp | 1.8.2 | Speech-to-text |
-| libfacedetection | v3.0 | Face detection (CPU) |
-| ONNX Runtime | 1.20.1 | Neural inference |
-| OpenCV | 4.10.0 | Image processing |
+v2.1 needs **no new language runtime and no new inference library**. The additions are:
 
-## GPU Acceleration
+1. A handful of **FFmpeg configure/filter changes** (the biggest item, with one real surprise: no PNG decoder in the current build).
+2. **ONNX Runtime C API surface that is not bound yet** in `src/ml/onnx.nim` (provider options, session thread count, run options). All of it ships in ORT 1.30.1 already.
+3. **One new native dependency chain**: libass, plus FreeType, HarfBuzz and FriBidi, so burned captions can run in-process.
 
-### CUDA 12.8 (Linux Only)
+Everything else (ArcFace wiring, batch GPU policy, broll fixes, buffer_pool) is Nim code on libraries already in the tree.
 
-**Status:** Already integrated for whisper.cpp via `ENABLE_CUDA=1` flag.
+## Findings that change the plan (grounded in the repo)
 
-**Extension for Face Detection:**
+| Finding | Evidence | Consequence |
+|---------|----------|-------------|
+| The built FFmpeg has **no CLI at all**. | `honeyclip.nimble`: `--disable-programs`; `config.h`: `CONFIG_FFMPEG 0`. `src/util/exe.nim` `besideApp("ffmpeg")` can never succeed from this build. | Every `ffmpegBin()` caller (about 20 sites: brand steps, broll, audio chain, reframe, clips, chapters, meta, enhance, voiceover, exportcmd) needs a user-installed ffmpeg on PATH. v2.1 only moves brand steps and caption burn in-process. The rest stays external, so keep `HONEYCLIP_FFMPEG`. |
+| The filter list is tiny. | `filter_list.c` of the local build: `format gblur pad scale` + audio `acrossfade afftdn aformat ametadata anull aresample asetrate astats atempo deesser equalizer highpass loudnorm silencedetect volume whisper`, plus sources `anullsrc abuffer buffer`. | The brand graphs use `overlay`, `colorchannelmixer`, `concat`, `fps`, `setsar` and `ass`. **None are compiled in.** `faces.nim` probes `fps` and `scdet` with `avfilter_get_by_name` and silently degrades when absent. |
+| **No PNG decoder.** | `config.h`: `CONFIG_ZLIB 0` (because of `--disable-autodetect`). `codec_list.c` has `mjpeg`, `webp`, `bmp`, `gif` decoders but no `png`. | A PNG logo (the usual watermark) cannot be decoded in-process until `--enable-zlib` is added. |
+| **No libass.** | `config.h`: `CONFIG_LIBASS 0`. `src/render/captions.nim:buildASSFilter` emits `ass=filename=...:fontsdir=...`. | Caption burn works today only through an external ffmpeg. In-process needs libass. |
+| Inference-time CUDA OOM **already falls back** for face detection. | `src/analyze/faces.nim` ~704-733 calls `recoverFromFailure` (accelerated YuNet, then YuNet on CPU, then libfacedetection). `src/ml/detector.nim:203`. | Item 2's "no fallback" claim is true only for the **ArcFace embedder**. `embeddings.nim:extractEmbedding` has `except Exception: result = @[]`, which swallows OOM and returns an empty embedding forever. Also, an explicit `--gpu cuda` deliberately fails (D-04). |
+| ORT is already set up for options. | `onnx.nim:appendCuda` uses the V2 provider-options API with `device_id`, `use_tf32`, `cudnn_conv_algo_search`. | Memory options are a few more key/value pairs, with no new API. |
+| `FaceRect` carries **no landmarks**. | `facedetect.nim:7` has `x,y,width,height,confidence,angle`. No landmark field anywhere in `src/` (the libfacedetection buffer holds 5 points, which are dropped). | ArcFace needs a 5-point-aligned 112x112 crop. `embeddings.preprocessFace` currently does a plain box-resize with no alignment, which hurts re-id accuracy. Landmarks must be carried through both detectors. |
 
-| Component | Purpose | Integration |
-|-----------|---------|-------------|
-| CUDA Runtime 12.8 | GPU compute primitives | Already linked via whisper.cpp |
-| cuBLAS 12.8 | Matrix operations | Already available in build |
-| OpenCV CUDA module | GPU-accelerated image processing | Enable via `-DWITH_CUDA=ON` cmake flag |
+## Recommended Stack
 
-**Why this works:**
-- honeyclip already builds CUDA 12.8 for whisper on Linux CI
-- OpenCV 4.10 has native CUDA support via cmake flags
-- libfacedetection can use OpenCV's GPU mat operations for preprocessing
-- No new dependencies - just build configuration changes
+### A. FFmpeg build changes (`honeyclip.nimble`, then `nimble makeff` on all three OSes)
 
-**Build flag addition:**
-```nim
-# In honeyclip.nimble opencv build arguments (Linux only)
-when defined(linux) and enableCuda:
-  opencvArgs.add("-DWITH_CUDA=ON")
-  opencvArgs.add("-DCUDA_ARCH_BIN=7.5,8.0,8.6,8.9,9.0")  # Common architectures
-else:
-  opencvArgs.add("-DWITH_CUDA=OFF")
-```
+| Change | Version | Purpose | Why |
+|--------|---------|---------|-----|
+| Add to `filters` list: `overlay,colorchannelmixer,concat,fps,setsar,ass` | FFmpeg 8.0.1 (unchanged) | The exact filters used by `buildWatermarkGraph` and `buildJoinGraph`, and by caption burn. | `--disable-filters` is on, so each must be named. Filter names come straight from the existing graph strings. `fps` also re-enables the dynamic probe in `faces.nim` as a side benefit (check this does not change analysis behavior, since it was silently absent before). |
+| `--enable-zlib` | system zlib on Linux/macOS; build zlib 1.3.x from source for MinGW | PNG decode (logo watermarks) | Confirmed missing. Alternative with no new dependency: require JPEG/WebP logos. Rejected because PNG with alpha is the norm for watermarks. |
+| `--enable-libass` (+ `--enable-filter=ass`) | libass **0.17.5** (2026-06-24) | Burn ASS captions in-process | libass is the only renderer for the ASS the pipeline already writes (karaoke, styles). FFmpeg 8.0.1 supports it. `drawtext` is a different stack and does not cover ASS. |
+| libass deps: FreeType **2.15.0**, HarfBuzz **15.2.0**, FriBidi **1.0.18** | latest on 2026-12-15 | libass requires FreeType, HarfBuzz (mandatory since 0.15) and FriBidi | Add as `Package` entries in the nimble file with pinned URL and sha256, like `dav1d` or `x264`. Pin and verify hashes when implementing. These are the newest versions found (HarfBuzz via the GitHub API, FreeType via the savannah index). Choose a known-good set, not necessarily "latest". |
+| Font provider: build libass with **no fontconfig** | n/a | Avoid fontconfig and expat (and the cross-compile pain) | `stageCaptionFont` already copies exactly one font into a private `fontsdir`, and libass loads it from there. Windows (DirectWrite) and macOS (CoreText) keep their native providers. On Linux, with no provider, a caption style that names no staged font would find no glyphs. Ship a default font (an OFL one) and always stage a font. MEDIUM: verify that libass resolves a family from `fontsdir` with no provider on Linux. |
 
-**Performance expectations (verified):**
-- 17x speedup vs CPU for face detection on 1080p (IEEE research)
-- 60% VRAM reduction with weight streaming (NVIDIA 2026)
-- Face detection on 4K frame: ~300ms GPU vs ~2.5s CPU
-
-**Sources:**
-- [CUDA-based real-time face recognition system](https://ieeexplore.ieee.org/document/6821688/)
-- [OpenCV CUDA Module Introduction](https://docs.opencv.org/4.x/d2/dbc/cuda_intro.html)
-- [NVIDIA RTX 4K AI performance improvements](https://blogs.nvidia.com/blog/rtx-ai-garage-ces-2026-open-models-video-generation/)
-
-### Metal (macOS)
+`--disable-autodetect` stays on. FFmpeg then needs each of `--enable-zlib` and `--enable-libass` to be explicit, which fits the existing `Package.ffFlag` mechanism: add `libass` (and `zlib`, where built) with `ffFlag` values.
 
-**Status:** Already integrated via whisper.cpp for Apple Silicon.
+Binary size: libass, FreeType, HarfBuzz, FriBidi and zlib add a few MB statically. Acceptable, since the ML libraries already carry an explicit size budget (50/100 MB soft/hard).
 
-**Extension for Face Detection:**
+**Alternative considered (cheaper, worth a phase-level decision):** keep the subprocess but make it honeyclip's own. Replace `--disable-programs` with `--disable-ffplay --disable-ffprobe` so a curated `ffmpeg` CLI is built beside the binary, which `besideApp("ffmpeg")` already looks for. That removes the PATH dependency for **all ~20 call sites** with no Nim transcode loop. It still needs the filter, zlib and libass changes above. The user asked for in-process, so the recommendation is in-process for brand steps (below) and this as the fallback if the Nim transcode loop proves too costly. Do not do both for the same step.
 
-| Component | Purpose | Status |
-|-----------|---------|--------|
-| Metal Performance Shaders | GPU image processing | Built into macOS 10.15+ |
-| MetalKit | GPU compute framework | Already linked via whisper.cpp |
-| CoreML | Neural acceleration | Via ONNX Runtime CoreML EP |
+### B. In-process filtergraph (Nim, no new packages)
 
-**Why NOT to add direct Metal support:**
-- CoreML execution provider in ONNX Runtime already uses Metal/ANE
-- libfacedetection preprocessing can use MPS via Swift bridging (complex)
-- **Recommendation:** Defer direct Metal integration to Phase 3+
+| Piece | Where | Notes |
+|-------|-------|-------|
+| One generic helper: decode, filtergraph, encode, mux (`src/render/` or `src/brand/`) | New module, reused by watermark, intro/outro join, caption burn | `ffmpeg.nim` already binds `avfilter_graph_alloc/create_filter/parse_ptr/parse2/config/link`, `av_buffersrc_write_frame/add_frame`, `av_buffersink_get_frame/get_w/get_h/get_time_base`. `faces.nim`, `motion.nim` and `whisper.nim` already build graphs this way. `av.nim` already has the encoder calls (`avcodec_send_frame`). |
+| Multi-input graphs | `[0:v][1:v]overlay` and N-way `concat` | Needs one `buffer`/`abuffer` source per input, named to match the label, and `avfilter_graph_parse2` with `AVFilterInOut` lists (bound). Existing code only does single in/out via `parse_ptr`, so this is the new part. |
+| Reuse existing graph builders unchanged | `buildWatermarkGraph`, `buildJoinGraph`, `buildASSFilter` | They already return filter strings. The `[1:v]`/`[0:a]` labels will have to be rewritten to buffer-source labels. The strings are tested, so keep them and add a small label-mapping step. |
+| Encoder choice | `src/util/videocodec.nim` (`videoEncodeArgs`, `audioEncodeArgs`) | These return **CLI argv**, so the in-process path needs the equivalent codec/option mapping for the same containers. Keep one source of truth, and do not fork the policy. |
 
-**CoreML Execution Provider (already available):**
-```bash
-# ONNX Runtime was built with minimal build - CoreML EP not included
-# To enable: rebuild ONNX Runtime with --use_coreml flag
-# Build arguments in honeyclip.nimble:
-onnxArgs.add("--use_coreml")  # Add on macOS builds
-```
+### C. ONNX Runtime 1.30.1 (no version change, bind more of the existing C API)
 
-**Performance expectations:**
-- CoreML uses ANE (Apple Neural Engine) on M1+ for optimal performance
-- 3-5x speedup vs CPU for neural inference on Apple Silicon
+CUDA provider options to add to `appendCuda` (string keys via `UpdateCUDAProviderOptions`, which is already bound):
 
-**Sources:**
-- [Apple CoreML Execution Provider](https://onnxruntime.ai/docs/execution-providers/CoreML-ExecutionProvider.html)
-- [Metal for Video Processing](https://medium.com/@shahin.cse.sust/metal-for-video-processing-harnessing-apples-gpu-power-for-stunning-visuals-a9ef8c7d143f)
+| Key | Value | Why |
+|-----|-------|-----|
+| `gpu_mem_limit` | bytes, e.g. `268435456` (256 MiB) for YuNet, `805306368` (768 MiB) for ArcFace | Caps the **device arena** only. It does not cap the CUDA context, cuDNN or cuBLAS handles. Allocations past the cap return an error from `Run()`, and that error flows into the existing fallback path. Starting values are LOW confidence and must be measured. |
+| `arena_extend_strategy` | `kSameAsRequested` | The default `kNextPowerOfTwo` overshoots by up to 2x. Combined with a `gpu_mem_limit` it avoids reserving memory that is never used. Cost is more `cudaMalloc` calls. Negligible for a small fixed-shape model. |
+| `cudnn_conv_use_max_workspace` | `0` | **Default is 1 since ORT 1.14**, which is a likely contributor to the ~1.2 GB session. `0` clamps the workspace to 32 MB (documented). Its speed effect on YuNet's small convs is expected to be small. |
+| existing `cudnn_conv_algo_search=HEURISTIC`, `use_tf32=0` | keep | Already set. `EXHAUSTIVE` (the ORT default) would allocate large trial workspaces, so do not remove HEURISTIC. |
 
-### What NOT to Add
+Also bind (in the `OrtApi` struct, which matches the real header by field name, so adding fields is safe):
 
-**TensorRT (NVIDIA):**
-- Requires model conversion and optimization - overkill for v1.2
-- CUDA execution provider sufficient for inference
-- **Defer to Phase 3+** if performance bottlenecks remain
+| API | Purpose |
+|-----|---------|
+| `SetIntraOpNumThreads` (session options) | With `-j N` each worker's CPU session defaults to all cores, so N workers oversubscribe. Set to `max(1, cores div N)`. |
+| `CreateRunOptions`, `AddRunConfigEntry`, `ReleaseRunOptions` (`run` currently passes `nil` run options) | Optional `memory.enable_memory_arena_shrinkage = "gpu:0"` so a long-lived worker returns the arena after each run. Docs confirm it as a RunOptions feature, but the exact key string was not verified on the page fetched. Check `onnxruntime_run_options_config_keys.h` in the pinned header before using it. Not needed if `gpu_mem_limit` is enough. |
 
-**OpenCL:**
-- Deprecated on macOS, inferior to CUDA on Linux
-- **Do not add** - use platform-native APIs (CUDA/Metal)
+**Detecting OOM at `Run()`:** nothing new to add. `onnx.nim:run` raises `OrtError` from a non-nil `OrtStatus`. ORT's docs do not name an error code for CUDA OOM, so do **not** string-match the message. Treat any `Run()` failure on a non-CPU session as recoverable. That is exactly what `recoverFromFailure` already does for detection. The work is applying the same policy to the embedder (see D).
 
-**Vulkan Compute:**
-- Cross-platform but immature video ecosystem
-- **Do not add** - not worth integration complexity
+**Batch GPU awareness, no new dependency:** `detector.nim:65` already shells `nvidia-smi --query-gpu=name`. Extend that call to `--query-gpu=memory.free,memory.total --format=csv,noheader,nounits` so the batch parent can compute `gpuSlots = floor(freeMiB / perWorkerBudgetMiB)`. Run the first `gpuSlots` workers with `--gpu cuda` (or the user's choice) and the rest with `--gpu cpu`. Do not link NVML. It adds a loader/DLL path for one number.
 
-## 4K Memory Optimization
+### D. ArcFace (model and integration)
 
-### Memory-Mapped I/O (Already Available)
-
-**Status:** FFmpeg's libav already uses memory-mapped file I/O internally.
+| Choice | Recommendation | Why |
+|--------|----------------|-----|
+| Model | **Keep the pinned `arcfaceresnet100-8.onnx`** (261 MB, SHA-256 in `modelcache.nim`, onnx/models commit-pinned URL) | It is already pinned, verified, and matches the hard-coded I/O names `data`/`fc1` and the `ArcFaceRawInput` behavior in `embeddings.nim`. Swapping models means different I/O names, different normalization and a new hash. That is a feature, not hardening. |
+| Do not switch to InsightFace `buffalo_*`/`w600k_*` as the default | n/a | LOW-MEDIUM confidence: those pretrained weights are widely reported as non-commercial research use. honeyclip is Unlicense, so the license question must be settled before shipping them. `--arcface PATH` already lets users supply one, but the hard-coded names would break it until `GetInputName`/`GetOutputName` are bound. Defer. |
+| Alignment | Add 5-point similarity-transform alignment to 112x112 in **pure Nim** | Needs landmarks added to `FaceRect` (`facedetect.nim`) from both YuNet (`yunet_decode.nim`) and libfacedetection (`parseResults`, which already reads 10 landmark int16s and discards them). Then an Umeyama/similarity fit to the ArcFace reference points plus a bilinear warp, about 80 lines. **Do not add OpenCV** (not linked on Windows) and do not use a swscale path for this. |
+| Compute cost | Run the embedder only for detections that need it (new, unmatched, or ambiguous), not every detection of every frame | ResNet100 on CPU is expensive. `updateTracks` currently embeds every detection every frame. This is a design point for the tracker phase. |
+| Frame format mismatch | `updateTracks` reads `frame.data[0]` as **BGR**. Reframe's analysis frames come from the face pipeline's scaled buffer (`faces.nim`) | Confirm the pixel format and stride at the call site before wiring. `preprocessFace` hard-codes BGR to RGB swapping. A wrong assumption makes embeddings quietly bad, with no error. |
+| Device | Default the embedder to **CPU in batch** and to the resolved backend only on single-file runs | A second CUDA session per worker (261 MB weights plus arena) is exactly the multi-GB problem item 2 describes. The tracker already degrades to IoU-only when the embedder fails to load (`embedderError`). |
+| Reframe wiring | Pass `detector.decision` (the code already comment-notes "reframe reads useOnnx to place ArcFace") into `newTracker(modelPath, backend=...)` | `newTracker` already accepts a `GpuBackend`. |
 
-**No new dependencies needed.** Optimization is in application code patterns:
-
-| Technique | Implementation | Benefit |
-|-----------|----------------|---------|
-| Frame streaming | Process one frame at a time, discard after use | Constant memory regardless of video length |
-| Downsampled face detection | Resize frame to 720p before face detection | 4x memory reduction with minimal accuracy loss |
-| Sparse sampling | Detect faces at 1 FPS instead of every frame | 30x processing speedup for 30fps video |
-| ROI caching | Cache detected face regions, only process changed areas | 50-80% reduction in face detection calls |
-
-**Existing code patterns (already implemented):**
-- `src/analyze/faces.nim` already processes frames one-at-a-time
-- `src/ml/opencv.nim` has resize() for downsampling
-- No architectural changes needed - just parameter tuning
-
-**Memory targets for 4K (3840x2160):**
-- Raw 4K frame: 24.88 MB (RGB)
-- Downsampled to 1280x720: 2.76 MB (88% reduction)
-- Face detection buffer: 36 KB (libfacedetection constant)
-- **Total per-frame budget: ~3 MB** (100x reduction from naive approach)
-
-**Sources:**
-- [NVIDIA RTX weight streaming for memory management](https://blogs.nvidia.com/blog/rtx-ai-garage-ces-2026-open-models-video-generation/)
-- [Low-latency video streaming engineering solutions](https://promwad.com/news/low-latency-video-streaming-broadcast-proav)
-
-### Frame Buffer Management
-
-**Already solved:** FFmpeg's av_frame_alloc/av_frame_free provides automatic memory management.
-
-**Optimization strategy (implementation detail, not dependency):**
-```nim
-# Pattern already used in src/analyze/faces.nim
-proc processFacesStreaming(container: AVFormatContext, targetFps: int = 1):
-  var frame: ptr AVFrame = nil
-  try:
-    while readFrame(container, frame):
-      # Downsample frame
-      let smallFrame = opencv.resize(frame.data, 1280, 720)
-
-      # Detect faces on downsampled frame
-      let faces = facedetect.detect(smallFrame.data, 1280, 720)
-
-      # Scale face coordinates back to 4K
-      for face in faces:
-        face.x *= 3  # 3840 / 1280
-        face.y *= 3  # 2160 / 720
+### E. Small fixes (no stack impact)
 
-      # Process faces...
+| Fix | Note |
+|-----|------|
+| `broll -q` disables face detection | `broll.nim:215` passes `not quietMode` as the face-detection flag of `analyzeEngagement`. Decouple "quiet" from "analyze faces". Pure Nim. |
+| ComfyUI URL vs allow-list | Call the existing `http_client.isAllowedBaseUrl` on the URL in `broll/provider.nim:resolveProvider` (and on `resolveComfyUrl()`), like `elevenlabs.nim`, `youtube.nim` and `tiktok.nim`. It allows https, or http only on exact loopback. ComfyUI is usually plain `http://127.0.0.1:8188`, which passes. |
+| `src/ml/buffer_pool.nim` | It is imported only by `tests/unit.nim:1053`. Either delete both, or wire it. Prefer deleting, because `framequeue.nim` already provides the bounded pooled buffers `faces.nim` uses. |
 
-      # Frame automatically freed on next readFrame()
-  finally:
-    av_frame_free(frame)
-```
+## Alternatives Considered
 
-**No new libraries needed.**
-
-## Batch Processing
-
-### Configuration Format: TOML (Add Dependency)
-
-**Recommendation:** TOML for batch templates and profiles.
-
-**Why TOML over YAML/JSON:**
-- Explicit typing prevents silent bugs (YAML's `no` → false gotcha)
-- Comments supported (JSON fails here)
-- Section-based structure ideal for profiles
-- Rust/Nim-friendly with mature parsers
-
-**Library:**
-
-| Library | Version | License | Why |
-|---------|---------|---------|-----|
-| nim-toml | 0.3.0+ | MIT | Official TOML parser for Nim, well-maintained |
-
-**Installation:**
-```bash
-# Add to honeyclip.nimble
-requires "nim-toml >= 0.3.0"
-```
-
-**Template file format example:**
-```toml
-# batch_config.toml
-[defaults]
-output_dir = "./output"
-format = "mp4"
-preset = "fast"
-
-[[profiles.youtube_shorts]]
-width = 1080
-height = 1920
-audio_bitrate = "128k"
-crf = 23
-
-[[profiles.twitter]]
-width = 1280
-height = 720
-audio_bitrate = "96k"
-max_duration = 140
-
-[[jobs]]
-input = "podcast_001.mp4"
-profile = "youtube_shorts"
-clips = [
-  { start = "00:05:30", end = "00:06:00" },
-  { start = "00:12:15", end = "00:12:45" }
-]
-
-[[jobs]]
-input = "interview.mov"
-profile = "twitter"
-auto_detect = true
-```
-
-**Why NOT JSON:**
-- No comments for documentation
-- Verbose for nested structures
-- Human-editing prone to syntax errors (trailing commas, quotes)
-
-**Why NOT YAML:**
-- Implicit typing causes bugs (`no` interpreted as boolean false)
-- Indentation-sensitive breaks with copy-paste
-- Complex specification (anchors, multiline strings) → parsing inconsistencies
-
-**Sources:**
-- [JSON vs YAML vs TOML configuration format comparison 2026](https://dev.to/jsontoall_tools/json-vs-yaml-vs-toml-which-configuration-format-should-you-use-in-2026-1hlb)
-- [TOML vs YAML vs JSON complete comparison](https://www.datafmt.com/en/blog/en-yaml-json-toml-comparison)
-
-### Alternative: Job Queue (Consider for Phase 2+)
-
-For high-volume batch processing (100+ videos), consider:
-
-| Library | Purpose | When to Add |
-|---------|---------|-------------|
-| SQLite | Persistent job queue | If batch jobs exceed memory (1000+ videos) |
-| std/asyncdispatch | Parallel processing | If CPU-bound operations dominate |
-
-**Recommendation for v1.2:** Start with simple TOML parsing. Add queue if usage demands it.
-
-## Chapter Detection
-
-### Scene Boundary Detection (No New Dependencies)
-
-**Algorithm:** Histogram-based scene change detection using FFmpeg filters.
-
-**Implementation:**
-
-| Component | Purpose | Status |
-|-----------|---------|--------|
-| FFmpeg select filter | Frame-level scene detection | Already available in FFmpeg 8.0 |
-| FFmpeg scdet filter | Scene change score calculation | Built-in filter |
-| FFmpeg metadata | Extract scene timestamps | Built-in capability |
-
-**Detection pipeline (no new libs):**
-```bash
-# Extract scene change scores with FFmpeg
-ffmpeg -i input.mp4 \
-  -vf "scdet=threshold=0.4:sc_pass=1,metadata=print:file=scenes.txt" \
-  -f null -
-
-# Parse scenes.txt to find chapter boundaries
-# Implementation in Nim using existing FFmpeg bindings
-```
-
-**Alternative: ML-based segmentation (Phase 3+):**
-
-| Approach | Accuracy | Complexity | Recommendation |
-|----------|----------|------------|----------------|
-| Histogram diff (scdet) | Good for hard cuts | Low | **Use for v1.2** |
-| Transformer (TELNet) | Better for soft transitions | High (requires PyTorch model) | Defer to Phase 3+ |
-| ONNX model inference | Moderate accuracy | Medium (needs trained model) | Consider for Phase 2 |
-
-**Why defer ML-based segmentation:**
-- Requires training data or pretrained model (TELNet not widely available)
-- ONNX Runtime already integrated, but no validated chapter detection model
-- FFmpeg scdet sufficient for 80% of use cases (talking head videos, clear scene cuts)
-
-**Performance:**
-- Scene detection: Real-time (1x video speed) with scdet filter
-- Memory overhead: Negligible (scores stored in metadata)
-
-**Sources:**
-- [Video Scene Detection Using Transformer Encoding Linker Network](https://www.mdpi.com/1424-8220/23/16/7050)
-- [Video segmentation methods and challenges](https://dagshub.com/blog/video-segmentation-methods-challenges-and-applications/)
-
-### Chapter Marker Formats
-
-**No new dependencies.** Extend existing export modules:
-
-| Format | File | Status |
-|--------|------|--------|
-| MP4 chapters | Native metadata | FFmpeg -metadata flag |
-| YouTube chapters | Description timestamps | Text formatting |
-| FCPXML markers | XML export | Extend src/exports/fcp11.nim |
-| WebVTT chapters | VTT cues | Extend subtitle export |
-
-**Implementation pattern:**
-```nim
-# Add to src/exports/chapters.nim
-proc exportYouTubeChapters(scenes: seq[SceneInfo], title: string): string =
-  result = ""
-  for i, scene in scenes:
-    let timestamp = formatTimestamp(scene.startMs)  # "0:05:30"
-    let chapterTitle = scene.title or &"Chapter {i+1}"
-    result.add(&"{timestamp} {chapterTitle}\n")
-```
-
-## Preview Generation (Already Implemented)
-
-**Status:** `src/render/previews.nim` already exists with comprehensive functionality.
-
-**No new dependencies needed.** Existing features:
-- Contact sheet generation (FFmpeg tile filter)
-- Best frame thumbnails (FFmpeg thumbnail filter)
-- Video snippets (FFmpeg segment extraction)
-- Side-by-side comparison (FFmpeg hstack filter)
-
-**Enhancement for v1.2 (optional):**
-- Parallel preview generation (use std/threadpool)
-- Progressive JPEG for faster loading (FFmpeg -pix_fmt yuvj420p)
-
-## Installation & Build Integration
-
-### Updated Dependencies
+| Category | Recommended | Alternative | Why Not |
+|----------|-------------|-------------|---------|
+| Brand steps | In-process libavfilter (new helper) | Build a curated `ffmpeg` CLI beside the binary (`--disable-ffplay --disable-ffprobe`) | Cheaper and fixes all ~20 call sites, but the user asked for in-process. Keep as the fallback (see A). |
+| Caption burn | libass via `ass` filter | `drawtext` | Does not render the ASS that `captions.nim` produces (karaoke/styles). |
+| GPU free-memory probe | `nvidia-smi` query (already shelled) | NVML dynamic load | Extra loader path and platform code for one integer. |
+| Face embedder model | Pinned onnx/models ArcFace R100 | InsightFace MobileFaceNet / R50 | Smaller and faster, but license is unresolved and I/O names differ. |
+| Landmark alignment | Pure Nim similarity warp | OpenCV `warpAffine` | OpenCV is not linked on Windows (`setupMLPackages`). |
+| OOM handling | Reuse `recoverFromFailure` chain | Parse ORT error text | ORT documents no OOM error code. Text matching is fragile. |
+
+## What NOT to add
+
+- **No Node/Python anywhere** (project constraint). In particular do not shell to Python for ArcFace alignment, and do not use `nimpy` for this (it is in `requires` already, but not for core runtime).
+- **No OpenCV, NVML, onnxruntime-extensions, TensorRT or DirectML** for these fixes.
+- **No new ORT build.** Keep downloading pinned official 1.30.1 assets (`nimble fetchort`). `gpu_mem_limit`, `arena_extend_strategy` and `cudnn_conv_use_max_workspace` all exist in it.
+- **No fontconfig** unless the Linux no-provider check (A) fails.
+- **No per-worker ArcFace on CUDA** in batch, and no `enable_cuda_graph` (preview feature, forbids multi-threaded `Run()`).
+- **No second filtergraph policy.** Reuse `videocodec.nim` for encoder choice.
+
+## Installation / build
 
 ```bash
-# honeyclip.nimble additions
-requires "nim-toml >= 0.3.0"
+# Rebuild FFmpeg after editing honeyclip.nimble (filters, zlib, libass + deps)
+nimble cleanff && nimble makeff     # 1-2 hours; Windows needs the same MinGW path as before
+nimble makeml                       # unchanged
+nimble fetchort                     # unchanged: ORT 1.30.1, sha256-pinned
+nimble make
 
-# Build flags (Linux GPU support)
-when defined(linux) and getEnv("ENABLE_CUDA").len > 0:
-  opencvBuildArgs.add("-DWITH_CUDA=ON")
-  opencvBuildArgs.add("-DCUDA_ARCH_BIN=7.5,8.0,8.6,8.9,9.0")
-  flags &= "-d:enable_cuda_vision "  # New flag for GPU face detection
-
-# Build flags (macOS CoreML support - optional)
-when defined(macosx):
-  onnxBuildArgs.add("--use_coreml")  # Enable CoreML EP
-  flags &= "-d:enable_coreml "
+# Verify the build has what v2.1 needs (add as a unit test using avfilter_get_by_name / avcodec_find_decoder_by_name):
+#   filters: overlay colorchannelmixer concat fps setsar ass
+#   decoder: png      (needs CONFIG_ZLIB 1)
+#   config : CONFIG_LIBASS 1
 ```
 
-### Feature Detection at Runtime
+No new Nimble dependencies are expected.
 
-**Pattern (already used in codebase):**
-```nim
-# src/gpu.nim (new module)
-proc detectGPUCapabilities*(): GPUInfo =
-  result.cudaAvailable = false
-  result.metalAvailable = false
-  result.coremlAvailable = false
+## Confidence
 
-  when defined(linux) and defined(enable_cuda_vision):
-    # Check for CUDA device at runtime
-    let (output, code) = execCmdEx("nvidia-smi -L")
-    result.cudaAvailable = (code == 0 and "GPU" in output)
+| Claim | Confidence | Basis |
+|-------|------------|-------|
+| Current build lacks `overlay/concat/ass/...`, libass, zlib/PNG; `--disable-programs` | HIGH | Read `honeyclip.nimble`, local `config.h`, `filter_list.c`, `codec_list.c`. |
+| CUDA option keys and semantics (`gpu_mem_limit`, `arena_extend_strategy`, `cudnn_conv_use_max_workspace` default 1 since 1.14) | HIGH | Official ORT CUDA EP page. |
+| `memory.enable_memory_arena_shrinkage` exact key | LOW-MEDIUM | Docs describe the feature, but the key string was not on the fetched page. Verify in the pinned header. |
+| Suggested MiB budgets | LOW | Not measured. UAT item. |
+| libass 0.17.5, HarfBuzz 15.2.0, FriBidi 1.0.18, FreeType 2.15.0 are current | MEDIUM-HIGH | GitHub API and savannah index, 2026-12-15. Compatibility with FFmpeg 8.0.1 and MinGW not yet built. |
+| libass works with `fontsdir` and no font provider on Linux | MEDIUM | Standard libass behavior, not tested here. |
+| InsightFace weights non-commercial | LOW-MEDIUM | Common knowledge, not re-verified. Do not rely on it without checking. |
 
-  when defined(macosx) and defined(enable_coreml):
-    # CoreML always available on macOS 10.15+
-    result.coremlAvailable = true
+## Sources
 
-  if not result.cudaAvailable and not result.coremlAvailable:
-    log.warn("GPU acceleration disabled - no compatible device found")
-```
-
-**Graceful degradation:**
-- Always provide CPU fallback
-- Warn user if GPU requested but unavailable
-- Document GPU requirements clearly (PITFALLS.md warning #8)
-
-## Build Size Impact
-
-**Estimated additions:**
-
-| Component | Size Impact | Mitigation |
-|-----------|-------------|------------|
-| nim-toml library | +50 KB compiled | Negligible (text parsing) |
-| CUDA libraries | +0 KB | Already linked for whisper |
-| OpenCV CUDA module | +2-3 MB | Only on Linux GPU builds with flag |
-| CoreML EP | +500 KB | Only on macOS builds |
-
-**Total impact: ~3 MB on GPU-enabled builds, ~50 KB on CPU-only builds.**
-
-**Size budget compliance:**
-- v1.1 binary: ~25 MB (Linux), ~20 MB (macOS)
-- v1.2 binary: ~28 MB (Linux GPU), ~25 MB (Linux CPU), ~20.5 MB (macOS)
-- **Within acceptable limits** (GPU builds are opt-in)
-
-## Risk Assessment
-
-| Component | Risk | Mitigation |
-|-----------|------|------------|
-| CUDA availability | Medium (Linux-only, requires NVIDIA GPU) | Detect at runtime, graceful CPU fallback |
-| OpenCV CUDA build | Medium (complex build, architecture-specific) | Follow existing whisper.cpp CUDA pattern |
-| TOML parsing | Low (mature library) | Extensive test coverage for config parsing |
-| Memory optimization | Low (application-level changes) | Profile with valgrind on 4K test videos |
-| Chapter detection | Low (FFmpeg built-in filter) | Validate against hand-labeled test videos |
-
-## Testing Strategy
-
-**GPU acceleration:**
-- CI: Linux runner with CUDA 12.8 (already exists for whisper)
-- Unit tests: CPU fallback on all platforms
-- Integration tests: Compare GPU vs CPU results (should match within tolerance)
-
-**Memory optimization:**
-- Benchmark: Process 4K 10-minute video, measure peak RSS
-- Target: <500 MB peak memory (vs ~2.5 GB naive approach)
-- Tools: `/usr/bin/time -v` on Linux, `instruments` on macOS
-
-**Batch processing:**
-- Unit tests: TOML parsing with invalid/malformed configs
-- Integration tests: Process 10-video batch job with mixed profiles
-- Validation: Each output matches single-video processing
-
-**Chapter detection:**
-- Golden dataset: 5 test videos with hand-labeled scene boundaries
-- Accuracy target: >90% precision/recall for hard cuts
-- Edge cases: Slow fades, flash cuts, static scenes
-
-## Summary
-
-**Stack additions for v1.2:**
-
-✅ **GPU Acceleration:**
-- CUDA 12.8 (already integrated) + OpenCV CUDA module (build flag)
-- CoreML EP (rebuild ONNX Runtime with flag on macOS)
-- NO new major dependencies
-
-✅ **4K Memory Optimization:**
-- Use existing FFmpeg streaming + frame-at-a-time processing
-- Downsample frames before ML processing
-- NO new dependencies
-
-✅ **Batch Processing:**
-- Add nim-toml (50 KB dependency)
-- TOML configuration format for human-editable batch templates
-
-✅ **Chapter Detection:**
-- FFmpeg scdet filter (already available)
-- Extend existing export modules for chapter markers
-- NO new dependencies
-
-✅ **Preview Generation:**
-- Already implemented in src/render/previews.nim
-- Optional enhancement: parallel generation with std/threadpool
-
-**Total new dependencies: 1 (nim-toml)**
-**Binary size impact: +3 MB (GPU builds only), +50 KB (CPU builds)**
-**Build complexity: Low (mostly configuration flags, not new libraries)**
-
-## Next Steps for Roadmap
-
-Based on this stack research:
-
-**Phase 1: GPU Foundation**
-- Add OpenCV CUDA build flags (Linux only)
-- Implement GPU capability detection
-- Write CPU fallback paths
-
-**Phase 2: Memory-Efficient 4K**
-- Implement downsampled face detection
-- Add sparse sampling (1 FPS) for long videos
-- Profile memory usage on 4K test videos
-
-**Phase 3: Batch Processing**
-- Integrate nim-toml parser
-- Design batch configuration schema
-- Implement job execution engine
-
-**Phase 4: Chapter Detection**
-- Wrap FFmpeg scdet filter in Nim API
-- Implement chapter marker export formats
-- Validate accuracy on test dataset
+- `C:\Users\Preston\git\honeyclip\honeyclip.nimble`, `src/ml/onnx.nim`, `src/ml/detector.nim`, `src/analyze/faces.nim`, `src/tracking/{tracker,embeddings}.nim`, `src/brand/{watermark,concat}.nim`, `src/batch/{brandsteps,exec}.nim`, `src/render/captions.nim`, `src/util/exe.nim`, `src/ffmpeg.nim`, `ffmpeg_sources/ffmpeg/{config.h,libavfilter/filter_list.c,libavcodec/codec_list.c}` (HIGH)
+- ONNX Runtime CUDA EP options: https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html (HIGH)
+- ONNX Runtime C API / arena shrinkage: https://onnxruntime.ai/docs/get-started/with-c.html (MEDIUM)
+- libass releases: https://github.com/libass/libass/releases (0.17.5, 2026-06-24) (HIGH)
+- HarfBuzz / FriBidi releases via GitHub API; FreeType index https://download.savannah.gnu.org/releases/freetype/ (MEDIUM-HIGH)

@@ -1,581 +1,189 @@
-# Architecture Integration Patterns
+# Architecture Patterns: v2.1 Hardening Integration
 
-**Milestone:** v1.2 Workflow & Performance
-**Domain:** Batch processing, chapter detection, preview generation, GPU acceleration, 4K optimization
-**Researched:** 2026-02-05
-**Confidence:** HIGH
+**Domain:** Nim CLI (honeyclip): closing v2.0 debt, no new features
+**Researched:** 2026-12-15
+**Overall confidence:** HIGH for call paths and file:line facts (read from source). MEDIUM for the libass/filter build cost and ArcFace runtime cost (not built or measured).
 
-## Executive Summary
+All line numbers are against master at a2c47262.
 
-The v1.2 features integrate cleanly with honeyclip's existing pipeline architecture. Batch processing wraps the existing single-file workflow with job queue management. Chapter detection extends the transcript/engagement analyzer pattern with topic segmentation. Preview generation already exists and needs only batch support. GPU acceleration extends ML modules (face detection) with CUDA backend selection. 4K memory optimization touches the frame decoding loop in av.nim and analyzer buffering.
+## Headline findings (they change the plan)
 
-**Key integration pattern:** All new features extend existing components rather than creating parallel systems. Batch processing orchestrates, chapter detection analyzes, preview generation renders, GPU acceleration accelerates, and 4K optimization reduces memory footprint—but all operate within the established pipeline stages (decode → analyze → timeline → render).
+1. **The in-tree FFmpeg is libraries only, with 9 video filters.** `honeyclip.nimble:1176` passes `--disable-programs` (no `ffmpeg` binary) and `:1185-1186` `--disable-filters --enable-filter=...`. The generated `ffmpeg_sources/ffmpeg/libavfilter/filter_list.c` contains only `format, gblur, pad, scale, buffer, buffersink` plus a few audio filters (`aformat, aresample, anull, anullsrc, atempo, volume, loudnorm, ...`) and `whisper`. Brand steps need `overlay`, `colorchannelmixer`, `concat`, `setsar`, `fps` and the `ass` filter. None are built. `config.h` has `CONFIG_LIBASS 0` and `CONFIG_LIBFREETYPE 0`. "Use the built-in FFmpeg" is therefore a **build change plus a new in-process module**, not a call-site swap.
+2. **Captions also use external ffmpeg indirectly.** The brand caption step runs `honeyclip caption burn` as a subprocess (`src/batch/brandsteps.nim:158`), which calls `burnCaptionsCaptured` (`src/render/captions.nim:483-498`) with `ffmpegBin()` as a default argument. Fixing only `brandsteps.nim:187` and `:225` leaves captions on PATH ffmpeg. `caption burn` is also user-facing (`src/cmds/caption.nim:263`).
+3. **`FaceTracker.updateTracks` cannot be called from the face pipeline as written.** It takes `seq[FaceRect]` plus a `ptr AVFrame` (`src/tracking/tracker.nim:62-63`). `faces()` (`src/analyze/faces.nim:588`) detects on pooled raw BGR slots (`slotData(q, idx)`, `:710-716`), produces `FaceDetection`, and releases the slot at `:734`. No AVFrame exists, and the slot is gone after `release`. Embeddings must be computed **inside the detection loop, before `release(q, idx)`**.
+4. **"Sharing" a CUDA session across `-j` workers is impossible.** Batch workers are malebolgia threads that each spawn a **subprocess** (`src/batch/runner.nim:121`, `:125`, `:179-194`). Each `honeyclip engage` process opens its own ORT env and session. The only available levers are **capping** concurrent GPU engage steps and **falling back to CPU** for the rest.
+5. **The batch engage pre-step never passes `--gpu`.** `engageArgs` (`runner.nim:45-50`) emits only `--no-faces` and `--no-transcript`, so batch always runs `auto`. `BatchTemplate` has no gpu field (`src/batch/templates.nim:53-71`).
 
-## Recommended Architecture
-
-### High-Level Integration Map
+## Existing architecture relevant to v2.1
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                     NEW: Batch Orchestrator                     │
-│  (src/batch.nim - job queue, progress aggregation, CLI wrapper) │
-└──────────────────────┬──────────────────────────────────────────┘
-                       │ spawns per-file →
-                       ↓
-┌─────────────────────────────────────────────────────────────────┐
-│                   EXISTING: Single File Pipeline                │
-├─────────────────────────────────────────────────────────────────┤
-│  1. Decode (av.nim)  ← NEW: 4K frame buffer optimization        │
-│  2. Analyze (analyze/*) ← NEW: chapter detection, GPU accel     │
-│  3. Timeline (timeline.nim)                                     │
-│  4. Render (render/*)  ← EXISTING: preview generation           │
-│  5. Export (exports/*)                                          │
-└─────────────────────────────────────────────────────────────────┘
+honeyclip batch DIR -t T.toml -j N          src/cmds/batch.nim:115 main
+  parseBatchArgs (:29) -> loadTemplate (templates.nim:204) -> validateAll (validate.nim:205)
+  runBatch (runner.nim:196)  --> malebolgia master, N workerLoop threads (runner.nim:179, :274-277)
+      processOneFile (runner.nim:98) per file, in a worker thread:
+        1. runCaptured(exe, engageArgs)   -> subprocess `honeyclip engage ... -q -o X.engage.json`   (:121)
+        2. runCaptured(exe, editorArgs)   -> subprocess `honeyclip <toArgs> -o work --engage ...`    (:125)
+        3. runBrandSteps(work, brand, BrandCtx{exePath, ffmpeg=ffmpegBin()})                         (:135)
+             captions : subprocess `honeyclip transcript` + `honeyclip caption burn` -> ffmpegBin()  (brandsteps.nim:146,158)
+             watermark: subprocess ffmpeg -filter_complex buildWatermarkGraph                        (:187)
+             intro/outro: subprocess ffmpeg -filter_complex buildJoinGraph                           (:225)
+        4. replaceOutput (brandsteps.nim:46) -> final name
+
+honeyclip engage / reframe / clips / chapters / broll / analyze   (all take --gpu, parseGpuChoice backend.nim:38)
+  analyzeEngagement (analyze/engagement.nim:280) -> faces() (analyze/faces.nim:588)
+  reframe (cmds/reframe.nim:216) -> faces() directly
+
+faces():
+  openFaceDetector(params.gpu)  (faces.nim:616; ml/detector.nim:238)
+    resolveBackend (ml/backend.nim:76) with real probes (detector.nim:73)
+    -> newYuNetDetector -> loadModelWithProviders(env, model, backend)   (ml/yunet.nim:18; ml/onnx.nim:360)
+  decode thread (decodeWorker faces.nim:439) -> filter graph scale/format(bgr24) -> pooled slots (framequeue.nim)
+  main thread: detectFaces(det, slotData...) (faces.nim:710) -> consensus -> FrameFaces -> cache
+  error surface: ORT Run failure -> checkOrt (onnx.nim:248) raises OrtError("ONNX Runtime error: ...")
+     -> yunet.detect propagates -> faces.nim:719 `except CatchableError` -> recoverFromFailure (detector.nim:203)
+        explicit --gpu cuda|coreml: returns false -> fatalMsg "--gpu cuda face detection failed mid-run: ..." -> error (faces.nim:723-725, :772)
+        auto/cpu: YuNet(accel) -> YuNet(CPU) -> libfacedetection; notices are printed
 ```
 
-### Component Integration Points
+Face coordinates: `faces()` returns boxes in the **scaled detection frame** (`targetHeight` 480; `scaledW/scaledH` at `faces.nim:657-658`). `reframe.nim:330-338` uses them directly against `sourceWidth/sourceHeight` with no rescale. Verify this against a 1080p/4K clip in the reframe phase. It may be a latent v1.0/v2.0 defect, and it is the same coordinate space ArcFace crops will use (consistent inside `faces()`, wrong in the reframe consumer). **Confidence: MEDIUM** (read, not run).
 
-| New Feature | Integration Point | New vs Modified | Priority |
-|-------------|------------------|-----------------|----------|
-| Batch processing | Wraps main() with job queue | NEW: src/batch.nim, MODIFIED: src/main.nim (entry point detection) | HIGH (user value) |
-| Chapter detection | Analyzer following audio.nim pattern | NEW: src/analyze/chapters.nim, NEW: src/cmds/chapters.nim | MEDIUM (builds on transcript) |
-| Preview generation | **Already implemented!** | EXISTING: src/render/previews.nim (add batch wrapper) | MEDIUM (enhancement) |
-| GPU acceleration | ML backend selection in existing modules | MODIFIED: src/ml/facedetect.nim, MODIFIED: build system | LOW (optional perf) |
-| 4K memory optimization | Frame buffer management in decode loop | MODIFIED: src/av.nim (decode iterator), MODIFIED: analyze/* (buffering) | MEDIUM (enables 4K) |
+ArcFace pieces that already exist:
+- `FaceEmbedder`, `initEmbedder(modelPath, backend)`, `resolveArcfaceModel(arg)` (`tracking/embeddings.nim:12`, `:29`, `:51`)
+- `ArcFaceSpec` (`ml/modelcache.nim:30`)
+- `FaceTracker`, `newTracker(modelPath, maxAge, minHits, backend)` (`tracking/tracker.nim:30`)
+- Kalman, Hungarian and `computeCostMatrix` (`tracking/kalman.nim`, `assignment.nim`)
+- unused `TrackedFace` (`tracking/types.nim:24`)
+- `reframe --arcface` parse and notice (`cmds/reframe.nim:55`, `:105`, `:152`, `:220-225`)
 
-## Component Details
+Two defects in the embedder will bite once it is wired:
+- `extractEmbedding` swallows every error and returns `@[]` (`embeddings.nim:181-186`). A CUDA OOM silently degrades to IoU-only tracking with no notice.
+- `initEmbedder` creates its own `initOrtEnv` (`embeddings.nim:43`) instead of `sharedOrtEnv()` (`detector.nim:40`).
 
-### 1. Batch Processing (NEW: src/batch.nim)
+## Recommended integration, per work item
 
-**Purpose:** Process multiple videos sequentially or in parallel without restarting the binary for each file.
+### WI-1: ArcFace re-identification (tracker wired into faces(), consumed by reframe)
 
-**Integration pattern:** Producer-consumer model where batch orchestrator produces jobs, worker pool consumes via FFmpeg pipeline.
+**Data flow change** (per sampled frame, inside the `popBlocking` loop):
 
-```nim
-# src/batch.nim
-type
-  BatchJob* = object
-    inputPath*: string
-    outputPath*: string
-    args*: mainArgs  # Reuse existing args type
-    status*: JobStatus
-    startTime*: Time
-    endTime*: Time
-    error*: string
-
-  JobQueue* = object
-    jobs*: seq[BatchJob]
-    maxWorkers*: int
-    activeJobs*: int
-    completed*: int
-    failed*: int
-
-proc processBatch*(inputPaths: seq[string], args: mainArgs,
-                   maxWorkers: int = 4): BatchResult
+```
+slot BGR bytes + stable FaceDetection[] (scaled coords)
+   -> toFaceRects                                   (new converter)
+   -> tracker.updateTracks(rects, BgrView(slot))    (new overload, see below)
+        embedder.extractEmbedding on the same slot, same backend as detector
+   -> tracker.lastDetTrack[i] = track id or -1      (new field)
+   -> FaceDetection.trackId = id                    (new field)
+release(q, idx)
+FrameFaces -> facecache (CachedFace.trackId)  -> reframe
 ```
 
-**How it works:**
-1. Parse batch input (glob pattern, directory, or file list)
-2. Create JobQueue with one BatchJob per file
-3. Spawn worker pool (threads or processes) calling existing `editMedia(args)` per job
-4. Aggregate progress bars (show per-file + overall progress)
-5. Generate batch summary report (successes, failures, total time)
+| File | Change | Notes |
+|------|--------|-------|
+| `src/tracking/tracker.nim` | **Modify** | Add `BgrView = object (data: ptr uint8, stride, width, height)`. Add `updateTracks(tracker, dets, view: BgrView)` as the real implementation (lines 94-109 take stride and size from the view). Keep the `ptr AVFrame` overload as a thin wrapper so `tests/unit.nim:3703-3990` still pass. Add `lastDetTrack: seq[int]`, filled in steps 5 and 6 (`:125-169`). Replace the swallowed errors: on `EmbeddingError` set `embedder = none`, set `embedderError`, continue IoU-only. |
+| `src/tracking/embeddings.nim` | **Modify** | `extractEmbedding` raises `EmbeddingError` on `OrtError` instead of `@[]` (`:181-186`), and returns `@[]` only for an invalid crop. Use `sharedOrtEnv()`. Optionally pass YuNet landmarks for aligned crops (see pitfalls). |
+| `src/analyze/faces.nim` | **Modify** | `FaceDetection.trackId*: int` (`:28`, default -1). `FaceAnalysisParams.arcface*: string` (model path, "" = off) (`:507`). Build the tracker after `openFaceDetector` (`:616`), using `lastBackendDecision()` (`detector.nim:50`): ArcFace backend = detector backend when `useOnnx`, else skip with a notice. Call `updateTracks` between `getStableFaces` (`:745`) and `release` (`:734`). That means moving `release` after consensus, or copying the stable list before release. Pass `arcfaceId` into `toCacheArgs` (`:521`) **only when enabled**, so existing caches stay valid. |
+| `src/facecache.nim` | **Modify** | `CachedFace.trackId: int16` (`:13`). Bump `FACE_CACHE_VERSION`. Update `toCachedFace` and `toFaceDetection` (`faces.nim:532-555`). |
+| `src/cmds/reframe.nim` | **Modify** | Replace the notice (`:220-225`) with `resolveArcfaceModel(arcfacePath)` (download only for `auto`, per D-20) and set `faceParams.arcface`. In the face-selection loop (`:316-354`), follow the previously chosen `trackId` while it is present (hysteresis of at least the existing 0.5 s `debounceThreshold`), and fall back to largest-face only when the followed track is gone. Today `lastTrackId` is hard-coded to 0 (`:352`). |
+| `src/ml/detector.nim` | **Modify (small)** | Expose a `backendForEmbedder(det)` helper (or reuse `lastBackendDecision`). The comment at `:100-102` already says reframe reads `useOnnx` to place ArcFace. |
+| `tests/unit.nim`, `tests/ml/` | **Modify/new** | Tracker tests with a fake embedder. A real-model check stays gated behind `HONEYCLIP_ARCFACE_MODEL`. |
 
-**Integration with existing code:**
-- **src/main.nim**: Detect batch mode via `--batch` flag or multiple positional args, delegate to `batch.processBatch()`
-- **Reuses existing pipeline**: Each worker calls `editMedia(args)` from edit.nim with different input path
-- **No changes to analyzers**: Audio, motion, engagement analyzers don't know they're in batch mode
-- **Cache benefits batch**: First video caches engagement analysis, subsequent videos reuse if same timebase
+**Why track inside `faces()` rather than in reframe:** the pixels exist only there. The alternative is storing embeddings in the cache (512 floats per face per sampled frame, large and a version bump anyway). Storing a track id costs 2 bytes.
 
-**Research validation:**
-Per [Automated Video Processing with FFmpeg and Docker](https://img.ly/blog/building-a-production-ready-batch-video-processing-server-with-ffmpeg/), Docker-based batch video processing uses producer-consumer model with FastAPI layer producing jobs and async workers consuming. For CLI tools, simpler approach: sequential processing with optional parallel workers (controlled by `--concurrent N` flag).
+**Tracker tuning:** `maxAge = 90` and `minHits = 3` (`tracker.nim:30`) assume about 30 fps frames. `faces()` samples 1-5 fps, so pass sample-domain values (for example maxAge 6-15 samples), and check that the Kalman `predict` dt is not frame-rate dependent.
 
-FFmpeg itself doesn't have built-in batch processing—tools wrap it. Honeyclip follows this pattern: `batch.nim` wraps the existing single-file `editMedia()` call.
+**Cost control:** the cheap path skips embedding when there is exactly one detection and one live track with IoU above `iouThreshold`, and refreshes the embedding about every 2 s. Do not run ResNet100 on every face of every sample on CPU. Confidence: MEDIUM (no measurement).
 
-**Build order:** Phase 1 (lowest risk, highest user value)
+### WI-2: Batch GPU backend, session cap, OOM fallback
 
-### 2. Chapter Detection (NEW: src/analyze/chapters.nim)
+| File | Change | Notes |
+|------|--------|-------|
+| `src/batch/templates.nim` | **Modify** | `gpu*: string` in `BatchTemplate` (`:53`). Empty means unset (toml_serialization ignores Nim defaults, see `applyBrandDefaults` `:185`). Optional `gpuSessions*: int`. **Not** in `toArgs` (that is edit-only, `:236`). |
+| `src/batch/validate.nim` | **Modify** | In `validateEditorFields`/`validateAll` (`:205`): `parseGpuChoice` (ValueError becomes a Problem). Warn "gpu has no effect without engage" or with `noFaces` (mirrors `:185-188`). |
+| `src/cmds/batch.nim` | **Modify** | `--gpu X` in `parseBatchArgs` (`:29`, `UsageText :16`) and `BatchArgs.gpu`. Precedence: flag, then template, then `HONEYCLIP_GPU` env, then auto. Copy into `BatchConfig` (`:193`). Show the resolved backend in `planSteps` (`:78`) so `--check` documents it. |
+| `src/batch/gpugate.nim` | **New** | Concurrency gate for GPU engage steps. `Atomic[int]` counter plus `tryAcquire/release`, allocated in `SharedCtx` (it already holds an `Atomic`, `runner.nim:159`). Default capacity: `HONEYCLIP_BATCH_GPU_SESSIONS`, then template `gpuSessions`, then derived from free VRAM (`nvidia-smi --query-gpu=memory.free`, same direct-exec pattern as `detector.nim:59-71`) divided by 1.5 GB, clamped to [1, workers]; 1 if the probe fails. Pure and testable with an injected probe. |
+| `src/batch/runner.nim` | **Modify** | `engageArgs(input, tmpl, gpu = "")` appends `--gpu <x>` (default keeps current callers and `tests/batch/t_runner.nim` valid). In `processOneFile` (`:98`): ask the gate for a GPU slot; on denial under `auto`, run `--gpu cpu` for that file and add a `notice`; release in `finally`. If the engage step fails and the output contains `GpuFailureMarker`, retry **once** with `--gpu cpu` and record a notice (`BatchResult.notice` `:37` is already surfaced by `fileDone`, `:193`). |
+| `src/ml/backend.nim` | **Modify (tiny)** | `const GpuFailureMarker = "[gpu-fail]"` (or reuse the existing phrase). Emit it in `faces.nim:723-726` and in the `BackendUnavailable` messages (`detector.nim:151,171`). The parent matches a stable token, not prose. |
 
-**Purpose:** Segment video into semantic chapters based on transcript topic boundaries.
+Semantics to decide (flag in the roadmap): D-04 says an explicit `--gpu cuda` that fails is an error. For **batch**, a failed file is far more costly than one run on CPU, so the recommendation is: batch treats `cuda`/`coreml` as "prefer, retry once on CPU with a visible notice", while standalone `engage --gpu cuda` stays strict. This only changes the batch layer. Under `auto`, in-process fallback already exists (`faces.nim:719-733`), so the remaining gap is explicit backends, and a hard crash that kills the engage process (exit non-zero with no marker). To cover that, retry on any non-zero exit when the step ran with an accelerator.
 
-**Integration pattern:** Analyzer following existing audio.nim/motion.nim/engagement.nim pattern, produces seq[ChapterSegment] consumed by timeline.
+`edit --engage` reads the JSON and never touches ORT, so only the engage step needs the gate. Face cache keys exclude the gpu choice by design (`faces.nim:521-530`), so GPU and CPU runs share cache entries and a CPU retry is correct. Do **not** add gpu to `engageFresh/engageOptionsMatch` (`runner.nim:52-78`).
 
-```nim
-# src/analyze/chapters.nim
-type
-  ChapterSegment* = object
-    startMs*: int64
-    endMs*: int64
-    title*: string        # Auto-generated from transcript
-    confidence*: float32  # 0-1 confidence in boundary
+ArcFace adds a second, larger session in `reframe` only. Batch does not run reframe, so the cap needs no ArcFace accounting in v2.1.
 
-proc detectChapters*(transcript: Transcript,
-                     params: ChapterParams): seq[ChapterSegment]
+### WI-3: Brand steps on built-in FFmpeg (the large item)
+
+**Recommendation:** run brand passes **in-process through libav\***, via a new module that reuses `av.nim` for demux/decode/encode/mux and `avfilter_graph_parse_ptr` for the existing graph strings. The graph builders are already pure string functions: `buildWatermarkGraph` (`brand/watermark.nim:64`) and `buildJoinGraph` (`brand/concat.nim:16`). The cheaper fallback, building the `ffmpeg` CLI into the tree (`--enable-programs`, which `ffmpegBin()`'s `besideApp` at `util/exe.nim:28-42` already finds), is a defensible stopgap but does not meet "libav\*, not an external ffmpeg". **Confidence: HIGH that a build change is unavoidable, MEDIUM on effort.**
+
+| File | Change | Notes |
+|------|--------|-------|
+| `honeyclip.nimble:1166-1169` | **Modify** | Add `overlay,colorchannelmixer,concat,setsar,fps,trim,atrim,setpts,asetpts` (and `crop` if wanted) to `filters`. Add libass: new `Package` entries (freetype, fribidi, harfbuzz, libass) in the package list near `:48-117`, with `ffFlag --enable-libass`, plus `--enable-muxer`/encoder checks. **Windows (MinGW) build of libass and its deps is the main schedule risk**, so give it its own research flag. Also note `CONFIG_FLV_MUXER 0`, while `BrandContainers` (`util/videocodec.nim:8`) lists `.flv`: drop `.flv` from brand support or enable the muxer. |
+| `src/brand/render.nim` | **New** | `runFilterPass(inputs: seq[string], graph: string, outPath, opts)`: open N inputs with `av.open`, build one graph with named `[N:v]` inputs, feed `buffer` sources, drain `buffersink`, encode with `libx264` (crf 18, preset medium, yuv420p), or `libvpx-vp9` for `.webm`, and aac or libopus audio, per `videoEncodeArgs/audioEncodeArgs` (`videocodec.nim:17-31`), then mux with `openWrite/addStream/mux` (`av.nim:248,295,429`). Multi-input and multi-output graph building does not exist yet. `graph.nim` is a single-chain helper and `faces.nim:281` is single in/out, so this needs a new `parse_ptr` with several `AVFilterInOut`. |
+| `src/batch/brandsteps.nim` | **Modify** | Watermark (`:176-197`) and join (`:199-235`) call `runFilterPass` instead of `runCaptured(ctx.ffmpeg, ...)`. Drop `BrandCtx.ffmpeg` (`:14`). Keep per-step temp file plus `replaceOutput` semantics unchanged (WR-04). Errors from libav become `StepResult` text. Cancellation/timeout (`timeoutMs`) is lost for in-process work, so enforce it with a deadline check in the frame loop. |
+| `src/render/captions.nim` | **Modify** | `burnCaptionsCaptured` (`:483`) calls the new in-process `ass`-filter pass instead of `runCaptured(ffmpegPath, ...)`. Remove the `ffmpegPath` default argument. `caption burn` and the brand step then share one code path. |
+| `src/batch/validate.nim` | **Modify** | Replace the `ctx.ffmpeg == ""` check (`:190-194`) and the `ffmpeg` field (`:25`, `:46`) with filter probes in the style already used for whisper (`avfilter_get_by_name("whisper")`, `:45`): require `overlay`, `concat`, `ass` and so on. A stale build then says "rebuild with nimble makeff" rather than "install ffmpeg". |
+| `src/batch/runner.nim` | **Modify** | Remove `ffmpeg: ffmpegBin()` from `BrandCtx` construction (`:136`). |
+| `README`/`CLAUDE.md`, `tests/batch/t_brandsteps.nim`, `t_brand_graphs.nim` | **Modify** | Existing graph-string tests stay valid. Add pixel-level E2E (`tests/test_batch.py` already drives batch). |
+
+`transcript` (brandsteps `:146`) already uses the in-process `whisper` filter (`transcript/extract.nim:96-119`). Only `caption burn` and the two ffmpeg passes need replacing.
+
+Do **not** touch the other ffmpeg users in v2.1 (`clips.nim`, `chapters.nim`, `reframe.nim:386-415`, `render/previews.nim`, `render/proxy.nim`, `voice/*`, `audio/*`, `exportcmd.nim`). They are out of scope and still require an external ffmpeg. State this in the docs: "brand steps no longer need ffmpeg; other commands still do".
+
+### WI-4: Small fixes (independent, parallelisable)
+
+| Item | Where | Change |
+|------|-------|--------|
+| `broll -q` keeps faces | `src/cmds/broll.nim:214-215` | The 8th positional argument of `analyzeEngagement` is `useFaceDetection` (`analyze/engagement.nim:284`) and the call passes `not quietMode`. Pass `true` (or drop the argument). One-line change; add a test that `-q` still reaches `faces()` with the chosen `--gpu`. |
+| ComfyUI URL allow-list | `src/broll/provider.nim:29` (`resolveProvider`) | Call `isAllowedBaseUrl(comfyUrl)` (`http_client.nim:58`) before the `comfyui` branch (`:36`) and before `isComfyReachable` in the auto branch (`:47`). Raise `ValueError`, which `cmds/broll.nim:167-169` already turns into `error`. **Design tension:** the allow-list permits plain http only to loopback, but ComfyUI commonly runs on a LAN box over http. Decide whether to document "use https or an SSH tunnel" or add an explicit opt-in env. Do not silently loosen `isAllowedBaseUrl`. |
+| Remove `src/ml/buffer_pool.nim` | delete | No `.nim`, `.nimble` or test imports it (grep found only archived planning docs). Safe. |
+
+### WI-5: UAT verification phase
+
+No code. It consumes the other items: ArcFace on a real multi-person clip, `--gpu cuda` in batch with `-j 4`, a branded batch on a machine with **no** ffmpeg on PATH, Mac CoreML and Linux CUDA notes. A stripped-PATH E2E check was added in commit 1f8fe1a7 (fix(24) CR-01); reuse that approach for the no-ffmpeg check.
+
+## New vs modified files
+
+**New:** `src/batch/gpugate.nim`, `src/brand/render.nim`, test files for both, and libass build packages inside `honeyclip.nimble`.
+
+**Modified:** `src/tracking/{tracker,embeddings}.nim`, `src/analyze/faces.nim`, `src/facecache.nim`, `src/cmds/reframe.nim`, `src/ml/{detector,backend}.nim`, `src/batch/{templates,validate,runner,brandsteps}.nim`, `src/cmds/{batch,broll}.nim`, `src/broll/provider.nim`, `src/render/captions.nim`, `honeyclip.nimble`, `tests/unit.nim`.
+
+**Deleted:** `src/ml/buffer_pool.nim`.
+
+## Suggested build order and dependencies
+
+```
+Phase 27  Small fixes (WI-4)              no deps, quick win, de-risks the broll gpu path used by WI-2 tests
+Phase 28  Batch GPU control (WI-2)        needs only ml/backend + batch; independent of 29/30
+Phase 29  ArcFace wiring (WI-1)           needs the stable face pipeline; touches faces.nim + facecache (cache version bump)
+Phase 30  Brand steps on libav (WI-3)     largest; starts with the nimble/libass spike, then render.nim, then call sites
+Phase 31  UAT (WI-5)                      last, exercises everything
 ```
 
-**How it works:**
-1. **Input:** Transcript with word-level timestamps and sentence boundaries (already available from existing whisper integration)
-2. **Segmentation:** Apply text segmentation algorithm (sliding window + cosine similarity, or hierarchical clustering)
-3. **Title generation:** Extract keywords from segment text or use first sentence as title
-4. **Output:** seq[ChapterSegment] with timestamps and titles
-
-**Integration with existing code:**
-- **Input source:** Consumes `Transcript` from `src/transcript/types.nim` (already structured with segments and words)
-- **Called by:** New subcommand `src/cmds/chapters.nim` or integrated into `analyze` workflow
-- **Output format:** Export to YouTube chapters format (timestamp + title), EDL markers, or JSON
-- **Timeline integration:** ChapterSegment boundaries can inform clip detection boundaries (don't split clips across chapters)
-
-**Architectural pattern match:**
-```nim
-# Existing: src/analyze/audio.nim
-proc audio*(bar: Bar, container: InputContainer, path: string,
-            tb: AVRational, stream: int32): seq[float32]
-
-# New: src/analyze/chapters.nim (same signature style)
-proc chapters*(bar: Bar, transcript: Transcript,
-               params: ChapterParams): seq[ChapterSegment]
-```
-
-**Research validation:**
-Per [Chapter-Llama: Efficient Chaptering](https://openaccess.thecvf.com/content/CVPR2025/papers/Ventura_Chapter-Llama_Efficient_Chaptering_in_Hour-Long_Videos_with_LLMs_CVPR_2025_paper.pdf), recent research (2024-2026) uses LLMs (Chapter-Llama) or hierarchical text segmentation (MiniSeg on YTSeg benchmark) for video chaptering. These operate on transcripts, not raw video, which fits honeyclip's existing whisper → transcript pipeline perfectly.
-
-Local implementation strategy:
-1. **Phase 1 (MVP):** Simple sliding window with TF-IDF cosine similarity for topic shifts (no LLM required)
-2. **Phase 2 (Advanced):** Optional LLM integration via ONNX Runtime (if user provides GGUF model path) for title generation
-
-**Build order:** Phase 2 (after engagement scoring working, before GPU acceleration complexity)
-
-### 3. Preview Generation (EXISTING: src/render/previews.nim)
-
-**Status:** **Already implemented in v1.1!** Full preview generation module exists.
-
-**Current capabilities:**
-- Contact sheet generation (thumbnail grid)
-- Best frame thumbnails (histogram-based selection)
-- Video snippets (3-second start/middle/end previews)
-- Side-by-side comparison (original vs reframed)
-- Overview video (concatenated snippets)
-
-**Integration points:**
-- Used by `src/cmds/analyze.nim` for clip preview workflow
-- Uses `findFFmpegPath()` to locate build/bin/ffmpeg (prefers honeyclip's built FFmpeg)
-- Generates previews in `{video}_previews/` subdirectory
-- Burns metadata (clip rank, timestamps) into previews
-
-**What v1.2 needs to add:**
-- Batch preview generation (apply to multiple clips at once)
-- Progress reporting during preview generation (currently no progress bar)
-- Preview optimization for 4K videos (downscale before thumbnail extraction)
-
-**Modifications for batch context:**
-```nim
-# New: Batch wrapper in src/batch.nim
-proc generateBatchPreviews*(jobs: seq[BatchJob],
-                            mode: PreviewMode): seq[PreviewResult] =
-  var results: seq[PreviewResult] = @[]
-  for job in jobs:
-    # Extract clips from job.outputPath or engagement data
-    let clips = loadClipsFromEngagement(job.inputPath)
-    let result = generatePreviews(job.inputPath, clips, mode)
-    results.add(result)
-  results
-```
-
-**Research validation:**
-Per [Generating thumbnails 3.8x faster with FFmpeg seeking](https://sebi.io/posts/2024-12-21-faster-thumbnail-generation-with-ffmpeg-seeking/), input seeking (keyframe parsing) is 3.8x faster than fps filtering. The existing implementation already uses this pattern (`-ss` before `-i`).
-
-Per [Extracting Thumbnails Faster with FFmpeg](https://wistia.com/learn/marketing/faster-thumbnail-extraction-ffmpeg), I-frame extraction is most efficient (select='eq(pict_type,I)'), and the existing thumbnail filter implements histogram-based selection.
-
-**No architecture changes needed** — preview generation already structured for reuse.
-
-**Build order:** Phase 3 (enhancement of existing feature)
-
-### 4. GPU Acceleration (MODIFIED: src/ml/facedetect.nim, build system)
-
-**Purpose:** Offload face detection to CUDA-capable GPU for 3-10x speedup on ML inference.
-
-**Integration pattern:** Add GPU backend selection to existing ML modules, preserve CPU fallback.
-
-```nim
-# src/ml/facedetect.nim (modified)
-type
-  AcceleratorBackend* = enum
-    CPU, CUDA, OpenCL
-
-proc detect*(image: ptr uint8, width, height, step: int,
-             backend: AcceleratorBackend = CPU): seq[FaceRect]
-```
-
-**How it works:**
-1. **Build system** (honeyclip.nimble): Add CUDA build flags when `ENABLE_CUDA=1`
-2. **Runtime detection**: Check for CUDA availability via library probe
-3. **Backend dispatch**: Route inference calls to CUDA kernel if available, fallback to CPU
-4. **Memory management**: Pin memory for GPU transfers (cudaMallocHost), reuse buffers across frames
-
-**Integration with existing code:**
-- **ML modules**: Modify `src/ml/facedetect.nim` and `src/ml/onnx.nim` to accept backend parameter
-- **Analyzers**: `src/analyze/faces.nim` passes backend from CLI flag `--gpu` or env var `ENABLE_CUDA=1`
-- **Cache invalidation**: Cache keys include backend (cache/face_detection_cpu.bin vs cache/face_detection_cuda.bin)
-
-**Research validation:**
-Per [Hardware-Accelerated Machine Learning | Immich](https://docs.immich.app/features/ml-hardware-acceleration/), CUDA is most reliable among hardware acceleration backends for face detection. OpenCV supports CUDA acceleration via `cuda` module. ONNX Runtime supports CUDA via `CUDAExecutionProvider`.
-
-Per [Computer vision algorithms acceleration using CUDA](https://link.springer.com/article/10.1007/s10586-020-03090-6), face detection sees 1.2-13x speedup with CUDA depending on model.
-
-**Critical constraints:**
-- CUDA requires NVIDIA GPU (check via `nvidia-smi`)
-- OpenCL more portable but slower than CUDA
-- Build complexity: CUDA toolkit dependency, platform-specific compilation
-- Memory overhead: GPU memory separate from system RAM
-
-**Implementation stages:**
-1. **Phase 1:** Add CUDA backend to libfacedetection (existing C++ library has CUDA support)
-2. **Phase 2:** Add CUDA backend to ONNX Runtime inference (CUDAExecutionProvider)
-3. **Phase 3:** Add OpenCL backend for AMD/Intel GPUs (broader compatibility)
-
-**Build order:** Phase 4 (after core features working, before 4K optimization which reduces GPU load)
-
-### 5. 4K Memory Optimization (MODIFIED: src/av.nim, src/analyze/*)
-
-**Purpose:** Reduce memory footprint when processing 4K video (3840×2160 = 8.3MP per frame vs 1920×1080 = 2.1MP).
-
-**Integration pattern:** Optimize frame buffer management and analyzer downsizing without changing API contracts.
-
-**Current memory hotspots:**
-1. **Frame decoding loop** (av.nim): Allocates full-resolution frame buffers
-2. **Analyzer buffering** (analyze/audio.nim, analyze/motion.nim): Accumulates frames for batch processing
-3. **ML inference** (analyze/faces.nim): Passes full-resolution frames to face detector
-
-**Optimization strategies:**
-
-#### Strategy 1: Adaptive downscaling in analyzers
-```nim
-# src/analyze/faces.nim (modified)
-proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
-            targetWidth: int = 640): seq[FrameFaces] =
-  # Downscale to targetWidth before face detection
-  # 4K (3840×2160) → 640×360 = 14x fewer pixels
-  # Face detection accuracy impact: <5% (faces must be >32px wide)
-```
-
-**Where to apply:**
-- Face detection: Downscale to 640×360 (minimal accuracy loss, faces still >32px)
-- Motion detection: Already uses downscaling (see `analyze/motion.nim` — samples at `downsample: int = 160`)
-- Engagement scoring: Uses downscaled signals from face/motion analyzers
-
-**Memory savings:**
-- 4K frame: 3840×2160×3 bytes (RGB) = 24.9 MB
-- 640×360 frame: 640×360×3 bytes = 0.69 MB
-- **36x reduction** in memory per frame for ML analysis
-
-#### Strategy 2: Streaming decode (already implemented!)
-```nim
-# src/av.nim - decode iterator already streams frames
-iterator decode*(container: InputContainer, index: cint,
-                 codecCtx: ptr AVCodecContext, frame: ptr AVFrame): ptr AVFrame =
-  # Only one frame in memory at a time - no buffering
-  for decodedFrame in ...:
-    yield frame  # Caller processes immediately, frame reused
-```
-
-**Current architecture already optimal** — frame-by-frame decode with immediate processing. No accumulation of full-resolution frames.
-
-#### Strategy 3: Audio sample buffer limits
-```nim
-# src/analyze/audio.nim (modified AudioIterator)
-type AudioIterator = ref object
-  fifo: ptr AVAudioFifo
-  maxBufferSize: int  # Already limits buffer size
-```
-
-**Current implementation already capped** — `maxBufferSize` prevents unbounded growth. For 4K videos with high audio bitrate, consider reducing fifo size from 1024 to 512 samples.
-
-#### Strategy 4: Cache downsized analysis
-```nim
-# src/cache.nim (modified procTag)
-proc procTag(path: string, tb: AVRational, kind, args: string): string =
-  # Include downsample factor in cache key
-  let key = fmt"{name}{ext}:{modTime:x}:{tb}:{args}:downscale={downscaleFactor}"
-```
-
-**Benefit:** First pass caches face detection at 640×360, subsequent renders reuse without re-analyzing 4K frames.
-
-**Research validation:**
-Per [NVIDIA RTX Accelerates 4K AI Video Gen](https://blogs.nvidia.com/blog/rtx-ai-garage-ces-2026-open-models-video-generation/), 4K AI video generation achieves 3x faster speeds and 60% less VRAM via PyTorch-CUDA optimizations and native precision support. The same principle applies: downscale for analysis, preserve original resolution for render.
-
-Per [Buffer Count and Buffer Fill](https://www.fastpix.io/blog/buffer-count-and-buffer-fill-for-smooth-video-streaming), codec efficiency (VP9 vs H.264) affects buffering needs. Our approach: downscale before ML analysis, use original resolution for final render.
-
-**Build order:** Phase 5 (after GPU acceleration, since downscaling reduces GPU load too)
-
-## Data Flow: Existing vs New
-
-### Existing Single-File Flow
-```
-CLI args → main() → editMedia() → Pipeline
-  ↓
-  av.open(video) → decode frames
-  ↓
-  analyze/audio → seq[float32]  ← caches to disk
-  analyze/motion → seq[float32] ← caches to disk
-  analyze/engagement → EngagementTimeline ← caches to disk
-  ↓
-  timeline.initLinearTimeline() → v3 (clips)
-  ↓
-  render/video → OutputContainer
-  render/audio → OutputContainer
-  ↓
-  exports/* → .fcpxml / .edl / .json
-```
-
-### New Batch Flow
-```
-CLI args → main() → detectBatchMode()
-  ↓ if batch mode
-  batch.processBatch() → JobQueue
-  ↓ per job
-  ┌─────────────────────────────────┐
-  │ editMedia(job.args)             │ ← reuses entire existing pipeline
-  │   (same flow as single-file)    │
-  └─────────────────────────────────┘
-  ↓ aggregate
-  BatchResult → report
-```
-
-**Key insight:** Batch processing is orchestration layer, not pipeline modification.
-
-### New Chapter Detection Flow
-```
-Transcript (existing from whisper)
-  ↓
-  analyze/chapters.detectChapters()
-    → segment by topic shifts (TF-IDF cosine similarity)
-    → generate titles (keyword extraction or first sentence)
-  ↓
-  seq[ChapterSegment] → export formats
-    → YouTube chapters (00:00:00 Title)
-    → EDL markers
-    → JSON metadata
-```
-
-**Integration with existing analyzers:**
-```nim
-# In analyze command or clips command
-let transcript = extractTranscript(inputPath, model)
-let chapters = detectChapters(transcript, params)
-let clips = detectClips(timeline, chapters)  # Pass chapters as boundary hints
-```
-
-### New Preview Generation Flow (Already Exists)
-```
-Engagement timeline + clips
-  ↓
-  render/previews.generatePreviews()
-    → Contact sheet (thumbnail grid)
-    → Best frame per clip (histogram filter)
-    → Video snippets (3s start/middle/end)
-  ↓
-  {video}_previews/*.jpg, *.mp4
-```
-
-**No architectural changes needed** — already integrated into analyze command.
-
-### New GPU Acceleration Flow
-```
-Frame → analyze/faces.nim
-  ↓ check backend
-  if GPU available:
-    ml/facedetect.nim (CUDA backend)
-      → cudaMallocHost (pin memory)
-      → launch CUDA kernel
-      → cudaMemcpy results
-  else:
-    ml/facedetect.nim (CPU backend)
-      → libfacedetection CPU inference
-  ↓
-  seq[FaceRect] (same output format)
-```
-
-**Key pattern:** Backend dispatch transparent to caller. Analyzer API unchanged.
-
-### New 4K Optimization Flow
-```
-av.decode() → 4K frame (3840×2160)
-  ↓
-  if analysis (not render):
-    render/video.reformat(frame, targetWidth=640)  ← downscale
-    ↓ 640×360 frame
-  ml/facedetect.nim
-    ↓ cached result
-  else (render):
-    use full 4K frame
-```
-
-**Key pattern:** Downscale for analysis, preserve original resolution for render.
-
-## Component Boundaries
-
-| Component | Responsibility | Communicates With | New/Modified | Phase |
-|-----------|---------------|-------------------|--------------|-------|
-| **batch.nim** | Job queue, worker pool, progress aggregation | main.nim (entry), edit.nim (per-job processing) | NEW | 1 |
-| **analyze/chapters.nim** | Topic segmentation, title generation | transcript/types (input), timeline.nim (boundary hints) | NEW | 2 |
-| **render/previews.nim** | Thumbnail/snippet generation | av.nim (decode), FFmpeg CLI (encoding) | EXISTING (add batch wrapper) | 3 |
-| **ml/facedetect.nim** | Face detection with backend dispatch | av.nim (frames), analyze/faces.nim (caller) | MODIFIED (add GPU) | 4 |
-| **av.nim** | Frame decoding, format conversion | All analyzers, renderers | MODIFIED (4K downscale helper) | 5 |
-| **cache.nim** | Disk caching for expensive operations | All analyzers | MODIFIED (cache key includes downscale factor) | 5 |
-
-## Build Order & Dependencies
-
-### Phase Structure Recommendation
-
-**Phase 1: Batch Processing**
-- **Why first:** Lowest risk, highest user value. No new dependencies, pure orchestration.
-- **Dependencies:** None (wraps existing pipeline)
-- **Delivers:** Process 10 videos without manual intervention
-- **Build steps:**
-  1. Implement batch.nim (job queue, worker pool)
-  2. Modify main.nim (detect batch mode)
-  3. Add progress aggregation
-  4. Test with existing single-file pipeline (no changes to analyzers)
-
-**Phase 2: Chapter Detection**
-- **Why second:** Builds on existing transcript pipeline, enables clip boundary improvements.
-- **Dependencies:** Existing whisper.cpp integration, transcript types
-- **Delivers:** YouTube chapters, EDL markers, improved clip detection
-- **Build steps:**
-  1. Implement analyze/chapters.nim (text segmentation)
-  2. Add cmds/chapters.nim (new subcommand)
-  3. Integrate with clips command (boundary hints)
-  4. Export formats (YouTube, EDL, JSON)
-
-**Phase 3: Preview Enhancements**
-- **Why third:** Builds on existing previews.nim, adds batch support.
-- **Dependencies:** Existing render/previews.nim
-- **Delivers:** Batch preview generation, progress reporting
-- **Build steps:**
-  1. Add batch wrapper (process multiple files)
-  2. Add progress bars to preview generation
-  3. Add 4K optimization (downscale before thumbnail)
-  4. Integrate with batch command
-
-**Phase 4: GPU Acceleration**
-- **Why fourth:** Complex dependencies (CUDA toolkit), optional feature.
-- **Dependencies:** CUDA toolkit (optional), modified build system
-- **Delivers:** 3-10x speedup on face detection with NVIDIA GPU
-- **Build steps:**
-  1. Add CUDA backend to ml/facedetect.nim
-  2. Add build flags (ENABLE_CUDA=1)
-  3. Add runtime GPU detection
-  4. Add fallback to CPU if CUDA unavailable
-
-**Phase 5: 4K Memory Optimization**
-- **Why last:** Optimization, not new feature. Benefits from GPU acceleration (less memory to transfer).
-- **Dependencies:** All analyzers, av.nim
-- **Delivers:** Reduced memory footprint for 4K videos
-- **Build steps:**
-  1. Add downscale helper to av.nim
-  2. Modify analyzers (faces, motion) to request downscaled frames
-  3. Update cache keys (include downscale factor)
-  4. Benchmark memory usage (verify 36x reduction for face detection)
-
-### Dependency Graph
-```
-Phase 1 (Batch Processing)
-  ↓ no dependencies
-
-Phase 2 (Chapter Detection)
-  ↓ depends on: existing transcript pipeline
-
-Phase 3 (Preview Enhancements)
-  ↓ depends on: Phase 1 (batch wrapper), existing previews.nim
-
-Phase 4 (GPU Acceleration)
-  ↓ depends on: existing ML modules (facedetect.nim)
-
-Phase 5 (4K Optimization)
-  ↓ depends on: Phase 4 (GPU reduces memory transfer), all analyzers
-```
-
-**Critical path:** Phase 1 → Phase 2 → Phase 3 can proceed in parallel with Phase 4 → Phase 5.
-
-## Scalability Considerations
-
-| Concern | At 10 videos | At 100 videos | At 1000 videos |
-|---------|--------------|---------------|----------------|
-| **Batch processing** | Sequential (30 min) | Parallel 4 workers (2 hrs) | Parallel 16 workers + disk I/O bottleneck |
-| **Cache disk usage** | 100 MB (10×10MB) | 1 GB (100×10MB) | 10 GB → implement cache eviction (LRU, keep 100 most recent) |
-| **Preview storage** | 50 MB (10×5MB) | 500 MB | 5 GB → warn user, offer cleanup |
-| **GPU memory** | 2 GB VRAM | 2 GB VRAM (same, processes sequentially) | 2 GB VRAM (no change) |
-| **4K memory per video** | 8 GB RAM (one 4K frame + buffers) | 8 GB RAM (same, sequential) | 8 GB RAM (no change with optimization) |
-
-**Bottlenecks:**
-- **Disk I/O:** Reading 4K video at 100 Mbps = 12.5 MB/s. NVMe SSD can sustain 3000 MB/s → not bottleneck until 240 parallel workers.
-- **Cache eviction:** After 100 videos, cache directory grows to 1 GB. Implement LRU eviction (already prototyped in cache.nim — keeps 10 most recent).
-- **Preview cleanup:** Warn user when preview directories exceed 1 GB total, offer batch cleanup command.
-
-## Anti-Patterns to Avoid
-
-### Anti-Pattern 1: Batch Processing with Shared State
-**What:** Reusing decoder/encoder contexts across files without cleanup
-**Why bad:** Memory leaks, corrupted state, crashes after 10th file
-**Instead:** Each BatchJob gets isolated `editMedia()` call with fresh containers
-
-### Anti-Pattern 2: Chapter Detection without Transcript
-**What:** Implementing scene-based chaptering (detect visual transitions)
-**Why bad:** Visual scenes ≠ semantic topics. YouTube users expect topic chapters, not shot changes.
-**Instead:** Require transcript for chapter detection. Scene detection already exists for clip boundaries.
-
-### Anti-Pattern 3: GPU Acceleration without CPU Fallback
-**What:** Fail if CUDA unavailable
-**Why bad:** Users without NVIDIA GPU can't use feature
-**Instead:** Detect GPU at runtime, fallback to CPU silently
-
-### Anti-Pattern 4: 4K Downscaling for All Operations
-**What:** Downscale before rendering output
-**Why bad:** User expects 4K output, not 640×360
-**Instead:** Downscale only for analysis (face detection, motion), preserve original resolution for render
-
-### Anti-Pattern 5: Batch Processing via Shell Script
-**What:** `for video in *.mp4; do honeyclip "$video"; done`
-**Why bad:** No progress aggregation, no failure recovery, restarts binary per file (cold start overhead)
-**Instead:** Native batch support with job queue and worker pool
+Ordering reasons:
+- **28 before 29:** both edit `faces.nim` error paths. Land the `GpuFailureMarker` and the explicit-backend contract first, so the ArcFace embedder's fallback follows the same rules.
+- **29 after 27:** reframe is the only ArcFace consumer, and the coordinate-space check (above) belongs with it.
+- **30 can run in parallel with 28/29** (disjoint files, only `validate.nim` and `runner.nim` overlap with 28). Start the **filter/libass build spike in week one** because `nimble makeff` takes 1-2 hours per attempt and Windows/macOS/Linux builds all must succeed. If libass proves infeasible, fall back to captions via `drawtext` (needs freetype only) or to the `--enable-programs` stopgap for captions alone.
+- Phases 28 and 30 both change `batch/validate.nim` and `batch/runner.nim`, so serialize merges there.
+
+## Anti-patterns to avoid
+
+- **Shelling out to `ffmpegBin()` anywhere in new brand code.** The point of WI-3 is removing it. Also remove the `ffmpeg` field from `ValidateCtx` so a regression fails to compile.
+- **Opening one CUDA session per worker "by default".** Every `engage` subprocess does it (`faces.nim:616`). Gate it in the parent.
+- **Storing embeddings in the face cache.** Store the track id only.
+- **Letting `extractEmbedding` return `@[]` for runtime failures.** It hides OOM and GPU loss.
+- **Matching GPU failures by prose.** Use a marker constant.
+- **Using the `ptr AVFrame` tracker signature from `faces()`.** There is no AVFrame there.
+- **Calling log or `error` procs from the decode thread.** The existing rule (`framequeue.nim` header) still applies to any new decode work.
+
+## Scalability
+
+| Concern | `-j 1` | `-j 4` | `-j 16` |
+|---------|--------|--------|---------|
+| CUDA sessions | 1 x about 1.2 GB | gate, default from free VRAM | gate, rest run `--gpu cpu` |
+| ArcFace (reframe only) | 1 detector + 1 embedder session | n/a (not in batch) | n/a |
+| Brand pass memory | one decoded frame per input | same per worker, in process | memory per worker thread, not per subprocess: check libav allocations in the malebolgia pool (`ThreadPoolSize`, `runner.nim:243`) |
 
 ## Sources
 
-### Architecture Patterns (HIGH confidence)
-
-**Batch processing:**
-- [Automated Video Processing with FFmpeg and Docker | IMG.LY Blog](https://img.ly/blog/building-a-production-ready-batch-video-processing-server-with-ffmpeg/) — Producer-consumer model, FastAPI + async workers, profile-based templates
-- [Batch Processing Architecture | Swiftorial](https://www.swiftorial.com/swiftlessons/architecture-patterns_bkp/software-architecture-patterns/batch-processing-architecture) — Workflow orchestration, pipeline patterns
-- [Batch Architectural Design Patterns | Medium](https://medium.com/@pandeyarpit88/batch-architectural-design-patterns-and-tools-for-seamless-implementation-5a6fa1e03eb7) — Apache Airflow patterns, controller-based execution
-
-**Chapter detection:**
-- [Chapter-Llama: Efficient Chaptering | CVPR 2025](https://openaccess.thecvf.com/content/CVPR2025/papers/Ventura_Chapter-Llama_Efficient_Chaptering_in_Hour-Long_Videos_with_LLMs_CVPR_2025_paper.pdf) — LLM-based chaptering, 45.3% F1 score on VidChapters-7M
-- [From Text Segmentation to Smart Chaptering | EACL 2024](https://aclanthology.org/2024.eacl-long.25.pdf) — YTSeg benchmark, MiniSeg model, hierarchical segmentation
-- [Automatically determine video sections with AI | AssemblyAI](https://www.assemblyai.com/blog/automatically-determine-video-sections-with-ai-using-python) — Practical implementation guide
-
-**Preview generation:**
-- [Generating thumbnails 3.8x faster with FFmpeg seeking | Sebastian Aigner](https://sebi.io/posts/2024-12-21-faster-thumbnail-generation-with-ffmpeg-seeking/) — Input seeking (keyframe parsing) 3.8x faster than fps filtering
-- [Extracting Thumbnails Faster with FFmpeg | Wistia](https://wistia.com/learn/marketing/faster-thumbnail-extraction-ffmpeg) — I-frame extraction, -ss before -i optimization, 5x speedup
-- [FFmpeg Mastery: Extracting Perfect Thumbnails | Medium](https://medium.com/@sergiu.savva/ffmpeg-mastery-extracting-perfect-thumbnails-from-videos-339a4229bb32) — Quality settings (-q:v 2), thumbnail filter
-
-**GPU acceleration:**
-- [Hardware-Accelerated Machine Learning | Immich](https://docs.immich.app/features/ml-hardware-acceleration/) — CUDA vs OpenCL for face detection, CUDAExecutionProvider reliability
-- [CUDA - OpenCV](https://opencv.org/platforms/cuda/) — OpenCV CUDA module, GPU-accelerated computer vision
-- [Computer vision algorithms acceleration using CUDA | Springer](https://link.springer.com/article/10.1007/s10586-020-03090-6) — Performance analysis, 1.2-13x speedup
-
-**4K memory optimization:**
-- [NVIDIA RTX Accelerates 4K AI Video Gen | NVIDIA Blog](https://blogs.nvidia.com/blog/rtx-ai-garage-ces-2026-open-models-video-generation/) — 3x faster 4K generation, 60% less VRAM via PyTorch-CUDA optimizations
-- [Buffer Count and Buffer Fill | Fastpix](https://www.fastpix.io/blog/buffer-count-and-buffer-fill-for-smooth-video-streaming) — Codec efficiency (VP9 vs H.264), buffer size optimization
-- [Low Quality for High Quality: 2K Frames for 4K Streaming | IEEE](https://ieeexplore.ieee.org/document/9345461/) — Upscaling approach, render at lower resolution
-
-### Implementation Details (MEDIUM confidence)
-
-- FFmpeg filter documentation — Verified thumbnail filter, drawtext filter, tile filter
-- ONNX Runtime C++ API docs — Verified CUDAExecutionProvider usage
-- OpenCV CUDA module docs — Verified GPU backend selection pattern
-
----
-
-*Research completed: 2026-02-05*
-*Architecture validation: Extends existing patterns, no parallel systems required*
-*Ready for roadmap: Yes*
+- Source files read (HIGH): `src/batch/{runner,brandsteps,templates,validate,exec}.nim`, `src/cmds/{batch,reframe,broll}.nim`, `src/analyze/{faces,engagement}.nim`, `src/ml/{detector,backend,onnx,yunet,framequeue,gpu_runtime}.nim`, `src/tracking/{tracker,embeddings,types}.nim`, `src/av.nim`, `src/graph.nim`, `src/brand/{watermark,concat}.nim`, `src/render/captions.nim`, `src/util/{exe,videocodec}.nim`, `src/http_client.nim`, `src/broll/provider.nim`, `honeyclip.nimble:1166-1208`.
+- Build facts (HIGH): `ffmpeg_sources/ffmpeg/libavfilter/filter_list.c`, `config.h`, `config_components.h` from the existing local build.
+- `.planning/PROJECT.md`, `.planning/milestones/v2.0-MILESTONE-AUDIT.md`.
+- Not verified: libass/freetype/fribidi/harfbuzz build on MinGW (LOW), ArcFace R100 CPU cost per face (LOW), ComfyUI LAN usage pattern (LOW).
