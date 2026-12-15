@@ -133,7 +133,7 @@ With `--gpu auto` honeyclip tries, in order:
 3. libfacedetection, if ONNX Runtime or the model cannot be loaded. The log then says `ONNX face detector unavailable (<reason>); using libfacedetection (CPU)`;
 4. no face detection, only if libfacedetection was not built into this binary (`... and libfacedetection is not in this build; face detection is disabled`).
 
-An explicit `--gpu cuda` or `--gpu coreml` never falls back. It stops with `--gpu cuda requested but CUDA is unavailable: <reason>`.
+An explicit `--gpu cuda` or `--gpu coreml` never falls back. It stops with `--gpu cuda requested but CUDA is unavailable: <reason>`. This holds for standalone commands; `batch` retries such a file once on CPU (see [Batch templates](#batch-templates)). The `[gpu-failure]` and `[gpu-fallback]` markers on stderr are what batch reads. Measured on an RTX 3090 Ti, one CUDA session takes about 280-360 MiB of VRAM; trying ONNX Runtime arena and workspace options gave no measurable change, so none are shipped.
 
 ### Building with ML support
 
@@ -845,7 +845,7 @@ cron:
 ### Batch templates
 
 ```bash
-honeyclip batch <folder> --template t.toml [-o DIR] [-j N] [--resume] [--check] [--dry-run]
+honeyclip batch <folder> --template t.toml [-o DIR] [-j N] [--gpu BACKEND] [--gpu-workers N] [--resume] [--check] [--dry-run]
 ```
 
 A template is a TOML file applied to every video found in the folder.
@@ -858,6 +858,7 @@ whenNormal = "nil"
 engage = 50
 noFaces = false
 noTranscript = false
+gpu = "auto"           # engage face detection backend: auto, cuda, coreml, cpu
 outputFormat = "mp4"      # a video container or an NLE kind (see below)
 outputSuffix = "_edited"
 outputDir = "out"
@@ -901,6 +902,15 @@ position = "bottom"       # bottom | center | top
 - `--resume` skips finished files and retries failed ones. Files match however the input path is spelled (`vids`, `.\vids\` or an absolute path). A checkpoint made with a different template or input is ignored with a warning, and a single-file run keeps its own `.honeyclip-batch.<file name>.json`.
 - `-j N` runs exactly N files at once (up to 8).
 - There is no time limit on a step by default, so long encodes are never cut off. Set `HONEYCLIP_BATCH_STEP_TIMEOUT` to a number of minutes (for example `90`) to stop any single step (engage, edit, captions, watermark, intro/outro) that runs longer; that file then fails with `timed out after ...` and the batch moves on.
+- GPU in batch (only the `engage` pre-step uses the GPU):
+  - Backend precedence: `--gpu` > `HONEYCLIP_GPU` > template `gpu` > `auto`. An invalid value is a template problem (exit 2, and `--check` names the source). `HONEYCLIP_GPU` only affects `batch`; standalone `engage`, `reframe` and `broll` ignore it.
+  - CUDA slot cap = (free VRAM - 1024 MiB) / 768 MiB per session, read from `nvidia-smi`. It is never more than the worker count (`-j`), and it is 1 when `nvidia-smi` gives nothing. The log shows it: `[batch] GPU: cuda (from --gpu); CUDA slots 3 of 3 worker(s) (free VRAM ... MiB, reserve 1024 MiB, 768 MiB per session)`.
+  - Override the cap with `--gpu-workers N` or `HONEYCLIP_GPU_WORKERS` (0 = every file on CPU). Tune the estimate with `HONEYCLIP_GPU_RESERVE_MIB` (default 1024) and `HONEYCLIP_GPU_SESSION_MIB` (default 768).
+  - Files over the cap run face detection on CPU and the log says so: `[batch] <file>: no free CUDA slot (cap N); face detection on CPU`.
+  - A file whose face detection fails on the GPU (also with an explicit `--gpu cuda`) is retried once on CPU with a notice. Other failures are not retried. After a "CUDA is unavailable" failure the rest of the run goes straight to CPU.
+  - The summary line (each part is printed only when non-zero, and nothing when all are zero): `[batch] GPU: X file(s) fell back to CPU (A retried on CPU after a GPU failure, B recovered in-process); C ran on CPU (no free CUDA slot)`. The "fell back" count is CPU retries plus in-process recoveries; files over the cap are listed separately as "ran on CPU (no free CUDA slot)".
+  - On a machine with no ONNX Runtime or no working CUDA, `--gpu auto` (the default) prints the in-process fallback notice (`[gpu-fallback] ...`) for every file with face detection, and each such file counts as "recovered in-process" in the summary. That is expected there, not an error. Use `--gpu cpu` or `HONEYCLIP_GPU=cpu` to make CPU explicit and silence it.
+  - Each engage child uses about 1 GB of host RAM regardless of the cap.
 - Exit codes: 0 all files succeeded, 1 some files failed (each listed with its error) or a post failed, 2 template or usage problem found before processing. The summary and failure list are printed before any posting starts.
 
 ### Batch posting
