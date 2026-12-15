@@ -9,6 +9,8 @@ import ./checkpoint
 import ./discover
 import ./exec
 import ./progress
+import ./gpugate
+import ../ml/backend
 import ./brandsteps
 import ../util/exe
 import ../util/engagepath
@@ -26,6 +28,8 @@ type
     whisperModel*: string
     progressWrite*: WriteProc ## nil = stdout (test hook)
     stepTimeoutMs*: int       ## per subprocess; 0 = from env, <0 = none (WR-14)
+    gpu*: GpuSettings
+    gpuSet*: bool             ## false = defaultGpuSettings() (tests, older callers)
 
   BatchResult* = object
     path*: string
@@ -42,12 +46,19 @@ type
     failed*: seq[BatchResult]
     failedCount*, total*: int
 
-proc engageArgs*(input: string, tmpl: BatchTemplate): seq[string] =
+proc engageArgs*(input: string, tmpl: BatchTemplate, gpu = ""): seq[string] =
   ## The pre-step writes `<file name>.engage.json` beside the input (D-22), the
   ## name the editor reads first, so same-stem inputs never share it (CR-02).
   result = @["engage", input, "-q", "-o", engageJsonPath(input)]
   if tmpl.noFaces: result.add "--no-faces"
   if tmpl.noTranscript: result.add "--no-transcript"
+  if gpu != "" and not tmpl.noFaces: result.add ["--gpu", gpu]
+
+proc effectiveWorkers*(jobs, pending: int): int =
+  ## Worker count for a run: jobs <= 0 means all processors, clamped to the
+  ## pending files and the thread pool size.
+  let w = if jobs <= 0: cpuinfo.countProcessors() else: jobs
+  max(1, min(w, min(pending, ThreadPoolSize)))
 
 proc engageOptionsMatch*(p: string, tmpl: BatchTemplate): bool =
   ## True when the JSON at `p` records (in "analysis") the same noFaces /
@@ -96,7 +107,8 @@ proc stepTimeoutFromEnv*(value: string): tuple[ms: int, warning: string] =
   (0, &"{StepTimeoutEnv}='{v}' is not a positive number of minutes; no step timeout")
 
 proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
-                     exePath, whisperModel: string, timeoutMs = 0): BatchResult =
+                     exePath, whisperModel: string, timeoutMs = 0,
+                     gpu = gcAuto): BatchResult =
   let started = epochTime()
   var output = ""
   proc finish(ok: bool, err: string): BatchResult =
@@ -118,7 +130,7 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
     work = if branded: brandTempPath(output, 0) else: output
 
     if tmpl.engage != "" and not engageFresh(input, tmpl):
-      let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl), timeoutMs = timeoutMs)
+      let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl, $gpu), timeoutMs = timeoutMs)
       if ec != 0:
         return finish(false, "engage: " & failureText(eo, ec))
 
@@ -156,6 +168,7 @@ type
     tmpl: BatchTemplate
     inputRoot, outputDir, exePath, whisperModel, cpPath: string
     timeoutMs: int
+    gpu: GpuChoice
     next: Atomic[int]
     results: seq[BatchResult]
     state: CheckpointState
@@ -181,7 +194,7 @@ proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
     let i = ctx.next.fetchAdd(1)
     if i >= ctx.files.len: break
     let r = processOneFile(ctx.files[i], ctx.tmpl, ctx.inputRoot, ctx.outputDir,
-                           ctx.exePath, ctx.whisperModel, ctx.timeoutMs)
+                           ctx.exePath, ctx.whisperModel, ctx.timeoutMs, ctx.gpu)
     acquire(ctx.progress.lock)
     try:
       ctx.results[i] = r
@@ -242,8 +255,7 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
   else:
     if config.jobs > ThreadPoolSize:
       echo &"[batch] Notice: -j {config.jobs} limited to {ThreadPoolSize} workers"
-    var workers = if config.jobs <= 0: cpuinfo.countProcessors() else: config.jobs
-    workers = max(1, min(workers, min(pending.len, ThreadPoolSize)))
+    let workers = effectiveWorkers(config.jobs, pending.len)
     echo &"[batch] Processing {pending.len} files with {workers} worker(s)"
     var timeoutMs = config.stepTimeoutMs
     if timeoutMs == 0:
@@ -264,6 +276,7 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
     ctx.whisperModel = config.whisperModel
     ctx.cpPath = cpPath
     ctx.timeoutMs = timeoutMs
+    ctx.gpu = (if config.gpuSet: config.gpu else: defaultGpuSettings()).choice
     ctx.results = newSeq[BatchResult](pending.len)
     ctx.state = state
     initProgress(addr ctx.progress, pending.len)

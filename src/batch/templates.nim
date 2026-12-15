@@ -65,6 +65,7 @@ type
     # Analysis options
     noFaces*: bool             ## flag for the engage pre-step
     noTranscript*: bool        ## flag for the engage pre-step
+    gpu*: string               ## batch face-detection backend: auto, cuda, coreml, cpu (GPU-04; validated in cmds/batch.nim)
     # Brand configuration
     brand*: BrandConfig        ## Brand template (watermark, intro/outro, caption style)
     # Social posting metadata (never part of toArgs)

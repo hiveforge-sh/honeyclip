@@ -38,6 +38,15 @@ suite "argv builders":
         "C:/in dir/a.mkv.engage.json", "--no-faces", "--no-transcript"]
     check engageArgs("C:/in dir/a.mkv", BatchTemplate(engage: "50")) ==
       @["engage", "C:/in dir/a.mkv", "-q", "-o", "C:/in dir/a.mkv.engage.json"]
+  test "engageArgs gpu":
+    let e = engageArgs("a.mkv", BatchTemplate(engage: "50"), "cuda")
+    check e[^2 ..^ 1] == @["--gpu", "cuda"]
+    check "--gpu" notin engageArgs("a.mkv", BatchTemplate(engage: "50", noFaces: true), "cuda")
+  test "effectiveWorkers":
+    check effectiveWorkers(2, 10) == 2
+    check effectiveWorkers(5, 3) == 3
+    check effectiveWorkers(0, 1) == 1
+    check effectiveWorkers(100, 100) <= 8
   test "editorArgs":
     check editorArgs("in.mp4", "out.mp4", BatchTemplate(edit: "audio", whenSilent: "cut()")) ==
       @["--edit", "audio", "--when-silent", "cut", "-o", "out.mp4", "--no-open",

@@ -104,6 +104,16 @@ privacy = "public"
     removeFile(p)
     check quoteNumericEngage("[post]\nengage = 5\n") == "[post]\nengage = 5\n"
 
+  test "gpu key decodes":
+    var p = writeTmp("engage = 50\ngpu = \"cuda\"\n")
+    let t = loadTemplate(p)
+    removeFile(p)
+    check t.gpu == "cuda"
+    check "gpu" notin t.toArgs() and "--gpu" notin t.toArgs()
+    p = writeTmp("engage = 50\n")
+    check loadTemplate(p).gpu == ""
+    removeFile(p)
+
   test "unknown key still rejected":
     let p = writeTmp("bogusKey = 1\n")
     defer: removeFile(p)
