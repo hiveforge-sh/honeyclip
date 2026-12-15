@@ -14,7 +14,7 @@ import ../ffmpeg
 import ../config
 import ../http_client
 import ../analyze/[broll, engagement, engagement_types, hooks]
-import ../broll/[provider, fitting, flash, markers, render, veo]
+import ../broll/[comfyurl, provider, fitting, flash, markers, render, veo]
 import ../transcript/[types, extract]
 from ../log import BarType
 
@@ -28,7 +28,10 @@ Arguments:
 
 Options:
   --backend BACKEND       comfyui | veo | auto (default: auto -- local first)
-  --comfy-url URL         ComfyUI server URL (default: http://127.0.0.1:8188)
+  --comfy-url URL         ComfyUI server URL (default: http://127.0.0.1:8188);
+                          https, or http to localhost/127.0.0.1/[::1]
+  --allow-insecure-comfy  Allow plain-http ComfyUI on a LAN, WSL or Docker host
+                          (also HONEYCLIP_ALLOW_INSECURE_COMFY=1)
   --workflow PATH         ComfyUI workflow JSON template (required for ComfyUI)
   --model NAME            Veo model (default: veo-3.0-fast-generate-001)
   --max-broll N           Cap on inserted B-roll clips (default: derived from duration)
@@ -37,8 +40,9 @@ Options:
   -o, --output PATH       Output path (default: {input}_broll.json or _broll.mp4)
   --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
                           (not --backend, which picks the B-roll provider)
+  --no-faces              Skip face detection (faster; -q no longer turns it off)
   --yes                   Skip cost-confirmation prompt (Veo)
-  -q, --quiet             Suppress progress output
+  -q, --quiet             Suppress progress output (face detection still runs)
   --debug                 Show debug information
   --help                  Show this help
 
@@ -48,29 +52,29 @@ Examples:
   honeyclip broll video.mp4 --workflow wf.json --render -o out.mp4
 """
 
-proc main*(cArgs: seq[string]) =
-  var inputPath = ""
-  var whisperModel = ""
-  var backend = "auto"
-  var comfyUrl = ""
-  var workflowPath = ""
-  var veoModel = "veo-3.0-fast-generate-001"
-  var maxBroll = -1
-  var minSpacingSec = 30
-  var doRender = false
-  var outputPath = ""
-  var autoYes = false
-  var quietMode = false
-  var debugMode = false
+type BrollArgs* = object
+  inputPath*, whisperModel*: string
+  backend*: string
+  comfyUrl*, workflowPath*: string
+  veoModel*: string
+  maxBroll*, minSpacingSec*: int
+  doRender*: bool
+  outputPath*: string
+  autoYes*, quiet*, debug*: bool
+  gpu*: GpuChoice
+  noFaces*, allowInsecureComfy*, showHelp*: bool
 
+proc parseBrollArgs*(cArgs: seq[string]): tuple[args: BrollArgs, code: int, msg: string] =
+  ## Pure argument parser: no echo, quit or global writes.
+  var a = BrollArgs(backend: "auto", veoModel: "veo-3.0-fast-generate-001",
+                    maxBroll: -1, minSpacingSec: 30, gpu: gcAuto)
   var expecting = ""
-  var gpu = gcAuto
   for rawKey in cArgs:
     let key = handleKey(rawKey)
     case key
     of "--help", "-h":
-      echo helpText
-      quit(0)
+      a.showHelp = true
+      return (a, 0, "")
     of "--backend":
       expecting = "backend"
     of "--comfy-url":
@@ -84,87 +88,138 @@ proc main*(cArgs: seq[string]) =
     of "--min-spacing":
       expecting = "min-spacing"
     of "--render":
-      doRender = true
+      a.doRender = true
     of "-o", "--output":
       expecting = "output"
     of "--gpu":
       expecting = "gpu"
     of "--yes":
-      autoYes = true
+      a.autoYes = true
+    of "--no-faces":
+      a.noFaces = true
+    of AllowInsecureComfyFlag:
+      a.allowInsecureComfy = true
     of "-q", "--quiet":
-      quietMode = true
-      quiet = true
+      a.quiet = true
     of "--debug":
-      debugMode = true
-      isDebug = true
+      a.debug = true
     else:
       if key.startsWith("--"):
-        error &"Unknown option: {key}"
+        return (a, 1, &"Unknown option: {key}")
       case expecting
       of "":
-        if inputPath == "":
-          inputPath = key
-        elif whisperModel == "":
-          whisperModel = key
+        if a.inputPath == "":
+          a.inputPath = key
+        elif a.whisperModel == "":
+          a.whisperModel = key
         else:
-          error &"Unexpected positional argument: {key}"
+          return (a, 1, &"Unexpected positional argument: {key}")
       of "backend":
-        backend = key
+        a.backend = key
         expecting = ""
       of "comfy-url":
-        comfyUrl = key
+        a.comfyUrl = key
         expecting = ""
       of "workflow":
-        workflowPath = key
+        a.workflowPath = key
         expecting = ""
       of "model":
-        veoModel = key
+        a.veoModel = key
         expecting = ""
       of "max-broll":
         try:
-          maxBroll = parseInt(key)
+          a.maxBroll = parseInt(key)
         except ValueError:
-          error &"--max-broll requires an integer, got: {key}"
+          return (a, 1, &"--max-broll requires an integer, got: {key}")
         expecting = ""
       of "min-spacing":
         try:
-          minSpacingSec = parseInt(key)
+          a.minSpacingSec = parseInt(key)
         except ValueError:
-          error &"--min-spacing requires an integer, got: {key}"
+          return (a, 1, &"--min-spacing requires an integer, got: {key}")
         expecting = ""
       of "gpu":
         try:
-          gpu = parseGpuChoice(key)
+          a.gpu = parseGpuChoice(key)
         except ValueError as e:
-          error e.msg
+          return (a, 1, e.msg)
         expecting = ""
       of "output":
-        outputPath = key
+        a.outputPath = key
         expecting = ""
       else:
         expecting = ""
-
   if expecting != "":
-    error &"Missing value for --{expecting}"
+    return (a, 1, &"Missing value for --{expecting}")
+  (a, 0, "")
 
-  if inputPath == "":
+proc brollUsesFaces*(a: BrollArgs): bool =
+  ## Face detection depends only on --no-faces; -q must not change it.
+  not a.noFaces
+
+proc usageExit(msg: string) {.noreturn.} =
+  try:
+    if not noColor:
+      stderr.styledWriteLine(fgRed, bgBlack, "Error! ", msg, resetStyle)
+    else:
+      stderr.writeLine("Error! " & msg)
+  except IOError:
+    discard
+  quit(2)
+
+proc main*(cArgs: seq[string]) =
+  let parsed = parseBrollArgs(cArgs)
+  if parsed.code != 0:
+    error parsed.msg
+  var a = parsed.args
+  if a.showHelp:
+    echo helpText
+    quit(0)
+  quiet = a.quiet
+  isDebug = a.debug
+
+  if a.inputPath == "":
     echo helpText
     quit(1)
 
-  if not fileExists(inputPath):
-    error &"Input file not found: {inputPath}"
+  # Validate the ComfyUI URL before anything touches the network.
+  var comfyUrl = if a.comfyUrl != "": a.comfyUrl else: resolveComfyUrl()
+  if a.backend.toLowerAscii in ["auto", "", "comfyui"]:
+    let optIn = comfyInsecureOptIn(a.allowInsecureComfy)
+    let rejection = checkComfyUrl(comfyUrl, optIn)
+    if rejection != "":
+      usageExit(rejection)
+    if not isAllowedBaseUrl(comfyUrl):
+      # Deliberately not log.warning: -q must not silence a security notice.
+      try:
+        stderr.writeLine("Warning! ComfyUI traffic (prompts and generated clips) to " &
+          "this server is unencrypted plain http. The opt-in was enabled by " &
+          AllowInsecureComfyFlag & " or " & AllowInsecureComfyEnv & ".")
+      except IOError:
+        discard
+
+  if not fileExists(a.inputPath):
+    error &"Input file not found: {a.inputPath}"
+
+  let inputPath = a.inputPath
+  var whisperModel = a.whisperModel
+  let workflowPath = a.workflowPath
+  let quietMode = a.quiet
+  let doRender = a.doRender
+  let outputPath = a.outputPath
+  let autoYes = a.autoYes
+  let minSpacingSec = a.minSpacingSec
+  let maxBroll = a.maxBroll
 
   # Resolve config
   let apiKey = resolveGeminiKey()
-  if comfyUrl == "":
-    comfyUrl = resolveComfyUrl()
 
   let http: HttpClientLike = newRealHttpClient()
 
   # Resolve provider early so we fail fast before long transcript/analysis.
   let prov =
     try:
-      resolveProvider(backend, comfyUrl, workflowPath, apiKey, veoModel, http)
+      resolveProvider(a.backend, comfyUrl, workflowPath, apiKey, a.veoModel, http)
     except ValueError as e:
       error e.msg
 
@@ -212,7 +267,7 @@ proc main*(cArgs: seq[string]) =
     try:
       let params = defaultEngagementParams()
       analyzeEngagement(bar, container, inputPath, transcript, tb, params,
-                        loadBuiltinPatterns(), not quietMode, gpu = gpu)
+                        loadBuiltinPatterns(), brollUsesFaces(a), gpu = a.gpu)
     except Exception as e:
       error &"Failed to analyze engagement: {e.msg}"
   bar.`end`()
