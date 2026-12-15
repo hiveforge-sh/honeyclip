@@ -93,8 +93,80 @@ class BrollHelpTest(unittest.TestCase):
         self.assertIn("usage: honeyclip broll", out,
                       msg="help text missing 'usage: honeyclip broll'")
         for flag in ("--max-broll", "--min-spacing", "--backend",
-                     "--comfy-url", "--workflow", "--render", "--yes"):
+                     "--comfy-url", "--workflow", "--render", "--yes",
+                     "--no-faces", "--allow-insecure-comfy"):
             self.assertIn(flag, out, msg=f"help text missing flag: {flag}")
+
+
+class BrollComfyUrlPolicyTest(unittest.TestCase):
+    """ComfyUI URL rule: exit 2 before any probe; opt-in via flag or env."""
+
+    def run_broll(self, extra, env_extra=None, timeout=15):
+        binary = find_binary()
+        video = find_test_video()
+        env = os.environ.copy()
+        for k in ("GEMINI_API_KEY", "HONEYCLIP_ALLOW_INSECURE_COMFY",
+                  "HONEYCLIP_COMFYUI_URL"):
+            env.pop(k, None)
+        env.update(env_extra or {})
+        with tempfile.TemporaryDirectory() as cfg:
+            # Empty config dir: no developer keys or URLs leak in.
+            env["APPDATA"] = cfg
+            env["XDG_CONFIG_HOME"] = cfg
+            start = time.monotonic()
+            r = subprocess.run([binary, "broll", video] + extra,
+                               capture_output=True, text=True, env=env,
+                               timeout=timeout)
+            return r, time.monotonic() - start
+
+    WF = str(FIXTURES / "comfyui_workflow.json")
+
+    def test_lan_http_rejected_with_exit_2(self):
+        r, elapsed = self.run_broll([
+            "--backend", "comfyui", "--workflow", self.WF,
+            "--comfy-url", "http://192.168.1.50:8188"])
+        self.assertEqual(r.returncode, 2, msg=r.stdout + r.stderr)
+        out = r.stdout + r.stderr
+        for token in ("https", "127.0.0.1", "--allow-insecure-comfy"):
+            self.assertIn(token, out)
+        self.assertLess(elapsed, 5.0)
+
+    def test_lookalike_host_rejected(self):
+        r, _ = self.run_broll([
+            "--backend", "comfyui", "--workflow", self.WF,
+            "--comfy-url", "http://localhost.evil.com:8188"])
+        self.assertEqual(r.returncode, 2, msg=r.stdout + r.stderr)
+
+    def test_env_sourced_url_rejected(self):
+        r, _ = self.run_broll(
+            ["--backend", "auto", "--workflow", self.WF],
+            {"HONEYCLIP_COMFYUI_URL": "http://host.docker.internal:8188"})
+        self.assertEqual(r.returncode, 2, msg=r.stdout + r.stderr)
+
+    def _opt_in_args(self):
+        return ["--backend", "auto", "--workflow", self.WF,
+                "--comfy-url", "http://127.0.0.2:1"]
+
+    def test_opt_in_flag_passes_gate(self):
+        r, _ = self.run_broll(self._opt_in_args() + ["--allow-insecure-comfy"])
+        self.assertNotIn(r.returncode, (0, 2), msg=r.stdout + r.stderr)
+        self.assertNotIn("ComfyUI URL rejected", r.stdout + r.stderr)
+
+    def test_opt_in_env_passes_gate(self):
+        r, _ = self.run_broll(self._opt_in_args(),
+                              {"HONEYCLIP_ALLOW_INSECURE_COMFY": "1"})
+        self.assertNotIn(r.returncode, (0, 2), msg=r.stdout + r.stderr)
+        self.assertNotIn("ComfyUI URL rejected", r.stdout + r.stderr)
+
+    def test_veo_backend_ignores_comfy_url(self):
+        r, _ = self.run_broll(["--backend", "veo",
+                               "--comfy-url", "http://192.168.1.50:8188"])
+        self.assertNotEqual(r.returncode, 2, msg=r.stdout + r.stderr)
+
+    def test_warning_survives_quiet(self):
+        r, _ = self.run_broll(self._opt_in_args() +
+                              ["--allow-insecure-comfy", "--quiet"])
+        self.assertIn("unencrypted", r.stdout + r.stderr)
 
 
 class BrollOfflineFailureTest(unittest.TestCase):

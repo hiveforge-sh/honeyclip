@@ -315,10 +315,24 @@ Worked example: a 30-minute video with default density (~1 clip per 60s) would r
 honeyclip prompts for cost confirmation when running Veo on a TTY. Use `--yes` for
 non-interactive runs (CI, scripts).
 
-### SSRF caveat
+### ComfyUI URL rule
 
-`--comfy-url` accepts any URL. Default is `http://127.0.0.1:8188`. Do not point it
-at internal services unintentionally — honeyclip does not validate the host.
+The ComfyUI URL (from `--comfy-url`, `HONEYCLIP_COMFYUI_URL` or config.toml
+`[api] comfyuiUrl`) must be `https`, or plain `http` only to `localhost`,
+`127.0.0.1` or `[::1]`. Anything else exits with code 2 before honeyclip contacts it.
+
+For a ComfyUI on a LAN machine, in WSL or in Docker (for example
+`http://host.docker.internal:8188`), pass `--allow-insecure-comfy` or set
+`HONEYCLIP_ALLOW_INSECURE_COMFY=1`. This sends prompts and clips unencrypted (a
+warning is always printed to stderr, even with `-q`). Credentials in the URL and
+non-http schemes are still refused, and `honeyclip post` / OAuth URL checks are not
+affected. Safer alternatives: use https, or an SSH tunnel to localhost.
+
+### Face detection and quiet
+
+`broll` runs face detection (honoring `--gpu`) unless you pass `--no-faces`, which is
+faster. `-q` / `--quiet` only suppresses progress output; it no longer turns face
+detection off.
 
 ### Output formats
 
@@ -338,7 +352,7 @@ at internal services unintentionally — honeyclip does not validate the host.
 ### Caveat: first network feature
 
 honeyclip is otherwise offline-first. The `broll` subcommand is the only one that
-talks to external services (ComfyUI on localhost or Gemini APIs). API keys are
+talks to external services (ComfyUI, localhost by default, or Gemini APIs). API keys are
 read from env first, config file second, and never written to logs.
 
 ## Audio Enhancement
