@@ -1,6 +1,7 @@
 import std/[unittest, strutils, typedthreads, atomics]
 import batch/gpugate
 import ml/backend
+import util/exe
 
 var probeCalls: Atomic[int]
 var peakHeld: Atomic[int]
@@ -249,3 +250,12 @@ suite "formatters":
     check formatGpuSummary(1, 0, 0) ==
       "[batch] GPU: 1 file(s) fell back to CPU (1 retried on CPU after a GPU failure, 0 recovered in-process)"
     check formatGpuSummary(0, 0, 2) == "[batch] GPU: 2 ran on CPU (no free CUDA slot)"
+  test "real nvidia-smi probe returns both columns":
+    # Regression: outputStream.readAll returned only "15872" of "15872, 23028".
+    if findExeOnPath("nvidia-smi").len == 0:
+      skip()
+    else:
+      let v = probeVram()
+      check v.ok
+      check v.totalMiB >= v.freeMiB
+      check v.totalMiB > 0

@@ -155,12 +155,11 @@ proc probeVram*(): VramInfo {.gcsafe.} =
   let exe = findExeOnPath("nvidia-smi")
   if exe.len == 0: return (0, 0, false)
   try:
-    let p = startProcess(exe, args = ["--query-gpu=memory.free,memory.total",
-                                      "--format=csv,noheader,nounits"],
-                         options = {poStdErrToStdOut})
-    defer: p.close()
-    let o = p.outputStream.readAll()
-    if p.waitForExit() == 0: result = parseVramLine(o)
+    # execProcess reads to EOF; a bare outputStream.readAll can stop after the
+    # first partial pipe read on Windows and return only "15872" of "15872, 23028".
+    result = parseVramLine(execProcess(exe,
+      args = ["--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"],
+      options = {poStdErrToStdOut}))
   except CatchableError:
     result = (0, 0, false)
 

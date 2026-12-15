@@ -62,11 +62,9 @@ proc deviceNameProbe(): string =
   let exe = findExeOnPath("nvidia-smi")
   if exe.len == 0: return ""
   try:
-    let p = startProcess(exe, args = ["--query-gpu=name", "--format=csv,noheader"],
-                         options = {poStdErrToStdOut})
-    defer: p.close()
-    let o = p.outputStream.readAll()
-    if p.waitForExit() == 0: result = firstLine(o)
+    # execProcess reads to EOF (outputStream.readAll can stop after a partial read on Windows).
+    result = firstLine(execProcess(exe, args = ["--query-gpu=name", "--format=csv,noheader"],
+                                   options = {poStdErrToStdOut}))
   except CatchableError:
     result = ""
 
