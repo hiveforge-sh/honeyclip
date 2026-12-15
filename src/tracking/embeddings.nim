@@ -11,8 +11,10 @@ import ../ml/modelcache
 type
   FaceEmbedder* = object
     ## Face embedding extractor using ArcFace model
-    env: OrtEnv
+    ## Fields are destroyed in declaration order: the session must be
+    ## released before the environment it was created in.
     session: OrtSession
+    env: OrtEnv
     inputSize*: int        # Model input size (112 for standard ArcFace)
     embeddingDim*: int     # Output dimension (512 for ArcFace)
 
