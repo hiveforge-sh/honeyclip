@@ -1,21 +1,14 @@
 ---
 phase: 26-gpu-and-memory-wiring
 verified: 2026-12-15T11:58:00Z
-status: gaps_found
-score: 9/10 must-haves verified
-overrides_applied: 0
-gaps:
-  - truth: "Face tracking runs ONNX (ArcFace embedding) inference through the GPU provider loader in a shipped command (phase goal 'detection and tracking'; 26-12 truths: reframe loads ArcFace on the detector's backend, logs which backend ArcFace runs on, --arcface auto downloads the pinned model)"
-    status: failed
-    reason: "Review fix WR-11 (f4ba3c8b) deliberately removed ArcFace loading from reframe because FaceTracker.updateTracks has no production caller. initEmbedder still loads through loadModelWithProviders (src/tracking/embeddings.nim:44) and t_embedder covers it, but no command runs embedding inference, logs an ArcFace backend, or downloads the model. --arcface auto|PATH only prints 'ArcFace: --arcface is not used by reframe yet'."
-    artifacts:
-      - path: "src/cmds/reframe.nim"
-        issue: "lines ~220-228: --arcface accepted but only prints a notice; no newTracker(arcPath, backend), no 'ArcFace: loaded on' log"
-      - path: "src/tracking/tracker.nim"
-        issue: "updateTracks (line 62) has no caller anywhere in src/, so the tracker never runs embedding inference"
-    missing:
-      - "Either wire FaceTracker.updateTracks (with the ArcFace embedder on lastBackendDecision().backend) into the reframe loop, then restore the ArcFace backend log and --arcface auto download"
-      - "Or accept the deviation with an override in this file (suggested YAML in the report body) and track ArcFace re-identification as future work"
+status: human_needed
+score: 10/10 must-haves verified (1 by override)
+overrides_applied: 1
+overrides:
+  - must_have: "Face tracking runs ONNX (ArcFace embedding) inference through the GPU provider loader in a shipped command"
+    reason: "Tracking re-identification (FaceTracker.updateTracks) was never wired into any command; loading ArcFace in reframe only cost a 261 MB download and GPU memory with no effect (review WR-11). The embedder loader uses loadModelWithProviders with the detector's backend and is unit-tested (CPU vs CUDA cosine 0.9999999). Wiring re-identification into reframe is deferred to a future milestone."
+    accepted_by: "Preston Farr"
+    accepted_at: "2026-12-15T12:00:45Z"
 human_verification:
   - test: "CoreML on Apple Silicon (26-HUMAN-UAT.md section 1)"
     expected: "[gpu] backend: coreml; compare_backends.sh cpu vs coreml PASS"
@@ -32,7 +25,7 @@ human_verification:
 
 **Phase Goal:** The Phase 15 GPU and memory work is actually used: face detection and tracking run ONNX inference through the GPU provider loader with CPU fallback, and the 4K frame path uses the buffer pool and a bounded queue.
 **Verified:** 2026-12-15T11:58:00Z
-**Status:** gaps_found (one gap, which looks intentional; see the override suggestion)
+**Status:** human_needed (ArcFace tracking accepted as deferred by override; Mac and Linux CUDA checks are outstanding hands-on tests)
 **Re-verification:** No, initial verification
 
 ## Goal Achievement
@@ -43,7 +36,7 @@ human_verification:
 |---|-------|--------|----------|
 | 1 | SC1: Face detection loads its model via `loadModelWithProviders` and logs the backend in use | VERIFIED | `src/ml/yunet.nim:18` `loadModelWithProviders(env, modelPath, backend)`. `faces()` opens `openFaceDetector(params.gpu)` (`src/analyze/faces.nim:616`) and logs `logLines(det)`. Live run (verifier): `reframe --gpu cuda` logged `[gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)`, exit 0; `--gpu cpu` logged `[gpu] backend: cpu (requested)`, exit 0 |
 | 2 | SC1: The embedding (ArcFace) loader uses `loadModelWithProviders` with a backend parameter | VERIFIED (code level) | `src/tracking/embeddings.nim:44`; `newTracker(modelPath, backend)` threads the backend (`tracker.nim:54`); t_embedder 10 OK (fixer report). No command calls it; see truth 3 |
-| 3 | Goal "tracking runs ONNX inference": a shipped command runs ArcFace embedding inference on the resolved backend and logs it (26-12 truths) | FAILED | WR-11 fix f4ba3c8b removed ArcFace loading from reframe. `updateTracks` has no caller in `src/`. `--arcface` now only prints a notice. The deviation is deliberate and documented (README:177, TROUBLESHOOTING:341) |
+| 3 | Goal "tracking runs ONNX inference": a shipped command runs ArcFace embedding inference on the resolved backend and logs it (26-12 truths) | PASSED (override) | WR-11 fix f4ba3c8b removed ArcFace loading from reframe. `updateTracks` has no caller in `src/`. `--arcface` now only prints a notice. The deviation is deliberate and documented (README:177, TROUBLESHOOTING:341) |
 | 4 | SC2: With no GPU, the same commands fall back to CPU automatically with identical results | VERIFIED | `resolveBackend` auto never raises (t_backend 16/16 OK, run by verifier). t_detector "auto and cpu give identical results (SC-2)" OK; CUDA->CPU retry and ->libfacedetection chains covered (25/25 OK, run by verifier). Orchestrator: with CUDA env unset, auto logs `cpu (CUDA unavailable: ...)` and exits 0. compare_backends cpu vs cuda: 0 mismatches at 720p and 4K. Linux Docker: auto falls back to CPU, frames-only cpu/auto byte-identical |
 | 5 | Explicit unavailable `--gpu cuda/coreml` exits non-zero; an unknown value is rejected | VERIFIED | `faces.nim:617` catches `BackendUnavailable` and calls `error`. Verifier: `reframe --gpu bogus` -> "Unknown --gpu value: bogus. Use auto, cuda, coreml or cpu", exit 1. Orchestrator: `--gpu cuda` without CUDA -> exit 1 |
 | 6 | SC3: The face pipeline acquires and releases frames through the buffer pool, and the queue is bounded by `maxQueueFrames` | VERIFIED | `faces.nim:660-661` `newFrameQueue(clamp(maxQueueFrames,1,256), ...)`. Decode thread `acquireBlocking -> copyMem -> push` (415-425); main thread `popBlocking -> detect -> release` (698-734). Slots allocated once in `newFrameQueue` (`framequeue.nim:48`). t_framequeue 6/6 OK (verifier), including "no new allocations" and "producer blocks". Live log: `max 1 in flight` / `max 10 in flight` with bound 30. reframe passes `maxQueueFrames: 30` |

@@ -338,7 +338,7 @@ Measured on the RTX 3090 Ti (driver 621.47, CUDA 12.9, cuDNN 9.29.0.40, ONNX Run
 | 4K reframe, 20 s, whole command | 9.8 s | 9.9 s | 1.0x | n/a |
 | 4K engage, 20 s, whole command | 21.4 s | 21.4 s | 1.0x | n/a |
 
-YuNet is a very small network, so the GPU gives little on top of decode time (4K decode and BGR conversion dominate). CUDA is for result parity and ArcFace, not a large speedup. CUDA peak memory on 4K is about 1.3 GiB (CPU: about 0.58 GiB). ArcFace embeddings for the same crop agree between CPU and CUDA (cosine similarity 0.9999999).
+YuNet is a very small network, so the GPU gives little on top of decode time (4K decode and BGR conversion dominate). CUDA gives result parity, not a large speedup. CUDA peak memory on 4K is about 1.3 GiB (CPU: about 0.58 GiB). ArcFace embeddings for the same crop agree between CPU and CUDA (cosine similarity 0.9999999), though no command uses ArcFace yet.
 
 Video encoding with GPU encoders is separate; see Hardware Video Encoding below.
 
