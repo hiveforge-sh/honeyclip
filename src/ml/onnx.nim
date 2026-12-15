@@ -43,6 +43,40 @@ proc `=copy`*(dest: var OrtEnv, src: OrtEnv) {.error: "OrtEnv is move-only".}
 proc `=copy`*(dest: var OrtSession, src: OrtSession) {.error: "OrtSession is move-only".}
 proc `=copy`*(dest: var OrtValue, src: OrtValue) {.error: "OrtValue is move-only".}
 
+type
+  CudaMemOptions* = object
+    ## Extra ORT CUDA EP memory options (measured in 28-01-SUMMARY.md).
+    arenaSameAsRequested*: bool  ## arena_extend_strategy=kSameAsRequested
+    noMaxConvWorkspace*: bool    ## cudnn_conv_use_max_workspace=0
+    gpuMemLimitMiB*: int         ## gpu_mem_limit in MiB; 0 = unset
+
+const
+  ArenaExtendKey = "arena_extend_strategy"
+    ## ORT CUDA EP docs: default kNextPowerOfTwo overshoots the request.
+  ArenaSameAsRequested = "kSameAsRequested"
+    ## ORT CUDA EP docs: grow the arena by exactly the requested size.
+  ConvMaxWorkspaceKey = "cudnn_conv_use_max_workspace"
+    ## ORT CUDA EP docs: default 1 since ORT 1.14; 0 clamps conv workspace to 32 MB.
+  GpuMemLimitKey = "gpu_mem_limit"
+    ## ORT CUDA EP docs: caps the arena only; context and cuDNN/cuBLAS handles are outside it.
+  NoCudaMemOptions* = CudaMemOptions()
+  ProductionCudaMem* = NoCudaMemOptions
+
+proc cudaMemKeyValues*(o: CudaMemOptions): seq[(string, string)] =
+  ## Extra provider option pairs for `o`, fixed order: arena, workspace, limit.
+  if o.arenaSameAsRequested: result.add (ArenaExtendKey, ArenaSameAsRequested)
+  if o.noMaxConvWorkspace: result.add (ConvMaxWorkspaceKey, "0")
+  if o.gpuMemLimitMiB > 0:
+    result.add (GpuMemLimitKey, $(int64(o.gpuMemLimitMiB) * 1048576'i64))
+
+var activeCudaMem = ProductionCudaMem
+
+proc setCudaMemOptions*(o: CudaMemOptions) =
+  ## Main thread only, before the first session is created.
+  activeCudaMem = o
+
+proc cudaMemOptions*(): CudaMemOptions = activeCudaMem
+
 const NotCompiledReason* =
   "ONNX Runtime support not compiled in (run nimble fetchort, then rebuild)"
 
@@ -298,14 +332,19 @@ else:
     else:
       discard
 
-  proc appendCuda(api: ptr OrtApi, opts: pointer): string =
+  proc appendCuda(api: ptr OrtApi, opts: pointer, mem: CudaMemOptions): string =
     ## "" on success, else ORT's message.
     var cuda: pointer
     var msg = takeMsg(api, api.CreateCUDAProviderOptions(addr cuda))
     if msg.len > 0: return msg
     defer: api.ReleaseCUDAProviderOptions(cuda)
-    var keys = [cstring"device_id", cstring"use_tf32", cstring"cudnn_conv_algo_search"]
-    var vals = [cstring"0", cstring"0", cstring"HEURISTIC"]
+    var pairs = @[("device_id", "0"), ("use_tf32", "0"),
+                  ("cudnn_conv_algo_search", "HEURISTIC")]
+    pairs.add cudaMemKeyValues(mem)  # `pairs` keeps the strings alive below
+    var keys, vals: seq[cstring]
+    for (k, v) in pairs:
+      keys.add k.cstring
+      vals.add v.cstring
     msg = takeMsg(api, api.UpdateCUDAProviderOptions(
       cuda, addr keys[0], addr vals[0], keys.len.csize_t))
     if msg.len > 0: return msg
@@ -336,7 +375,7 @@ else:
     if m.len > 0: return m
     defer: api.ReleaseSessionOptions(opts)
     case backend
-    of CUDA: result = appendCuda(api, opts)
+    of CUDA: result = appendCuda(api, opts, activeCudaMem)
     of CoreML: result = appendCoreml(opts)
     of CPU: result = ""
 
@@ -370,7 +409,7 @@ else:
         raise newException(OrtProviderError, "CUDA is not available on macOS")
       else:
         prepareCudaSearchPath()
-        let m = appendCuda(api, opts)
+        let m = appendCuda(api, opts, activeCudaMem)
         if m.len > 0: raise newException(OrtProviderError, m)
     of CoreML:
       let m = appendCoreml(opts)
