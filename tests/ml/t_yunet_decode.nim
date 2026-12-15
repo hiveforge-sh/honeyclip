@@ -1,4 +1,4 @@
-import std/[unittest, math]
+import std/[unittest, math, strutils]
 import ml/facedetect
 import ml/yunet_decode
 
@@ -118,3 +118,20 @@ suite "nmsGreedy":
                   (x: 100'f32, y: 100'f32, w: 10'f32, h: 10'f32, score: 0.8'f32)]
     check nmsGreedy(boxes, 0.3, 1).len == 1
     check nmsGreedy(boxes, 0.3, 5).len == 2
+
+suite "yunet output size validation":
+  test "matching counts pass":
+    # 64x64: stride 8 -> 64 cells, 16 -> 16, 32 -> 4
+    check yunetCountMismatch([64, 16, 4, 64, 16, 4, 256, 64, 16], 64, 64) == ""
+
+  test "fixed-size model (wrong cell count) is rejected":
+    let r = yunetCountMismatch([6400, 1600, 400, 6400, 1600, 400,
+                                25600, 6400, 1600], 64, 64)
+    check r.len > 0
+    check "cls_8" in r
+
+  test "wrong bbox count is rejected":
+    check "bbox_16" in yunetCountMismatch([64, 16, 4, 64, 16, 4, 256, 16, 16], 64, 64)
+
+  test "too few outputs is rejected":
+    check yunetCountMismatch([64, 16, 4], 64, 64).len > 0

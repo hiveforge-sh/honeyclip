@@ -86,6 +86,9 @@ when not defined(enable_ort):
             outputNames: openArray[string]): seq[OrtValue] =
     raise newException(OrtError, NotCompiledReason)
 
+  proc tensorElementCount*(value: OrtValue): int =
+    raise newException(OrtError, NotCompiledReason)
+
   proc getTensorData*[T](value: OrtValue): ptr UncheckedArray[T] =
     raise newException(OrtError, NotCompiledReason)
 
@@ -121,6 +124,9 @@ else:
                  outputNames: ptr cstring, outputCount: csize_t,
                  outputs: ptr pointer): ptr OrtStatus {.cdecl.}
       GetTensorMutableData*: proc(value: pointer, data: ptr pointer): ptr OrtStatus {.cdecl.}
+      GetTensorTypeAndShape*: proc(value: pointer, info: ptr pointer): ptr OrtStatus {.cdecl.}
+      GetTensorShapeElementCount*: proc(info: pointer, count: ptr csize_t): ptr OrtStatus {.cdecl.}
+      ReleaseTensorTypeAndShapeInfo*: proc(info: pointer) {.cdecl.}
       GetErrorMessage*: proc(status: ptr OrtStatus): cstring {.cdecl.}
       ReleaseStatus*: proc(status: ptr OrtStatus) {.cdecl.}
       CreateCUDAProviderOptions*: proc(o: ptr pointer): ptr OrtStatus {.cdecl.}
@@ -440,6 +446,16 @@ else:
     result = newSeq[OrtValue](outputNames.len)
     for i in 0 ..< outputNames.len:
       result[i] = OrtValue(handle: outputHandles[i])
+
+  proc tensorElementCount*(value: OrtValue): int =
+    ## Number of elements in a tensor value (product of its shape).
+    let api = getApi()
+    var info: pointer
+    checkOrt(api.GetTensorTypeAndShape(value.handle, addr info))
+    defer: api.ReleaseTensorTypeAndShapeInfo(info)
+    var n: csize_t
+    checkOrt(api.GetTensorShapeElementCount(info, addr n))
+    result = int(n)
 
   proc getTensorData*[T](value: OrtValue): ptr UncheckedArray[T] =
     let api = getApi()

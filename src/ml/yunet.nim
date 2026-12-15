@@ -28,7 +28,11 @@ proc detect*(d: var YuNetDetector, image: ptr uint8,
   let (padW, padH) = preprocessBgr(image, width, height, stride, d.input)
   let t = createTensor(addr d.input[0], [1'i64, 3, int64(padH), int64(padW)])
   let outs = run(d.session, [t], [YuNetInputName], YuNetOutputNames)
-  if outs.len < 9: return @[]
+  var counts = newSeq[int](min(outs.len, 9))
+  for i in 0 ..< counts.len: counts[i] = tensorElementCount(outs[i])
+  let bad = yunetCountMismatch(counts, padW, padH)
+  if bad.len > 0:
+    raise newException(OrtError, bad)  # caller falls back (never reads OOB)
   var cls, obj, bbox: array[3, ptr UncheckedArray[float32]]
   for i in 0 .. 2:
     cls[i] = getTensorData[float32](outs[i])

@@ -72,6 +72,26 @@ proc nmsGreedy*(boxes: seq[tuple[x, y, w, h, score: float32]],
         break
     if keep: result.add i
 
+proc yunetCountMismatch*(counts: openArray[int], padW, padH: int): string =
+  ## Validate the element counts of the 9 used outputs (cls_8..32, obj_8..32,
+  ## bbox_8..32) against the padded input size. "" when they match, else a
+  ## reason. decodeYuNet indexes the raw buffers, so a model with other
+  ## shapes (e.g. a fixed 640x640 export via HONEYCLIP_FACE_MODEL) must be
+  ## rejected before decoding.
+  if counts.len < 9:
+    return "YuNet model returned " & $counts.len & " outputs, expected at least 9"
+  for si in 0 .. 2:
+    let s = Strides[si]
+    let cells = (padW div s) * (padH div s)
+    let want = [cells, cells, 4 * cells]
+    for k in 0 .. 2:
+      let got = counts[k * 3 + si]
+      if got != want[k]:
+        return "YuNet output " & YuNetOutputNames[k * 3 + si] & " has " & $got &
+               " elements, expected " & $want[k] & " for a " & $padW & "x" &
+               $padH & " input (incompatible face model)"
+  ""
+
 proc decodeYuNet*(cls, obj, bbox: array[3, ptr UncheckedArray[float32]],
                   padW, padH, width, height: int,
                   scoreThr = YuNetScoreThreshold, nmsThr = YuNetNmsThreshold,
