@@ -16,7 +16,7 @@ from pathlib import Path
 from .harness import (BatchTestBase, ROOT, copy_testsrc, find_binary,
                       make_corrupt)
 
-ENGAGE_TPL = 'engage = "40"\nnoTranscript = true\noutputSuffix = "_e"\n'
+ENGAGE_TPL = 'engage = "30"\nnoTranscript = true\noutputSuffix = "_e"\n'
 GPU_ENV = ("HONEYCLIP_GPU", "HONEYCLIP_GPU_WORKERS",
            "HONEYCLIP_GPU_RESERVE_MIB", "HONEYCLIP_GPU_SESSION_MIB")
 
