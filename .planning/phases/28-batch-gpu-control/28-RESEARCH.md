@@ -366,15 +366,15 @@ Nim compiles are slow and must not run concurrently (CLAUDE.md caveat); nimble t
 | A5 | `HONEYCLIP_GPU` should be batch-only | Pattern 1 | User may want it global; trivial to widen later but changes standalone D-04 semantics |
 | A6 | Whole-GPU delta noise is about +/-50 MiB | Measured Data | If noisier, more runs needed to claim a reduction |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **If the options do not beat the measurement noise, what does GPU-07 accept?**
+1. **If the options do not beat the measurement noise, what does GPU-07 accept?** RESOLVED: D-07 (measure; ship only if parity holds; "no measurable change" is an acceptable recorded result; arena shrinkage deferred).
    - Known: before is roughly 260-350 MiB, much of it likely fixed CUDA context cost.
    - Unclear: how much `kSameAsRequested` + workspace clamp saves on YuNet.
    - Recommendation: run the spike first (Wave 0 / plan 1). If the gain is under the noise band, ship the options only if parity holds and record "no measurable change" honestly, or ask the user whether to accept `gpu_mem_limit` plus arena shrinkage RunOptions as a follow-up.
-2. **Names for the cap override.** Recommend `--gpu-workers N` and `HONEYCLIP_GPU_WORKERS`; user has not chosen.
-3. **Should `HONEYCLIP_GPU` apply to standalone commands?** Recommend no (A5).
-4. **Count in-process `auto` recoveries as "fell back"?** Recommend yes, reported as a separate number from retried-on-CPU files.
+2. **Names for the cap override.** Recommend `--gpu-workers N` and `HONEYCLIP_GPU_WORKERS`; RESOLVED: D-03 (user accepted `--gpu-workers N` / `HONEYCLIP_GPU_WORKERS`, 0 = all CPU, no template key).
+3. **Should `HONEYCLIP_GPU` apply to standalone commands?** Recommend no (A5). RESOLVED: D-02 (batch only).
+4. **Count in-process `auto` recoveries as "fell back"?** Recommend yes, reported as a separate number from retried-on-CPU files. RESOLVED: D-06.
 
 ## Phase 29 Overlap (avoid conflicts)
 

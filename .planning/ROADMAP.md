@@ -105,7 +105,14 @@ Plans:
   3. A file that fails on the GPU, including with explicit `--gpu cuda`, is retried once on CPU with a visible notice, and the batch summary shows how many files fell back
   4. Standalone `engage --gpu cuda` still fails fatally when CUDA is unavailable
   5. Per-session CUDA VRAM on the RTX 3090 Ti is measured before and after the ORT memory options (figures and noise band recorded, "no measurable change" is an acceptable recorded result); the options ship only if CPU/CUDA detection parity still holds
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [ ] 28-01-PLAN.md — (wave 1) VRAM sampler + recorded before numbers, selectable ORT CUDA memory options, variant measurements, ship only with parity (GPU-07)
+- [ ] 28-02-PLAN.md — (wave 2) Pure src/batch/gpugate.nim + [gpu-failure]/[gpu-fallback] markers; Wave 0 t_gpugate.nim and E2E scaffold test_gpu.py (GPU-04..06)
+- [ ] 28-03-PLAN.md — (wave 3) batch --gpu / template gpu / HONEYCLIP_GPU precedence, --gpu-workers, exit-2 problems, --check GPU line, --gpu into engage argv (GPU-04, GPU-05)
+- [ ] 28-04-PLAN.md — (wave 4) CUDA slot gate + CPU overflow, one CPU retry on GPU failure, fallback counts and summary, faces.nim two-line marker diff (GPU-05, GPU-06)
+- [ ] 28-05-PLAN.md — (wave 5) README, real RTX 3090 Ti capped batch run, full suites, validation sign-off (GPU-04..07)
 
 ### Phase 29: ArcFace Re-ID Wiring
 **Goal**: `reframe --arcface` keeps a speaker on the same track ID across cuts and occlusions, cheaply, with safe fallbacks, and crops land correctly on any source resolution
