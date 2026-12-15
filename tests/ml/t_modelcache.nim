@@ -27,6 +27,10 @@ proc failingDownload(url, dest: string): bool =
   lastModelDownloadError = "timeout"
   false
 
+proc noPartFiles(): bool =
+  for f in walkFiles(tmp / "*.part"): return false
+  true
+
 suite "modelcache":
   setup:
     randomize()
@@ -71,7 +75,7 @@ suite "modelcache":
     check r.ok
     check r.downloaded
     check fileExists(tmp / YuNetSpec.name)
-    check not fileExists(tmp / YuNetSpec.name & ".part")
+    check noPartFiles()
     let r2 = ensureModel(testSpec(), true, forbiddenDownload)
     check r2.ok
     check not r2.downloaded
@@ -81,14 +85,14 @@ suite "modelcache":
     check not r.ok
     check "checksum mismatch" in r.err
     check not fileExists(tmp / YuNetSpec.name)
-    check not fileExists(tmp / YuNetSpec.name & ".part")
+    check noPartFiles()
 
   test "download failure reports reason":
     let r = ensureModel(testSpec(), true, failingDownload)
     check not r.ok
     check "download failed" in r.err
     check "timeout" in r.err
-    check not fileExists(tmp / YuNetSpec.name & ".part")
+    check noPartFiles()
 
   test "corrupt cached file is replaced":
     writeFile(tmp / YuNetSpec.name, "corrupt")
@@ -114,3 +118,22 @@ suite "modelcache":
     let r = ensureModel(testSpec(), true, forbiddenDownload)
     check not r.ok
     check "HONEYCLIP_FACE_MODEL" in r.err
+
+  test "another process's partial download is never touched (WR-06)":
+    # a concurrent run's in-progress file in the same cache directory
+    let theirs = tmp / YuNetSpec.name & ".99999.deadbeef.part"
+    writeFile(theirs, "in progress")
+    var seenPart = ""
+    let spy = proc(url, dest: string): bool =
+      seenPart = dest
+      copyFile(fixture, dest)
+      true
+    let r = ensureModel(testSpec(), true, spy)
+    check r.ok
+    check fileExists(theirs)
+    check readFile(theirs) == "in progress"
+    check seenPart != theirs
+    check seenPart.endsWith(".part")
+    check ("." & $getCurrentProcessId() & ".") in seenPart
+    check not fileExists(seenPart)
+    removeFile(theirs)

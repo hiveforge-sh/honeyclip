@@ -4,7 +4,7 @@
 ## the caller passes allowDownload=true in response to an explicit user request.
 ## This module never logs or quits; errors are returned so the caller can fall
 ## back and say why. File names come only from ModelSpec consts.
-import std/[os, strutils, httpclient]
+import std/[os, strutils, httpclient, sysrand, times]
 import checksums/sha2
 import ../http_client
 
@@ -85,6 +85,14 @@ proc sha256File*(path: string): string =
     close(f)
   ($ctx.digest()).toLowerAscii
 
+proc uniqueTag(): string =
+  ## 16 hex chars from the OS RNG (falls back to the clock).
+  var b: array[8, byte]
+  if urandom(b):
+    for x in b: result.add toHex(x.int, 2).toLowerAscii
+  else:
+    result = toHex(getTime().toUnixFloat.int64 xor int64(getCurrentProcessId()))
+
 proc matches(path: string, spec: ModelSpec): bool =
   try:
     getFileSize(path) == spec.size and sha256File(path) == spec.sha256
@@ -101,7 +109,9 @@ proc ensureModel*(spec: ModelSpec, allowDownload: bool = true,
       return (false, "", spec.envOverride & " points to a missing file: " & p, false)
   let dir = modelsDir()
   let dest = dir / spec.name
-  let part = dest & ".part"
+  # Unique per process and attempt: concurrent first-use runs must never
+  # delete or overwrite each other's partial download.
+  let part = dest & "." & $getCurrentProcessId() & "." & uniqueTag() & ".part"
   # 2. cache hit
   if fileExists(dest):
     if matches(dest, spec): return (true, dest, "", false)
@@ -112,7 +122,6 @@ proc ensureModel*(spec: ModelSpec, allowDownload: bool = true,
             "); download it or set " & spec.envOverride, false)
   try:
     createDir(dir)
-    if fileExists(part): removeFile(part)
     lastModelDownloadError = ""
     if not download(modelUrl(spec), part):
       if fileExists(part): removeFile(part)
@@ -121,7 +130,15 @@ proc ensureModel*(spec: ModelSpec, allowDownload: bool = true,
     if not fileExists(part) or not matches(part, spec):
       if fileExists(part): removeFile(part)
       return (false, "", "checksum mismatch for " & spec.name & "; the download was discarded", false)
-    moveFile(part, dest)
+    try:
+      moveFile(part, dest)  # replaces dest atomically on the same volume
+    except CatchableError:
+      # Another process installed it meanwhile (and may hold it open):
+      # use theirs when it verifies, else report the original error.
+      if fileExists(dest) and matches(dest, spec):
+        try: removeFile(part) except CatchableError: discard
+      else:
+        raise
   except CatchableError as e:
     try:
       if fileExists(part): removeFile(part)
