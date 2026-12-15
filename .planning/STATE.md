@@ -1,17 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v2.0
-milestone_name: Workflow, Performance & AI Features
-status: Awaiting next milestone
-stopped_at: v2.0 milestone archived
-last_updated: "2026-12-15T13:56:21.627Z"
-last_activity: 2026-12-15 — Milestone v2.0 completed and archived
+milestone: v2.1
+milestone_name: Hardening
+status: planning
+last_updated: "2026-12-15T14:56:22.251Z"
+last_activity: 2026-12-15
 progress:
-  total_phases: 12
-  completed_phases: 12
-  total_plans: 88
-  completed_plans: 88
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -26,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-12-15)
 
 ## Current Position
 
-Phase: Milestone v2.0 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-15 — Milestone v2.0 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-15 — Milestone v2.1 started
 
 ## Performance Metrics
 

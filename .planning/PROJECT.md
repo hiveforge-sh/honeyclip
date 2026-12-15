@@ -60,9 +60,13 @@ Surface the most engaging moments from any video with a single command — trans
 
 ### Active
 
-<!-- Next milestone requirements are defined by /gsd:new-milestone -->
+<!-- v2.1 Hardening — see .planning/REQUIREMENTS.md for REQ-IDs -->
 
 - [ ] Wire ArcFace re-identification into speaker tracking (deferred from v2.0)
+- [ ] Batch can choose the GPU backend and share/cap CUDA sessions across workers
+- [ ] Brand steps use honeyclip's built-in FFmpeg instead of one on PATH
+- [ ] Small fixes: `broll -q` keeps face detection, ComfyUI URL allow-list, remove orphaned `buffer_pool.nim`
+- [ ] Hands-on UAT for phases 19–24 and 26 run or recorded
 
 ### Out of Scope
 
@@ -128,9 +132,35 @@ honeyclip is a Nim CLI tool that builds FFmpeg from source and processes video. 
 | YuNet as primary detector, libfacedetection as last fallback | GPU-capable model with a CPU path that always works | ✓ Good — CUDA parity verified |
 | ArcFace re-identification deferred | Tracker has no caller for embedding updates yet | — Pending |
 
-## Next Milestone Goals
+## Current Milestone: v2.1 Hardening
 
-Not yet defined. Start with `/gsd:new-milestone`. Candidates: the v2.0 debt above and the outstanding hands-on UAT.
+**Goal:** Close every debt item carried from v2.0 and the outstanding hands-on UAT, with no new features.
+
+**Target features:**
+- ArcFace re-identification wired into speaker tracking and `reframe --arcface`
+- Batch GPU backend selection (template field, flag or env), CUDA sessions shared or capped across `-j` workers, CPU fallback on out-of-memory
+- Brand steps (watermark, intro/outro, burned captions) run on the built-in FFmpeg, not one on PATH
+- Small fixes: `broll -q` keeps face detection, ComfyUI URL checked against the allow-list, orphaned `buffer_pool.nim` removed
+- Verification phase for the 20 hands-on UAT checks: run what can run on this machine, record the rest for the user
+
+**Phase numbering:** continues at Phase 27.
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd:complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after v2.0 milestone*
+*Last updated: 2026-12-15 at start of v2.1 Hardening milestone*
