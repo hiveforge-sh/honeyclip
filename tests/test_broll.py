@@ -145,7 +145,9 @@ class BrollComfyUrlPolicyTest(unittest.TestCase):
 
     def _opt_in_args(self):
         return ["--backend", "auto", "--workflow", self.WF,
-                "--comfy-url", "http://127.0.0.2:1"]
+                # .invalid never resolves (RFC 6761), so the probe fails fast
+                # on every OS; 127.0.0.2 is not routed on macOS (WR-03).
+                "--comfy-url", "http://comfy.invalid:8188"]
 
     def test_opt_in_flag_passes_gate(self):
         r, _ = self.run_broll(self._opt_in_args() + ["--allow-insecure-comfy"])
@@ -167,6 +169,55 @@ class BrollComfyUrlPolicyTest(unittest.TestCase):
         r, _ = self.run_broll(self._opt_in_args() +
                               ["--allow-insecure-comfy", "--quiet"])
         self.assertIn("unencrypted", r.stdout + r.stderr)
+
+
+class BrollComfyRedirectTest(unittest.TestCase):
+    """WR-01: the ComfyUI client must not follow redirects off the checked URL."""
+
+    def test_probe_does_not_follow_redirect(self):
+        import http.server
+        import threading
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            hits = []
+
+            def do_GET(self):
+                Handler.hits.append(self.path)
+                if self.path == "/system_stats":
+                    # Redirect to a path that would answer 200; following it
+                    # would make auto mode treat this server as reachable.
+                    self.send_response(302)
+                    self.send_header("Location", "/elsewhere")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                else:
+                    body = b"{}"
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/"  # trailing slash too
+            r, _ = BrollComfyUrlPolicyTest.run_broll(
+                BrollComfyUrlPolicyTest(),
+                ["--backend", "auto", "--workflow", BrollComfyUrlPolicyTest.WF,
+                 "--comfy-url", url])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        out = r.stdout + r.stderr
+        self.assertIn("/system_stats", Handler.hits)
+        self.assertNotIn("//system_stats", Handler.hits)
+        self.assertNotIn("/elsewhere", Handler.hits, msg=out)
+        self.assertNotEqual(r.returncode, 0, msg=out)
+        self.assertIn("No backend available", out)
 
 
 class BrollOfflineFailureTest(unittest.TestCase):

@@ -70,8 +70,13 @@ proc isAllowedBaseUrl*(u: string): bool =
   of "http": parsed.hostname.toLowerAscii in ["localhost", "127.0.0.1", "::1"]
   else: false
 
-proc newRealHttpClient*(timeoutMs: int = 30_000): RealHttpClient =
-  result = RealHttpClient(inner: newHttpClient(timeout = timeoutMs),
+proc newRealHttpClient*(timeoutMs: int = 30_000,
+                        maxRedirects: Natural = 5): RealHttpClient =
+  ## `maxRedirects = 0` returns 3xx responses as-is instead of following them;
+  ## the ComfyUI client uses it so a server that passed the URL policy cannot
+  ## redirect requests to some other host.
+  result = RealHttpClient(inner: newHttpClient(timeout = timeoutMs,
+                                               maxRedirects = maxRedirects),
                          timeoutMs: timeoutMs)
 
 proc close*(c: RealHttpClient) =

@@ -570,6 +570,22 @@ suite "comfyui url policy":
     check isAllowedBaseUrl("http://192.168.1.50:8188") == false
     check isAllowedBaseUrl("http://host.docker.internal:8188") == false
 
+  test "query or fragment rejected in both modes (WR-02)":
+    for url in ["http://127.0.0.1:8188#x", "http://127.0.0.1:8188?token=s3cret",
+                "https://comfy.example.com/?a=1", "http://192.168.1.50:8188#frag",
+                "http://127.0.0.1:8188?"]:
+      for allow in [false, true]:
+        checkpoint url
+        let msg = checkComfyUrl(url, allow)
+        check msg != ""
+        check "s3cret" notin msg
+
+  test "normalizeComfyUrl strips trailing slashes only (WR-02)":
+    check normalizeComfyUrl("http://127.0.0.1:8188/") == "http://127.0.0.1:8188"
+    check normalizeComfyUrl("http://127.0.0.1:8188//") == "http://127.0.0.1:8188"
+    check normalizeComfyUrl("https://h.example.com/comfy/") == "https://h.example.com/comfy"
+    check normalizeComfyUrl("http://127.0.0.1:8188") == "http://127.0.0.1:8188"
+
 # ============================================================
 # Suite: render plan + marker JSON
 # ============================================================

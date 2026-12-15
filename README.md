@@ -319,7 +319,10 @@ non-interactive runs (CI, scripts).
 
 The ComfyUI URL (from `--comfy-url`, `HONEYCLIP_COMFYUI_URL` or config.toml
 `[api] comfyuiUrl`) must be `https`, or plain `http` only to `localhost`,
-`127.0.0.1` or `[::1]`. Anything else exits with code 2 before honeyclip contacts it.
+`127.0.0.1` or `[::1]`, and must not contain a `?query` or `#fragment` (a trailing
+`/` is fine). With `--backend auto` or `comfyui`, anything else exits with code 2
+before honeyclip contacts it. honeyclip never follows a redirect from the ComfyUI
+server, so it only ever talks to the host you configured.
 
 For a ComfyUI on a LAN machine, in WSL or in Docker (for example
 `http://host.docker.internal:8188`), pass `--allow-insecure-comfy` or set

@@ -197,6 +197,7 @@ proc main*(cArgs: seq[string]) =
           AllowInsecureComfyFlag & " or " & AllowInsecureComfyEnv & ".")
       except IOError:
         discard
+    comfyUrl = normalizeComfyUrl(comfyUrl)
 
   if not fileExists(a.inputPath):
     error &"Input file not found: {a.inputPath}"
@@ -215,11 +216,15 @@ proc main*(cArgs: seq[string]) =
   let apiKey = resolveGeminiKey()
 
   let http: HttpClientLike = newRealHttpClient()
+  # ComfyUI gets its own client that never follows redirects: only the URL
+  # checked above may be contacted (WR-01). Gemini/Veo keep the default,
+  # since their file downloads legitimately redirect.
+  let comfyHttp: HttpClientLike = newRealHttpClient(maxRedirects = 0)
 
   # Resolve provider early so we fail fast before long transcript/analysis.
   let prov =
     try:
-      resolveProvider(a.backend, comfyUrl, workflowPath, apiKey, a.veoModel, http)
+      resolveProvider(a.backend, comfyUrl, workflowPath, apiKey, a.veoModel, comfyHttp)
     except ValueError as e:
       error e.msg
 
@@ -303,7 +308,8 @@ proc main*(cArgs: seq[string]) =
   for ins in chosen:
     let visualPrompt = rewritePrompt(http, apiKey, ins.contextText)
     prompts.add visualPrompt
-    var r = generate(prov, http, ins, visualPrompt, outDir)
+    var r = generate(prov, (if prov.kind == bpComfyUI: comfyHttp else: http),
+                     ins, visualPrompt, outDir)
     # Apply fitting if needed
     if r.success and abs(r.actualDurationMs - ins.pauseMs) > 200:
       let strat = selectFittingStrategy(r.actualDurationMs, ins.pauseMs)
