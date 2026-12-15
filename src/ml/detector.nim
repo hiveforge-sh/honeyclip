@@ -26,6 +26,8 @@ type
     decision*: BackendDecision
     notices*: seq[string]
     yunet: YuNetDetector
+    modelPath: string  ## the YuNet model in use (for a CPU re-open)
+    modelTag: string   ## "" for the pinned model, else "+<sha256 prefix>"
 
 const LibfdId = "libfd-v3"
 
@@ -106,6 +108,17 @@ proc fallback(d: var FaceDetector, why: string) =
                   ") and libfacedetection is not in this build; " &
                   "face detection is disabled"
 
+proc modelFingerprint(path: string): string =
+  ## Goes into the face cache key: a model other than the pinned one (e.g.
+  ## HONEYCLIP_FACE_MODEL) must not share cached detections with it. The
+  ## pinned YuNet is 229 KB, so hashing it is cheap.
+  if path == modelsDir() / YuNetSpec.name: return ""  # SHA-256 checked by ensureModel
+  try:
+    let h = sha256File(path)
+    if h == YuNetSpec.sha256: "" else: "+" & h[0 ..< 12]
+  except CatchableError:
+    "+unhashed"  # unreadable: the session will fail and fall back anyway
+
 type SessionFactory* = proc(modelPath: string, backend: GpuBackend): YuNetDetector
   ## Creates the YuNet session. Injected by tests to simulate ORT failures.
 
@@ -137,6 +150,8 @@ proc openFaceDetectorWith*(req: GpuChoice, probes: Probes,
     result.decision.backend = CPU
     lastDecision = result.decision
     return
+  result.modelPath = m.path
+  result.modelTag = modelFingerprint(m.path)
   if m.downloaded:
     result.notices.add "downloaded face model to " & m.path & " (SHA-256 verified)"
   let backendUsed = result.decision.backend
@@ -176,7 +191,7 @@ proc openFaceDetectorWith*(req: GpuChoice, probes: Probes,
 
 proc detectorId*(d: FaceDetector): string =
   case d.kind
-  of dkYuNet: YuNetDetectorId
+  of dkYuNet: YuNetDetectorId & d.modelTag
   of dkLibfd: LibfdId
   of dkNone: "none"
 

@@ -164,3 +164,21 @@ else:
       for n in d.notices:
         if "driver too old" in n: found = true
       check found
+
+  suite "face model identity in the cache key (WR-05)":
+    test "pinned model keeps the plain detector id":
+      let d = openFaceDetectorWith(gcCpu, okP(), ensureOk)
+      check d.detectorId == "yunet-2026may-s0.6-n0.3"
+
+    test "a different model file gets a fingerprinted id":
+      let tmp = getTempDir() / "honeyclip_t_detector_model_copy.onnx"
+      var data = readFile(fixture)
+      writeFile(tmp, data & "\0")   # same graph, different bytes
+      defer: removeFile(tmp)
+      let other = proc(): EnsureResult = (true, tmp, "", false)
+      # the session itself always loads the real fixture; only the id matters
+      let real: SessionFactory = proc(path: string, b: GpuBackend): YuNetDetector =
+        newYuNetDetector(sharedOrtEnv()[], absolutePath(fixture), b)
+      let d = openFaceDetectorWith(gcCpu, okP(), other, real)
+      check d.kind == dkYuNet
+      check d.detectorId.startsWith("yunet-2026may-s0.6-n0.3+")
