@@ -425,6 +425,17 @@ proc pushFiltered(ctx: ptr DecodeCtx, filteredFrame: ptr AVFrame): bool =
     push(q, idx)
   return true
 
+proc drainSink(ctx: ptr DecodeCtx, filteredFrame: ptr AVFrame): bool =
+  ## Pull every frame the graph has ready: `fps` can emit several per input
+  ## frame (duplicates across a VFR gap) and holds frames until EOF.
+  ## false => stop decoding. Runs on the decode thread.
+  while av_buffersink_get_frame(ctx.sink, filteredFrame) >= 0:
+    let keepGoing = pushFiltered(ctx, filteredFrame)
+    av_frame_unref(filteredFrame)
+    if not keepGoing:
+      return false
+  true
+
 proc decodeWorker(ctx: ptr DecodeCtx) {.thread.} =
   ## Decode thread: packets -> filter graph -> pool slots -> queue.
   ## Failures go through `fail`; nothing here may call log or quit procs.
@@ -449,7 +460,7 @@ proc decodeWorker(ctx: ptr DecodeCtx) {.thread.} =
           av_packet_unref(packet)
           break decodeLoop
 
-        while ret >= 0:
+        while true:
           ret = avcodec_receive_frame(ctx.codecCtx, frame)
           if ret == AVERROR_EAGAIN or ret == AVERROR_EOF:
             break
@@ -466,13 +477,7 @@ proc decodeWorker(ctx: ptr DecodeCtx) {.thread.} =
             av_packet_unref(packet)
             break decodeLoop
 
-          ret = av_buffersink_get_frame(ctx.sink, filteredFrame)
-          if ret < 0:
-            continue
-
-          let keepGoing = pushFiltered(ctx, filteredFrame)
-          av_frame_unref(filteredFrame)
-          if not keepGoing:
+          if not drainSink(ctx, filteredFrame):
             av_packet_unref(packet)
             break decodeLoop
       av_packet_unref(packet)
@@ -482,14 +487,14 @@ proc decodeWorker(ctx: ptr DecodeCtx) {.thread.} =
     while avcodec_receive_frame(ctx.codecCtx, frame) >= 0:
       if frame.pts == AV_NOPTS_VALUE:
         continue
-      ret = av_buffersrc_write_frame(ctx.src, frame)
-      if ret >= 0:
-        ret = av_buffersink_get_frame(ctx.sink, filteredFrame)
-        if ret >= 0:
-          let keepGoing = pushFiltered(ctx, filteredFrame)
-          av_frame_unref(filteredFrame)
-          if not keepGoing:
-            break decodeLoop
+      if av_buffersrc_write_frame(ctx.src, frame) >= 0:
+        if not drainSink(ctx, filteredFrame):
+          break decodeLoop
+
+    # Flush the filter graph: EOF on the source releases the frames `fps`
+    # still holds (the last sample interval); drain until the sink is at EOF.
+    if av_buffersrc_add_frame(ctx.src, nil) >= 0:
+      discard drainSink(ctx, filteredFrame)
 
   closeProducer(ctx.q)
   av_packet_free(addr packet)
