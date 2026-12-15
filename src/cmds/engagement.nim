@@ -1,6 +1,7 @@
 import std/[strformat, strutils, os, json, algorithm, times, terminal]
 import ../log
 import ../ml/backend
+from ../ml/detector import lastBackendDecision
 import ../util/fun
 import ../util/bar
 import ../util/engagepath
@@ -312,6 +313,13 @@ Options:
                                   params, patterns, not noFaces, gpu = gpu)
   except Exception as e:
     error &"Failed to analyze engagement: {e.msg}"
+  if not noFaces and gpu != gcCpu and lastBackendDecision().fellBack:
+    # Direct stderr write: log.warning/info are hidden by -q, which batch
+    # always passes (D-06).
+    try:
+      stderr.writeLine GpuFallbackMarker & " face detection fell back to CPU: " &
+        lastBackendDecision().reason
+    except IOError: discard
   let analyzeTime = epochTime() - analyzeStart
 
   # Print timing summary if not quiet and not outputting to stdout/summary

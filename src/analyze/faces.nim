@@ -615,7 +615,7 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   try:
     det = openFaceDetector(params.gpu)
   except BackendUnavailable as e:
-    error e.msg
+    error gpuFailureMessage(e.msg)
   for line in logLines(det):
     info line
 
@@ -722,7 +722,7 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
           if not recoverFromFailure(det, params.gpu, e.msg):
             fatalMsg =
               if params.gpu in {gcCuda, gcCoreml}:
-                "--gpu " & $params.gpu & " face detection failed mid-run: " & e.msg
+                gpuFailureMessage("--gpu " & $params.gpu & " face detection failed mid-run: " & e.msg)
               else:
                 "face detection failed: " & e.msg
             break
