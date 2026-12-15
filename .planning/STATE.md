@@ -2,15 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.1
 milestone_name: Hardening
-status: planning
-last_updated: "2026-12-15T14:56:22.251Z"
-last_activity: 2026-12-15
+status: ready_to_plan
+stopped_at: Phase 27 complete (3/3) — ready to discuss Phase 28
+last_updated: 2026-12-15T20:36:37.477Z
+last_activity: 2026-12-15 -- Phase 27 execution started
 progress:
   total_phases: 5
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  completed_phases: 3
+  total_plans: 3
+  completed_plans: 150
+  percent: 60
 ---
 
 # Project State
@@ -21,14 +22,14 @@ See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Project:** honeyclip — Extract the sweetest moments from your video
 **Core value:** Surface the most engaging moments from any video with a single command — transcript with engagement scores, suggested clips, and speaker-centered reframing.
-**Current focus:** v2.1 Hardening — Phase 27: Small Fixes
+**Current focus:** Phase 28 — batch gpu control
 
 ## Current Position
 
-Phase: 27 of 31 (Small Fixes)
-Plan: —
+Phase: 28
+Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-15 — v2.1 roadmap created (Phases 27-31, 24/24 requirements mapped)
+Last activity: 2026-12-15
 
 Progress: [░░░░░░░░░░] 0% (v2.1: 0/5 phases)
 
@@ -36,7 +37,7 @@ Progress: [░░░░░░░░░░] 0% (v2.1: 0/5 phases)
 
 **Velocity:**
 
-- Total plans completed: 147
+- Total plans completed: 150
 - Average duration: 3.6 min
 - Total execution time: ~5.1 hours
 

@@ -67,7 +67,7 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 
 **Milestone Goal:** Close every debt item carried from v2.0 and the outstanding hands-on UAT, with no new features.
 
-- [ ] **Phase 27: Small Fixes** - broll face detection flags, ComfyUI URL validation with LAN opt-in, orphan module removal
+- [x] **Phase 27: Small Fixes** - broll face detection flags, ComfyUI URL validation with LAN opt-in, orphan module removal (completed 2026-12-15)
 - [ ] **Phase 28: Batch GPU Control** - choose, cap and safely fall back the GPU backend in batch runs
 - [ ] **Phase 29: ArcFace Re-ID Wiring** - speakers keep the same track ID across cuts and occlusions in reframe
 - [ ] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH
@@ -89,9 +89,9 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 **Plans**: 3 plans
 
 Plans:
-- [ ] 27-01-PLAN.md — (wave 1) Remove orphaned buffer_pool.nim and its unit test block; prove nimble test/make (FIX-05)
-- [ ] 27-02-PLAN.md — (wave 2) ComfyUI URL policy module (strict + --allow-insecure-comfy / HONEYCLIP_ALLOW_INSECURE_COMFY opt-in) with unit tests (FIX-03, FIX-04)
-- [ ] 27-03-PLAN.md — (wave 3) broll CLI: -q keeps faces, --no-faces, exit-2 URL gate before any probe, E2E tests, README (FIX-01..04)
+- [x] 27-01-PLAN.md — (wave 1) Remove orphaned buffer_pool.nim and its unit test block; prove nimble test/make (FIX-05)
+- [x] 27-02-PLAN.md — (wave 2) ComfyUI URL policy module (strict + --allow-insecure-comfy / HONEYCLIP_ALLOW_INSECURE_COMFY opt-in) with unit tests (FIX-03, FIX-04)
+- [x] 27-03-PLAN.md — (wave 3) broll CLI: -q keeps faces, --no-faces, exit-2 URL gate before any probe, E2E tests, README (FIX-01..04)
 
 ### Phase 28: Batch GPU Control
 **Goal**: Users control which GPU backend a batch uses, batch never exhausts VRAM with too many CUDA workers, and a GPU failure on one file costs a CPU retry instead of the file
@@ -165,7 +165,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 27. Small Fixes | 0/TBD | Not started | - |
+| 27. Small Fixes | 3/3 | Complete    | 2026-12-15 |
 | 28. Batch GPU Control | 0/TBD | Not started | - |
 | 29. ArcFace Re-ID Wiring | 0/TBD | Not started | - |
 | 30. Brand Steps Off External ffmpeg | 0/TBD | Not started | - |

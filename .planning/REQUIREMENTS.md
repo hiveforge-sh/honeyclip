@@ -9,11 +9,11 @@ Milestone goal: close every debt item carried from v2.0 and the outstanding hand
 
 ### Small Fixes
 
-- [ ] **FIX-01**: `broll -q` still runs face detection (and honors `--gpu`); `-q` only suppresses progress output
-- [ ] **FIX-02**: User can turn face detection off in broll explicitly with `--no-faces`
-- [ ] **FIX-03**: A ComfyUI URL that is not https or loopback http is rejected when arguments are parsed, before any network probe, with an error naming the rule and exit code 2
-- [ ] **FIX-04**: User can allow a plain-http ComfyUI URL on a LAN, WSL or Docker host through a dedicated opt-in flag or env var, without widening the shared `isAllowedBaseUrl`
-- [ ] **FIX-05**: Orphaned `src/ml/buffer_pool.nim` is removed together with its unit test block, and `nimble test` still builds and passes
+- [x] **FIX-01**: `broll -q` still runs face detection (and honors `--gpu`); `-q` only suppresses progress output
+- [x] **FIX-02**: User can turn face detection off in broll explicitly with `--no-faces`
+- [x] **FIX-03**: A ComfyUI URL that is not https or loopback http is rejected when arguments are parsed, before any network probe, with an error naming the rule and exit code 2
+- [x] **FIX-04**: User can allow a plain-http ComfyUI URL on a LAN, WSL or Docker host through a dedicated opt-in flag or env var, without widening the shared `isAllowedBaseUrl`
+- [x] **FIX-05**: Orphaned `src/ml/buffer_pool.nim` is removed together with its unit test block, and `nimble test` still builds and passes
 
 ### Batch GPU
 
@@ -70,11 +70,11 @@ Deferred. Tracked but not in this roadmap.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FIX-01 | Phase 27 | Pending |
-| FIX-02 | Phase 27 | Pending |
-| FIX-03 | Phase 27 | Pending |
-| FIX-04 | Phase 27 | Pending |
-| FIX-05 | Phase 27 | Pending |
+| FIX-01 | Phase 27 | Complete |
+| FIX-02 | Phase 27 | Complete |
+| FIX-03 | Phase 27 | Complete |
+| FIX-04 | Phase 27 | Complete |
+| FIX-05 | Phase 27 | Complete |
 | GPU-04 | Phase 28 | Pending |
 | GPU-05 | Phase 28 | Pending |
 | GPU-06 | Phase 28 | Pending |
