@@ -2,38 +2,34 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Workflow, Performance & AI Features
-status: milestone_complete
-stopped_at: Milestone complete (Phase 26 was final phase)
-last_updated: 2026-12-15T12:00:57.182Z
-last_activity: 2026-12-13 -- Phase 26 planning complete
+status: Awaiting next milestone
+stopped_at: v2.0 milestone archived
+last_updated: "2026-12-15T13:56:21.627Z"
+last_activity: 2026-12-15 — Milestone v2.0 completed and archived
 progress:
   total_phases: 12
-  completed_phases: 2
+  completed_phases: 12
   total_plans: 88
-  completed_plans: 147
-  percent: 17
+  completed_plans: 88
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-02-05)
+See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Project:** honeyclip — Extract the sweetest moments from your video
 **Core value:** Surface the most engaging moments from any video with a single command — transcript with engagement scores, suggested clips, and speaker-centered reframing.
-**Current focus:** Milestone complete
+**Current focus:** Planning next milestone
 
 ## Current Position
 
-Phase: 26
-Plan: Not started
-Status: Milestone complete
-Last activity: 2026-12-15
-
-Progress v1.0: [████████████████████████████████████████████████] 100%
-Progress v1.1: [████████████████████████████████████████████████] 100%
-Progress v2.0: [█████████████████████████████████████████████     ] 92% (11/12 phases)
+Phase: Milestone v2.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-15 — Milestone v2.0 completed and archived
 
 ## Performance Metrics
 
@@ -49,8 +45,8 @@ Progress v2.0: [█████████████████████�
 |-----------|--------|-------|----------|---------|
 | v1.0 Engagement Analysis | 1-10 | 49 | 4 days | 2026-02-04 |
 | v1.1 Polish | 11-14 | 10 | 1 day | 2026-02-05 |
-| v2.0 Workflow, Performance & AI | 15-24 | 36 | In progress (9/10) | TBD |
-| **Total** | **24** | **114** | **5 days** | — |
+| v2.0 Workflow, Performance & AI | 15-26 | 88 | ~10 months | 2026-12-15 |
+| **Total** | **26** | **147** | — | — |
 
 **Recent Plans:**
 
@@ -142,60 +138,35 @@ None currently.
 
 ### Blockers/Concerns
 
-- ⚠️ [Phases 19-24] Human-verification debt: 19 (3), 20 (3), 21 (4) items still human_needed; Phase 22 has the ElevenLabs live-key test skipped and the DeepFilterNet listening test not done; Phase 23 has 3 pending (real Piper + voice download, audible ducking, live ElevenLabs); Phase 24 has 14 real-platform steps in 24-HUMAN-UAT.md (YouTube, TikTok, Instagram, OS-scheduled queue run, clean-PC HTTPS, re-check of phase 21-23 HTTPS). Review: /gsd-audit-uat
-- ⚠️ [Phase 22] Chunking uses a fixed -30 dB silencedetect on pre-cleanup audio, so noisy long files get hard cuts at 600 s multiples (crossfades hid them in UAT)
-- ⚠️ [Phase 22] Short noisy speech normalized to -17.4 LUFS, not -16: the -2 dB limiter takes the last dB or two on peaky speech
+- ⚠️ v2.0 debt carried forward: ArcFace re-identification not wired; `broll -q` turns off face detection; batch can't choose the GPU backend (one CUDA session, ~1.2 GB, per worker); brand steps need an external ffmpeg on PATH (undocumented); ComfyUI URL not allow-listed; audio HTTP client created eagerly. See milestones/v2.0-MILESTONE-AUDIT.md.
+- ⚠️ [Phase 22] Chunking uses a fixed -30 dB silencedetect on pre-cleanup audio, so noisy long files get hard cuts at 600 s multiples
+- ⚠️ [Phase 22] Short noisy speech normalizes to -17.4 LUFS, not -16
 
-None — all tech debt items from v1.0 addressed in v1.1.
+## Deferred Items
 
-**Note:** ML features (face detection) remain stubbed on Windows due to LTO issues with ML libraries. GPU acceleration (Phase 15) will maintain this limitation.
+Items acknowledged and deferred at milestone close on 2026-12-15:
+
+| Category | Item | Status |
+|----------|------|--------|
+| uat_gap | 23-HUMAN-UAT.md (real Piper + voice download, audible ducking, live ElevenLabs) | partial |
+| uat_gap | 24-HUMAN-UAT.md (real YouTube/TikTok/Instagram posting, OS-scheduled queue) | pending |
+| uat_gap | 26-HUMAN-UAT.md (CoreML on Apple Silicon, Intel Mac, Linux CUDA) | pending |
+| verification_gap | 08-VERIFICATION.md (v1.0, superseded) | gaps_found |
+| verification_gap | 19-VERIFICATION.md | human_needed |
+| verification_gap | 20-VERIFICATION.md | human_needed |
+| verification_gap | 21-VERIFICATION.md | human_needed |
+| verification_gap | 22-VERIFICATION.md | human_needed |
+| verification_gap | 23-VERIFICATION.md | human_needed |
+| verification_gap | 24-VERIFICATION.md | human_needed |
+| verification_gap | 26-VERIFICATION.md | human_needed |
+| context_question | 21-CONTEXT.md research questions (answered during research) | open |
+| context_question | 22-CONTEXT.md research questions (answered during research) | open |
+| context_question | 23-CONTEXT.md research questions (answered during research) | open |
 
 ## Session Continuity
 
-Last session: 2026-12-12T18:26:29.634Z
-Stopped at: Phase 26 context gathered
-Resume file: .planning/phases/26-gpu-and-memory-wiring/26-CONTEXT.md
-Next: /gsd-execute-phase 24
+Last session: 2026-12-15
+Stopped at: v2.0 milestone archived
+Next: /gsd:new-milestone
 
-**Project Status: v2.0 IN PROGRESS**
-
-All 38 v2.0 requirements mapped to 10 phases (15-24). Phases 15-23 execution complete.
-
-- Plan 15-01: Complete (GPU Runtime Detection) ✓
-- Plan 15-02: Complete (Frame Buffer Pooling) ✓
-- Plan 15-03: Complete (GPU Runtime & Buffer Pool Tests) ✓
-- Plan 16-01: Complete (Template Parser and Discovery) ✓
-- Plan 16-02: Complete (Checkpoint/Resume and Parallel Batch Runner) ✓
-- Plan 16-03: Complete (Batch Processing Unit Tests) ✓
-- Plan 17-01: Complete (Virality Scoring Core Logic) ✓
-- Plan 17-02: Complete (Virality CLI Output and Exports) ✓
-- Plan 17-03: Complete (Virality Scoring Unit Tests) ✓
-- Plan 18-01: Complete (Chapter Detection Core) ✓
-- Plan 18-02: Complete (Chapters CLI Command) ✓
-- Plan 18-03: Complete (Chapter Detection Unit Tests) ✓
-- Plan 19-01: Complete (Brand Template Core Types) ✓
-- Plan 19-02: Complete (Brand Pipeline Integration) ✓
-- Plan 19-03: Complete (Brand Template Unit Tests) ✓
-- Plan 20-01: Complete (Proxy Preview Generation) ✓
-- Plan 20-02: Complete (Proxy Generation Unit Tests) ✓
-
-**Phase 16 COMPLETE** - Batch processing foundation fully operational and tested.
-
-**Phase 17 COMPLETE** - Four-component virality scoring (hook, flow, value, trend) with research-backed weights integrated into clip detection and ranking pipeline. Clips ranked by virality score instead of raw engagement. CLI output displays virality scores with component breakdown. JSON/EDL exports include virality fields. Project files store virality scores. Comprehensive unit test coverage (18 tests) for all virality components.
-
-**Phase 18 COMPLETE** - Chapter detection with local maxima peak detection, three-mode generation (scene/engagement/combined), and export to MP4 metadata and NLE markers. CLI integration via `honeyclip chapters` subcommand. Comprehensive unit test coverage (23 tests) for all chapter detection functionality.
-
-**Phase 19 COMPLETE** - Brand template system for applying consistent watermarks, intro/outro clips, and caption styles across batch jobs. Complete with BrandConfig type system, brand modules (watermark filter generation, concat list builder, caption style overrides), FFmpeg pipeline integration, and comprehensive unit test coverage (26 tests across 4 suites).
-
-**Phase 20 COMPLETE** - 720p proxy generation with GPU-aware encoder selection (NVENC/VideoToolbox/x264) and live progress reporting via `honeyclip preview` command. Hardware encoder selection with CPU fallback, FFmpeg stderr progress parsing, and automatic output path generation. Comprehensive unit test coverage (17 tests) for encoder selection, path building, FFmpeg argument construction, and progress parsing.
-
-**Phase 21 COMPLETE** - AI B-roll: topic-shift insertion points, ComfyUI local and API providers, duration fitting and render mux via `honeyclip broll`.
-
-**Phase 22 COMPLETE** - `honeyclip enhance`: DeepFilterNet local, ElevenLabs Voice Isolator with a cost gate, and an FFmpeg-only chain (denoise, hum notch, de-ess, linear loudness + limiter), with silence-bounded chunking for files over an hour. UAT 2 passed / 1 skipped (no ElevenLabs key); security verified with one accepted risk (AR-22-01).
-
-**Phase 23 COMPLETE** - `honeyclip voiceover`: narration from .txt/SRT/VTT/transcript JSON with timestamp placement (1.25x speed-up cap, push-back warning, silence fill), local Piper by default (HONEYCLIP_PIPER, `piper`, or `python -m piper_tts`), ElevenLabs TTS fallback behind a per-character cost gate, voice catalog with md5-verified downloads, and duck/replace/track mixing into video. Code review: 7 warnings fixed. 3 human UAT items pending (real Piper + voice download, audible ducking, live ElevenLabs).
-
-**Phase 24 COMPLETE** - `honeyclip post`: YouTube (resumable upload, native publishAt scheduling), TikTok Direct Post and Instagram Reels (Graph rupload), with bring-your-own-app PKCE login, named accounts, owner-only token file, a local queue run by the OS scheduler for TikTok/Instagram, template `[post]` metadata with per-platform overrides, a JSON post log that blocks double posting, dry run plus confirmation (--yes for non-TTY), and `batch --post`. Build now uses -d:ssl with -d:sslVersion=3-x64 and bundles the OpenSSL 3 DLLs plus cacert.pem on Windows (HTTPS for phases 21-23 was likely broken before). Code review: 2 blockers + 11 warnings fixed. Also fixed: batch opened every output in the default player (now passes --no-open). 14 real-platform UAT steps pending (24-HUMAN-UAT.md).
-
----
-*Updated: 2026-12-11 after Phase 22 verification*
+**Project Status: v2.0 SHIPPED 2026-12-15** — 3 milestones, 26 phases, 147 plans. Archive: milestones/v2.0-ROADMAP.md, milestones/v2.0-REQUIREMENTS.md, milestones/v2.0-MILESTONE-AUDIT.md.

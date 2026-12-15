@@ -1,5 +1,36 @@
 # Project Milestones: honeyclip
 
+## v2.0 Workflow, Performance & AI Features (Shipped: 2026-12-15)
+
+**Delivered:** Batch processing with templates and brand settings, virality scores and chapters, fast previews, AI B-roll, audio cleanup and voice-over, direct posting to YouTube, TikTok and Instagram, and GPU face detection with CPU fallback.
+
+**Phases completed:** 15-26 (12 phases, 88 plans; 25 and 26 added to close gaps from the first audit)
+
+**Key accomplishments:**
+
+- Batch processing — TOML templates where every field works, parallel workers, `--check`, progress with ETA, `--resume` that retries failures, exit 1 when any file fails, and paths with spaces
+- Brand templates — watermark, intro/outro re-encoded to match, and burned caption presets applied to batch output
+- Virality scoring (hook, flow, value, trend) and chapter detection (scene, engagement or combined), exported to MP4 metadata and NLE markers
+- 720p proxy previews at 8.5× realtime on the CPU (target 2–3×), with NVENC/VideoToolbox when present
+- AI features — B-roll (ComfyUI or API), audio cleanup (DeepFilterNet, ElevenLabs or FFmpeg-only), voice-over (Piper or ElevenLabs, duck/replace/track mixing)
+- Social posting — YouTube, TikTok Direct Post and Instagram Reels, with PKCE login, scheduling, a post log against double posting, and `batch --post`
+- GPU face detection — YuNet on ONNX Runtime 1.30.1 with `--gpu auto|cuda|coreml|cpu`, falling back to CPU and then libfacedetection; CUDA matches the CPU on an RTX 3090 Ti; ML now works on Windows; bounded decode queue for 4K
+
+**Stats:**
+
+- 481 files changed, +72,580 / −2,541 lines (224 files and +29,036 in src/ and tests/)
+- ~35,100 lines of Nim in src/
+- 501 commits
+- 2026-02-13 → 2026-12-15
+
+**Git range:** `feat(15-01)` (069b7134) → `docs(v2.0)` milestone audit (848939ab)
+
+**Known deferred items at close:** 14 (see STATE.md Deferred Items). ArcFace re-identification in tracking is not wired (accepted override). Also: `broll -q` turns off face detection, batch can't choose the GPU backend, brand steps need an external ffmpeg on PATH that the docs don't mention, ComfyUI URL not checked against the allow-list, and hands-on UAT for phases 19–24 and 26 is still pending.
+
+**What's next:** to be decided with `/gsd:new-milestone`
+
+---
+
 ## v1.1 Polish (Shipped: 2026-02-05)
 
 **Delivered:** Tech debt closure addressing ML library size, custom hook patterns, tracker test coverage, and media metadata management.

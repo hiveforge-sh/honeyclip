@@ -2,7 +2,7 @@
 
 ## What This Is
 
-A content intelligence layer for honeyclip that extracts transcripts, scores engagement levels, detects optimal clip boundaries, and auto-reframes speakers for vertical output. Turns long-form videos into actionable insights and short-form-ready segments using local-only processing.
+A content intelligence layer for honeyclip that extracts transcripts, scores engagement and virality, detects clip boundaries and chapters, and auto-reframes speakers for vertical output. Since v2.0 it also batch-processes folders with brand templates, adds AI B-roll, audio cleanup and voice-over, and posts clips to YouTube, TikTok and Instagram. Core analysis runs locally (GPU when available); cloud APIs are opt-in fallbacks.
 
 ## Core Value
 
@@ -49,17 +49,20 @@ Surface the most engaging moments from any video with a single command — trans
 - ✓ Template-based batch processing (every template field works, up-front checks and --check, progress with ETA, --resume retries failures, exit 1 on any failure) — Phases 16, 25
 - ✓ Brand templates in batch (watermark, intro/outro re-encoded to match, burned caption presets) — Phases 19, 25
 
+<!-- v2.0 Workflow, Performance & AI Features (shipped 2026-12-15) -->
+
+- ✓ Virality score with component breakdown (hook, flow, value, trend); clips ranked by it — v2.0
+- ✓ Automatic chapters from scene changes and engagement peaks, exported to MP4 and NLE markers — v2.0
+- ✓ 720p proxy previews faster than realtime (8.5× measured on CPU) — v2.0
+- ✓ GPU face detection (CUDA on Windows/Linux, CoreML on macOS) with automatic CPU fallback via `--gpu` — v2.0 (CUDA verified on Windows; Linux CUDA and CoreML UAT pending)
+- ✓ Bounded decode queue and peak-memory reporting for 4K content — v2.0
+- ✓ AI B-roll generation (ComfyUI local or API) at detected insertion points — v2.0
+
 ### Active
 
-<!-- v2.0 Workflow, Performance & AI Features -->
+<!-- Next milestone requirements are defined by /gsd:new-milestone -->
 
-- [ ] Automatic chapter markers from transcript structure
-- [ ] Preview generation (quick low-res before full render)
-- [ ] GPU acceleration for face detection (CUDA on Linux, Metal on macOS)
-- [ ] Memory optimization for 4K+ content
-- [ ] Virality score exposure with component breakdown
-- [ ] Clip ranking/sorting by engagement score
-- [ ] AI B-Roll generation (ComfyUI local or API)
+- [ ] Wire ArcFace re-identification into speaker tracking (deferred from v2.0)
 
 ### Out of Scope
 
@@ -75,36 +78,30 @@ Surface the most engaging moments from any video with a single command — trans
 
 ## Context
 
-**Current State (v1.1 shipped 2026-02-05):**
+**Current State (v2.0 shipped 2026-12-15):**
 
-honeyclip is a Nim CLI tool that builds FFmpeg from source and processes video. The engagement analysis milestone (v1.0) added:
+honeyclip is a Nim CLI tool that builds FFmpeg from source and processes video. v1.0 added engagement analysis (transcripts, multi-modal scoring, speaker tracking, reframing, multi-aspect and NLE export). v1.1 closed tech debt. v2.0 added:
 
-- ML library build infrastructure (libfacedetection, OpenCV, ONNX Runtime)
-- Full transcript extraction with word-level timestamps
-- Multi-modal engagement scoring (audio, motion, speech, faces, hooks)
-- Speaker tracking with Kalman filter + Hungarian algorithm
-- Auto-reframing with cubic-bezier easing
-- Multi-aspect export with platform presets
-- NLE integration with engagement/speaker markers
+- Batch processing with TOML templates, brand settings, progress, resume and parallel workers
+- Virality scoring and chapter detection
+- 720p proxy previews (hardware encoders when present)
+- AI B-roll, audio cleanup and voice-over, local-first with API fallback behind cost gates
+- Direct posting to YouTube, TikTok and Instagram Reels with scheduling
+- YuNet face detection on ONNX Runtime 1.30.1 (loaded at runtime) with CUDA/CoreML/CPU backends; ML now works on Windows
 
-The polish milestone (v1.1) addressed tech debt:
-
-- ML library size optimization (MinSizeRel, symbol stripping)
-- Custom hook patterns via JSON schema
-- Tracker test coverage (62 tests, 80% enforcement)
-- Media metadata management (templates, standalone command)
+**Known debt carried from v2.0:** ArcFace re-identification is not wired into tracking; `broll -q` turns off face detection; batch can't choose the GPU backend (one CUDA session per worker); brand steps need an external ffmpeg on PATH; ComfyUI URL isn't allow-listed; hands-on UAT pending for phases 19–24 and 26 (Mac CoreML, Linux CUDA, real platform posting, real AI APIs).
 
 **Codebase:**
-- ~21,500 lines of Nim
-- 58 plans executed across 14 phases
-- Cross-platform: Linux, macOS, Windows (ML features stubbed on Windows)
+- ~35,100 lines of Nim in src/
+- 147 plans executed across 26 phases
+- Cross-platform: Linux, macOS, Windows (ML face detection on all three)
 
 ## Constraints
 
 - **Stack**: Must remain Nim + FFmpeg — no Node.js or Python in core runtime
-- **Processing**: Local-only — no cloud API dependencies for core features
+- **Processing**: Local-only for core features; cloud APIs only as opt-in fallbacks (AI features, social posting)
 - **Output**: SRT format for transcript/engagement annotations
-- **Face Detection**: ML libraries (libfacedetection, OpenCV, ONNX Runtime)
+- **Face Detection**: YuNet on ONNX Runtime (GPU or CPU), libfacedetection as fallback
 - **Platform**: Must maintain cross-platform support (Linux, macOS, Windows)
 
 ## Key Decisions
@@ -121,23 +118,19 @@ The polish milestone (v1.1) addressed tech debt:
 | MinSizeRel for ML libs | Reduces binary size 15-25% vs Release | ✓ Good — shipped in v1.1 |
 | JSON schema for hooks | User extensibility without code changes | ✓ Good — shipped in v1.1 |
 | Per-module coverage threshold | Ensures no module drags down average | ✓ Good — shipped in v1.1 |
+| TOML templates for batch, converted to CLI args | Reuses the existing CLI parser instead of duplicating validation | ✓ Good — shipped in v2.0 (every field verified end to end in Phase 25) |
+| Subprocess-based parallel batch workers | Process isolation; one failed file can't take down the run | ✓ Good — shipped in v2.0 |
+| Four-component virality model | Hook, flow, value and trend give an explainable breakdown | ✓ Good — shipped in v2.0 |
+| Brand steps as post-processing after the main edit | Keeps the edit pipeline untouched | ⚠️ Revisit — needs an external ffmpeg on PATH |
+| Local-first AI with API fallback behind cost gates | Core use stays offline; paid APIs only when asked | ✓ Good — shipped in v2.0 |
+| Bring-your-own-app PKCE login for social posting | No shared client secret; tokens stay on the user's machine | ✓ Good — shipped in v2.0 (live UAT pending) |
+| ONNX Runtime 1.30.1 loaded at runtime by absolute path | One build serves CPU and GPU; no DLL-search hijack | ✓ Good — shipped in v2.0 |
+| YuNet as primary detector, libfacedetection as last fallback | GPU-capable model with a CPU path that always works | ✓ Good — CUDA parity verified |
+| ArcFace re-identification deferred | Tracker has no caller for embedding updates yet | — Pending |
 
-## Current Milestone: v2.0 Workflow, Performance & AI Features
+## Next Milestone Goals
 
-**Goal:** Full OpusClip feature parity with local-first AI generation and optional social publishing.
-
-**Target features:**
-- Batch processing with templates, parallelization, progress reporting
-- Chapter detection (scene change + engagement-driven)
-- Preview/proxy generation (720p, 2-3x realtime)
-- GPU acceleration (CUDA Linux, Metal macOS)
-- Memory optimization for 4K+ content
-- Virality score with breakdown (hook, flow, value, trend)
-- Brand templates (logo, intro/outro, caption presets)
-- AI B-Roll (ComfyUI local or Gemini/API)
-- AI Audio Enhancement (local models or ElevenLabs/Artlist API)
-- AI Voice-over (local TTS)
-- Social posting (YouTube → TikTok → Instagram Reels)
+Not yet defined. Start with `/gsd:new-milestone`. Candidates: the v2.0 debt above and the outstanding hands-on UAT.
 
 ---
-*Last updated: 2026-12-11 after Phase 23*
+*Last updated: 2026-12-15 after v2.0 milestone*

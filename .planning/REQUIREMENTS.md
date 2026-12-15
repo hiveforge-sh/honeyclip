@@ -25,7 +25,7 @@ Requirements for v2.0 major release. Full OpusClip feature parity with local-fir
 ### Preview Generation
 
 - [x] **PREV-01**: User can generate 720p proxy preview of any video
-- [ ] **PREV-02**: Preview generation runs 2-3x faster than realtime
+- [x] **PREV-02**: Preview generation runs 2-3x faster than realtime (measured 8.5x: 60 s 4K → 720p in 7.09 s, CPU ultrafast, 2026-12-15)
 
 ### GPU Acceleration
 
@@ -135,7 +135,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BRAND-03 | Phase 25 (gap from 16/19) | Complete |
 | BRAND-04 | Phase 25 (gap from 16/19) | Complete |
 | PREV-01 | Phase 20 | Complete |
-| PREV-02 | Phase 20 | Pending |
+| PREV-02 | Phase 20 | Complete (measured 8.5x realtime at v2.0 audit) |
 | BROLL-01 | Phase 21 | Complete |
 | BROLL-02 | Phase 21 | Complete |
 | BROLL-03 | Phase 21 | Complete |
@@ -159,4 +159,4 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 ---
 *Requirements defined: 2026-02-05*
-*Last updated: 2026-02-05 after v2.0 roadmap creation*
+*Last updated: 2026-12-15 at v2.0 milestone close*
