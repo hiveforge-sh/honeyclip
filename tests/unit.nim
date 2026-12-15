@@ -1308,14 +1308,15 @@ when defined(enable_ml):
         imgW = imgSize, imgH = imgSize
       )
 
-      # With value 127, normalization is (127 - 127.5) / 128.0 ≈ -0.004
-      # All values should be approximately 0 (within floating point precision)
-      var allNearZero = true
+      # ArcFaceRawInput (arcfaceresnet100-8 normalizes inside the graph):
+      # mid-gray 127 stays 127. Otherwise (127 - 127.5) / 128.0 ≈ -0.004.
+      let expected = if ArcFaceRawInput: 127.0f else: (127.0f - 127.5f) / 128.0f
+      var allNearExpected = true
       for val in processed:
-        if abs(val) > 0.01:
-          allNearZero = false
+        if abs(val - expected) > 0.01:
+          allNearExpected = false
           break
-      check allNearZero
+      check allNearExpected
 
     test "preprocessFace invalid crop":
       # Test with completely outside image bounds (negative results in empty crop)
