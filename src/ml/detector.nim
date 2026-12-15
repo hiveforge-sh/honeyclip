@@ -36,10 +36,13 @@ var
     BackendDecision(backend: CPU, useOnnx: true, reason: "default")
 
 proc sharedOrtEnv*(): ptr OrtEnv =
-  ## Created once on first use (main thread).
+  ## Created once on first use (main thread). A failed initOrtEnv raises and
+  ## caches nothing, so a later call retries instead of returning a nil env.
   if sharedEnv == nil:
-    sharedEnv = create(OrtEnv)
-    sharedEnv[] = initOrtEnv()
+    var e = initOrtEnv()   # may raise
+    let p = create(OrtEnv)
+    p[] = move(e)
+    sharedEnv = p
   sharedEnv
 
 proc lastBackendDecision*(): BackendDecision = lastDecision
