@@ -140,9 +140,30 @@ else:
     elif defined(macosx): @["libonnxruntime.dylib", "libonnxruntime.1.30.1.dylib"]
     else: @["libonnxruntime.so.1", "libonnxruntime.so"]
 
+  when defined(windows):
+    proc SetDllDirectoryW(path: ptr uint16): int32
+      {.stdcall, dynlib: "kernel32", importc: "SetDllDirectoryW".}
+
+  var dllSearchHardened = false
+
+  proc hardenDllSearch() =
+    ## Windows, once, before ORT or any provider DLL is loaded. An empty
+    ## SetDllDirectoryW removes the current directory from the standard and
+    ## LOAD_WITH_ALTERED_SEARCH_PATH search orders, so a cublas64_12.dll or
+    ## cudnn64_9.dll planted where honeyclip is run is never loaded when the
+    ## CUDA provider resolves its dependencies (PATH entries still apply).
+    when defined(windows):
+      if dllSearchHardened: return
+      dllSearchHardened = true
+      var empty = [0'u16]
+      discard SetDllDirectoryW(addr empty[0])
+    else:
+      discard
+
   proc loadOrtFrom*(dirs: openArray[string]): string =
     ## Try each directory (absolute paths only, never a bare library name).
     ## Does not use the cached result of loadOrt. "" on success, else reason.
+    hardenDllSearch()
     var tried: seq[string]
     var lastErr = ""
     for d in dirs:
@@ -259,6 +280,7 @@ else:
     ## consulted). Prepend existing HONEYCLIP_CUDA_DIR, %CUDA_PATH%\bin and the
     ## ORT directory.
     when defined(windows):
+      hardenDllSearch()  # the CWD must never be searched for CUDA/cuDNN DLLs
       if cudaPathPrepared: return
       cudaPathPrepared = true
       var prefix: seq[string]
