@@ -23,6 +23,9 @@ type
     cudaUsable*: ProbeFn
     coremlUsable*: ProbeFn
     deviceName*: string
+    deviceNameFn*: ProbeFn
+      ## Lazy alternative to deviceName (e.g. nvidia-smi); called only when
+      ## CUDA is actually chosen. Returns the name, or "" when unknown.
 
   BackendDecision* = object
     backend*: GpuBackend
@@ -64,6 +67,12 @@ proc unavailable(req: GpuChoice, reason: string): ref BackendUnavailable =
 proc probeOk(f: ProbeFn): string =
   if f == nil: "" else: f()
 
+proc cudaReason(p: Probes): string =
+  ## Device name for the decision reason; the lazy probe runs only here.
+  var name = p.deviceName
+  if name.len == 0 and p.deviceNameFn != nil: name = p.deviceNameFn()
+  if name.len > 0: name else: "CUDA"
+
 proc resolveBackend*(req: GpuChoice, p: Probes): BackendDecision =
   if req == gcCoreml and not (defined(macosx) and defined(arm64)):
     raise unavailable(req, "CoreML is only available on macOS (Apple Silicon)")
@@ -84,7 +93,7 @@ proc resolveBackend*(req: GpuChoice, p: Probes): BackendDecision =
     let r = probeOk(p.cudaUsable)
     if r.len > 0: raise unavailable(req, r)
     return BackendDecision(backend: CUDA, useOnnx: true,
-                           reason: if p.deviceName.len > 0: p.deviceName else: "CUDA")
+                           reason: cudaReason(p))
   of gcCoreml:
     let r = probeOk(p.coremlUsable)
     if r.len > 0: raise unavailable(req, r)
@@ -99,7 +108,7 @@ proc resolveBackend*(req: GpuChoice, p: Probes): BackendDecision =
         return BackendDecision(backend: CPU, useOnnx: true,
                                reason: "CUDA unavailable: " & r, fellBack: true)
       return BackendDecision(backend: CUDA, useOnnx: true,
-                             reason: if p.deviceName.len > 0: p.deviceName else: "CUDA")
+                             reason: cudaReason(p))
     of gcCoreml:
       let r = probeOk(p.coremlUsable)
       if r.len > 0:

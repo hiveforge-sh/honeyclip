@@ -120,3 +120,18 @@ suite "backend resolution":
       let co, cu, cm = Counter()
       discard resolveBackend(gcAuto, mk("not found", "bad", "bad", co, cu, cm))
       discard resolveBackend(gcAuto, mk("", "bad", "bad", co, cu, cm))
+
+  test "device name probe is lazy: runs only when CUDA is chosen":
+    let co, cu, cm, dn = Counter()
+    var p = mk("", "", "", co, cu, cm, dev = "")
+    p.deviceNameFn = fake("Lazy GPU", dn)
+    discard resolveBackend(gcCpu, p)
+    check dn.n == 0
+    var pf = mk("", "no driver", "", co, cu, cm, dev = "")
+    pf.deviceNameFn = fake("Lazy GPU", dn)
+    discard resolveBackend(gcAuto, pf)
+    check dn.n == 0
+    when defined(windows) or defined(linux):
+      let d = resolveBackend(gcCuda, p)
+      check dn.n == 1
+      check d.reason == "Lazy GPU"

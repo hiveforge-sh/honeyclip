@@ -2,7 +2,8 @@
 ## YuNet model, and falls back to libfacedetection or "none" with notices.
 ## Never logs: callers print `logLines` on the main thread.
 
-import std/[os, osproc, strutils]
+import std/[os, osproc, streams, strutils]
+import ../util/exe
 import ./backend
 import ./gpu_runtime
 import ./onnx
@@ -51,12 +52,16 @@ proc firstLine(s: string, maxLen = 100): string =
   if result.len > maxLen: result.setLen maxLen
 
 proc deviceNameProbe(): string =
-  let exe = findExe("nvidia-smi")
+  ## nvidia-smi from an absolute PATH entry only (std/os.findExe looks in the
+  ## CWD first on Windows), started directly with no shell.
+  let exe = findExeOnPath("nvidia-smi")
   if exe.len == 0: return ""
   try:
-    let (o, code) = execCmdEx(quoteShell(exe) &
-      " --query-gpu=name --format=csv,noheader")
-    if code == 0: result = firstLine(o)
+    let p = startProcess(exe, args = ["--query-gpu=name", "--format=csv,noheader"],
+                         options = {poStdErrToStdOut})
+    defer: p.close()
+    let o = p.outputStream.readAll()
+    if p.waitForExit() == 0: result = firstLine(o)
   except CatchableError:
     result = ""
 
@@ -85,7 +90,7 @@ proc realProbes*(): Probes =
       probeCoreml(sharedOrtEnv()[])
     except CatchableError as e:
       e.msg
-  result.deviceName = deviceNameProbe()
+  result.deviceNameFn = deviceNameProbe  # lazy: only runs when CUDA is chosen
 
 proc fallback(d: var FaceDetector, why: string) =
   when defined(enable_ml):
