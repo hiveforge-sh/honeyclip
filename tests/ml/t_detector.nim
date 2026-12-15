@@ -4,6 +4,8 @@ import ../../src/ml/backend
 import ../../src/ml/gpu_runtime
 import ../../src/ml/modelcache
 import ../../src/ml/facedetect
+import ../../src/ml/onnx
+import ../../src/ml/yunet
 
 const
   fixture = "tests/fixtures/yunet/face_detection_yunet_2026may.onnx"
@@ -114,3 +116,51 @@ else:
     test "lastBackendDecision tracks the last opened detector":
       let d = openFaceDetectorWith(gcAuto, cudaFails("zzz"), ensureOk)
       check lastBackendDecision() == d.decision
+
+  # CR-04: failures raised from CreateSession (plain OrtError), not only from
+  # the provider append (OrtProviderError), must follow D-03 / D-04.
+  proc failOn(bad: set[GpuBackend], msg = "CUDA failure 35: driver too old"):
+      SessionFactory =
+    result = proc(path: string, b: GpuBackend): YuNetDetector =
+      if b in bad: raise newException(OrtError, "ONNX Runtime error: " & msg)
+      newYuNetDetector(sharedOrtEnv()[], path, b)
+
+  suite "session failure fallback chain":
+    when defined(windows) or defined(linux):
+      test "auto: CreateSession OrtError on CUDA retries ONNX on CPU":
+        let d = openFaceDetectorWith(gcAuto, okP(), ensureOk, failOn({CUDA}))
+        check d.kind == dkYuNet
+        check d.decision.backend == CPU
+        check d.decision.fellBack
+        check d.detectorId == "yunet-2026may-s0.6-n0.3"
+        var found = false
+        for n in d.notices:
+          if "CUDA session failed" in n and "driver too old" in n: found = true
+        check found
+
+      test "explicit cuda: CreateSession OrtError raises BackendUnavailable":
+        expect BackendUnavailable:
+          discard openFaceDetectorWith(gcCuda, okP(), ensureOk, failOn({CUDA}))
+        try:
+          discard openFaceDetectorWith(gcCuda, okP(), ensureOk, failOn({CUDA}))
+        except BackendUnavailable as e:
+          check "driver too old" in e.msg
+          check "--gpu cuda" in e.msg
+
+      test "explicit cuda: OrtProviderError raises BackendUnavailable":
+        let f: SessionFactory = proc(path: string, b: GpuBackend): YuNetDetector =
+          raise newException(OrtProviderError, "cudnn64_9.dll missing")
+        expect BackendUnavailable:
+          discard openFaceDetectorWith(gcCuda, okP(), ensureOk, f)
+
+      test "auto: CUDA and CPU sessions both fail -> libfacedetection":
+        let d = openFaceDetectorWith(gcAuto, okP(), ensureOk, failOn({CUDA, CPU}))
+        check d.kind == libfdKind
+
+    test "cpu: CreateSession OrtError falls back to libfacedetection":
+      let d = openFaceDetectorWith(gcCpu, okP(), ensureOk, failOn({CPU}))
+      check d.kind == libfdKind
+      var found = false
+      for n in d.notices:
+        if "driver too old" in n: found = true
+      check found

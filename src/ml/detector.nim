@@ -103,8 +103,21 @@ proc fallback(d: var FaceDetector, why: string) =
                   ") and libfacedetection is not in this build; " &
                   "face detection is disabled"
 
+type SessionFactory* = proc(modelPath: string, backend: GpuBackend): YuNetDetector
+  ## Creates the YuNet session. Injected by tests to simulate ORT failures.
+
+proc realSession(modelPath: string, backend: GpuBackend): YuNetDetector =
+  newYuNetDetector(sharedOrtEnv()[], modelPath, backend)
+
+proc accelLabel(b: GpuBackend): string =
+  case b
+  of CUDA: "CUDA"
+  of CoreML: "CoreML"
+  of CPU: "CPU"
+
 proc openFaceDetectorWith*(req: GpuChoice, probes: Probes,
-                           ensure: proc(): EnsureResult): FaceDetector =
+                           ensure: proc(): EnsureResult,
+                           newSession: SessionFactory = realSession): FaceDetector =
   result.decision = resolveBackend(req, probes) # BackendUnavailable propagates
   let explicit = req in {gcCuda, gcCoreml}
   if not result.decision.useOnnx:
@@ -123,30 +136,38 @@ proc openFaceDetectorWith*(req: GpuChoice, probes: Probes,
     return
   if m.downloaded:
     result.notices.add "downloaded face model to " & m.path & " (SHA-256 verified)"
-  var backendUsed = result.decision.backend
+  let backendUsed = result.decision.backend
   try:
-    result.yunet = newYuNetDetector(sharedOrtEnv()[], m.path, backendUsed)
-  except OrtProviderError as e:
+    result.yunet = newSession(m.path, backendUsed)
+  except CatchableError as e:
+    # Any failure creating the session: provider append (OrtProviderError)
+    # or CreateSession itself (OrtError: old driver, no device, cuDNN
+    # sub-library, allocator OOM), or a non-ORT error.
     if explicit:
+      # D-04: an explicitly requested backend that fails is an error.
       raise newException(BackendUnavailable,
-        "--gpu " & $req & " requested but the session failed: " & e.msg)
-    result.notices.add backendUsed.`$`.toUpperAscii & " session failed (" &
-                       e.msg & "); using CPU"
-    result.decision.backend = CPU
-    result.decision.fellBack = true
-    result.decision.reason = "CUDA session failed: " & e.msg
-    try:
-      result.yunet = newYuNetDetector(sharedOrtEnv()[], m.path, CPU)
-    except CatchableError as e2:
-      result.fallback(e2.msg)
+        "--gpu " & $req & " requested but the " & accelLabel(backendUsed) &
+        " session failed: " & e.msg)
+    if backendUsed != CPU:
+      # D-03: retry the same ONNX model on the CPU provider first.
+      result.notices.add accelLabel(backendUsed) & " session failed (" &
+                         e.msg & "); using CPU"
+      result.decision.backend = CPU
+      result.decision.fellBack = true
+      result.decision.reason = accelLabel(backendUsed) & " session failed: " & e.msg
+      try:
+        result.yunet = newSession(m.path, CPU)
+      except CatchableError as e2:
+        result.fallback(e2.msg)
+        lastDecision = result.decision
+        return
+    else:
+      # ONNX on CPU cannot be used at all: libfacedetection (D-03).
+      result.fallback(e.msg)
+      result.decision.fellBack = true
+      result.decision.backend = CPU
       lastDecision = result.decision
       return
-  except CatchableError as e:
-    result.fallback(e.msg)
-    result.decision.fellBack = true
-    result.decision.backend = CPU
-    lastDecision = result.decision
-    return
   result.kind = dkYuNet
   lastDecision = result.decision
 
