@@ -8,6 +8,15 @@ import std/strutils
 import ./gpu_runtime
 export gpu_runtime.GpuBackend
 
+const
+  GpuFailureMarker* = "[gpu-failure]"
+    ## Printed on stderr by the engage child so the batch parent can tell a GPU
+    ## failure from any other failure, even under -q (D-05).
+  GpuFallbackMarker* = "[gpu-fallback]"
+    ## Printed when auto mode recovered to CPU in-process, even under -q (D-06).
+
+proc gpuFailureMessage*(msg: string): string = GpuFailureMarker & " " & msg
+
 type
   GpuChoice* = enum
     gcAuto = "auto"
@@ -64,6 +73,14 @@ proc unavailable(req: GpuChoice, reason: string): ref BackendUnavailable =
     "--gpu " & $req & " requested but " & accelName(req) &
     " is unavailable: " & reason)
 
+proc platformCheck*(req: GpuChoice): string =
+  ## "" when `req` can work on this platform, else the reason text.
+  if req == gcCoreml and not (defined(macosx) and defined(arm64)):
+    return "CoreML is only available on macOS (Apple Silicon)"
+  if req == gcCuda and defined(macosx):
+    return "CUDA is not available on macOS"
+  ""
+
 proc probeOk(f: ProbeFn): string =
   if f == nil: "" else: f()
 
@@ -74,10 +91,8 @@ proc cudaReason(p: Probes): string =
   if name.len > 0: name else: "CUDA"
 
 proc resolveBackend*(req: GpuChoice, p: Probes): BackendDecision =
-  if req == gcCoreml and not (defined(macosx) and defined(arm64)):
-    raise unavailable(req, "CoreML is only available on macOS (Apple Silicon)")
-  if req == gcCuda and defined(macosx):
-    raise unavailable(req, "CUDA is not available on macOS")
+  let pc = platformCheck(req)
+  if pc.len > 0: raise unavailable(req, pc)
 
   let ortReason = probeOk(p.ortLoaded)
   if ortReason.len > 0:

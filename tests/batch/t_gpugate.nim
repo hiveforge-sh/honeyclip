@@ -1,0 +1,251 @@
+import std/[unittest, strutils, typedthreads, atomics]
+import batch/gpugate
+import ml/backend
+
+var probeCalls: Atomic[int]
+var peakHeld: Atomic[int]
+
+proc fakeProbe(): VramInfo {.nimcall, gcsafe.} =
+  discard probeCalls.fetchAdd(1)
+  (4096, 8192, true)
+
+proc hammer(g: ptr GpuGate) {.thread.} =
+  for _ in 0 ..< 2000:
+    if g[].tryAcquire() == srGranted:
+      let now = g[].inUseNow()
+      var cur = peakHeld.load
+      while now > cur and not peakHeld.compareExchange(cur, now):
+        discard
+      g[].release()
+
+proc cudaSettings(): GpuSettings =
+  result = defaultGpuSettings()
+  result.choice = gcCuda
+  result.source = gsFlag
+
+suite "resolveGpu (GPU-04)":
+  test "defaults":
+    let r = resolveGpu("", "", "")
+    check r.choice == gcAuto
+    check r.src == gsDefault
+    check r.err == ""
+  test "template":
+    let r = resolveGpu("", "", "cpu")
+    check r.choice == gcCpu
+    check r.src == gsTemplate
+  test "env beats template, case-insensitive":
+    let r = resolveGpu("", "AUTO ", "cpu")
+    check r.choice == gcAuto
+    check r.src == gsEnv
+  test "flag beats all":
+    let r = resolveGpu("cpu", "auto", "cuda")
+    check r.choice == gcCpu
+    check r.src == gsFlag
+  test "invalid env names its source":
+    let r = resolveGpu("", "gpuu", "")
+    check "HONEYCLIP_GPU='gpuu'" in r.err
+    check "auto, cuda, coreml or cpu" in r.err
+  test "invalid template":
+    check resolveGpu("", "", "bogus").err.startsWith("gpu = 'bogus'")
+  test "invalid flag":
+    check resolveGpu("x", "", "").err.startsWith("--gpu 'x'")
+  test "blank falls through":
+    let r = resolveGpu("  ", " ", "cpu")
+    check r.choice == gcCpu
+    check r.src == gsTemplate
+  test "platform check":
+    when not (defined(macosx) and defined(arm64)):
+      let r = resolveGpu("", "", "coreml")
+      check "gpu = 'coreml'" in r.err
+      check "CoreML is only available" in r.err
+    else:
+      check true
+  test "problem field":
+    check gpuProblemField(gsFlag) == "--gpu"
+    check gpuProblemField(gsEnv) == "HONEYCLIP_GPU"
+    check gpuProblemField(gsTemplate) == "gpu"
+
+suite "shownValue":
+  test "long value is cut":
+    let v = repeat('a', 60)
+    check shownValue(v) == repeat('a', 40) & "..."
+  test "control chars hidden":
+    check shownValue("\e[31m") == "?[31m"
+
+suite "settings (GPU-04/05)":
+  test "defaults":
+    let r = resolveGpuSettings("", -1, "", "", "", "", "")
+    check r.problems.len == 0
+    check r.s.workersOverride == -1
+    check r.s.reserveMiB == 1024
+    check r.s.sessionMiB == 768
+  test "flag workers beat env":
+    let r = resolveGpuSettings("", 2, "", "5", "", "", "")
+    check r.s.workersOverride == 2
+    check r.s.overrideSource == "--gpu-workers"
+  test "env workers zero":
+    let r = resolveGpuSettings("", -1, "", "0", "", "", "")
+    check r.s.workersOverride == 0
+    check r.s.overrideSource == "HONEYCLIP_GPU_WORKERS"
+  test "bad env workers":
+    let r = resolveGpuSettings("", -1, "", "abc", "", "", "")
+    check r.problems.len == 1
+    check r.problems[0].field == "HONEYCLIP_GPU_WORKERS"
+    check resolveGpuSettings("", -1, "", "-1", "", "", "").problems.len == 1
+  test "reserve zero ok, session zero not":
+    let a = resolveGpuSettings("", -1, "", "", "0", "", "")
+    check a.problems.len == 0
+    check a.s.reserveMiB == 0
+    let b = resolveGpuSettings("", -1, "", "", "", "0", "")
+    check b.problems.len == 1
+    check b.problems[0].field == "HONEYCLIP_GPU_SESSION_MIB"
+  test "gpu problems":
+    let a = resolveGpuSettings("", -1, "nope", "", "", "", "")
+    check a.problems[0].field == "HONEYCLIP_GPU"
+    let b = resolveGpuSettings("", -1, "", "", "", "", "nope")
+    check b.problems[0].field == "gpu"
+  test "several problems":
+    let r = resolveGpuSettings("", -1, "nope", "x", "y", "z", "")
+    check r.problems.len == 4
+
+suite "no-effect warning":
+  test "cases":
+    check gpuNoEffectWarning(gsFlag, false, false) == "gpu has no effect without engage"
+    check gpuNoEffectWarning(gsTemplate, true, true) == "gpu has no effect with noFaces = true"
+    check gpuNoEffectWarning(gsEnv, false, false) == ""
+    check gpuNoEffectWarning(gsDefault, true, true) == ""
+    check gpuNoEffectWarning(gsFlag, true, false) == ""
+
+suite "gating":
+  test "gpuIsGated":
+    check not gpuIsGated(gcCpu)
+    check not gpuIsGated(gcCoreml)
+    check gpuIsGated(gcCuda)
+    check gpuIsGated(gcAuto) == (platformAccelerator() == gcCuda)
+
+suite "parseVramLine (GPU-05)":
+  test "basic":
+    check parseVramLine("19011, 23028") == (19011, 23028, true)
+  test "first line only":
+    check parseVramLine("19011, 23028\r\n8000, 12000\n") == (19011, 23028, true)
+  test "bad":
+    check not parseVramLine("").ok
+    check not parseVramLine("[N/A], [N/A]").ok
+    check not parseVramLine("garbage").ok
+  test "spaces":
+    check parseVramLine(" 512 , 1024 ") == (512, 1024, true)
+
+suite "cap math (GPU-05)":
+  test "vram not binding":
+    let r = cudaSlotsFrom(6, (19011, 23028, true), defaultGpuSettings())
+    check r.slots == 6
+    check "free VRAM 19011 MiB" in r.why
+  test "vram binding":
+    check cudaSlotsFrom(8, (3000, 8000, true), defaultGpuSettings()).slots == (3000 - 1024) div 768
+  test "below reserve":
+    check cudaSlotsFrom(8, (1000, 8000, true), defaultGpuSettings()).slots == 0
+  test "override clamped":
+    var s = defaultGpuSettings()
+    s.workersOverride = 3
+    s.overrideSource = "--gpu-workers"
+    let r = cudaSlotsFrom(2, (0, 0, false), s)
+    check r.slots == 2
+    check "--gpu-workers" in r.why
+    s.workersOverride = 0
+    check cudaSlotsFrom(2, (0, 0, false), s).slots == 0
+  test "no probe":
+    let r = cudaSlotsFrom(4, (0, 0, false), defaultGpuSettings())
+    check r.slots == 1
+    check "nvidia-smi" in r.why
+    check cudaSlotsFrom(1, (0, 0, false), defaultGpuSettings()).slots == 1
+  test "custom constants":
+    var s = defaultGpuSettings()
+    s.reserveMiB = 0
+    s.sessionMiB = 1000
+    check cudaSlotsFrom(8, (5000, 8000, true), s).slots == 5
+    check cudaSlotsFrom(3, (5000, 8000, true), s).slots == 3
+  test "computeCudaSlots uses the probe":
+    var s = defaultGpuSettings()
+    s.probe = fakeProbe
+    check computeCudaSlots(4, s).slots == (4096 - 1024) div 768
+  test "override never probes":
+    var s = defaultGpuSettings()
+    s.probe = fakeProbe
+    s.workersOverride = 2
+    s.overrideSource = "--gpu-workers"
+    probeCalls.store(0)
+    check computeCudaSlots(4, s).slots == 2
+    check probeCalls.load == 0
+
+suite "gate (GPU-05)":
+  test "cap 2":
+    var g: GpuGate
+    initGpuGate(g, 2)
+    check g.tryAcquire() == srGranted
+    check g.tryAcquire() == srGranted
+    check g.tryAcquire() == srFull
+    g.release()
+    check g.tryAcquire() == srGranted
+  test "cap 0":
+    var g: GpuGate
+    initGpuGate(g, 0)
+    check g.tryAcquire() == srFull
+  test "close":
+    var g: GpuGate
+    initGpuGate(g, 2)
+    check g.close()
+    check not g.close()
+    check g.tryAcquire() == srClosed
+  test "16 threads never exceed cap":
+    var g: GpuGate
+    initGpuGate(g, 3)
+    peakHeld.store(0)
+    var ts: array[16, Thread[ptr GpuGate]]
+    for i in 0 ..< 16: createThread(ts[i], hammer, addr g)
+    joinThreads(ts)
+    check peakHeld.load <= 3
+    check peakHeld.load >= 1
+    check g.inUseNow() == 0
+
+suite "classifier (GPU-06)":
+  const marked = "Error! [gpu-failure] --gpu cuda requested but CUDA is unavailable: x"
+  test "marker":
+    check isGpuFailure(marked, 1, gcCuda)
+    check not isGpuFailure(marked, 1, gcCpu)
+    check isGpuFailure("\e[31m\e[40m" & marked & "\e[0m", 1, gcCuda)
+  test "non gpu":
+    check not isGpuFailure("Error! Failed to open media file", 1, gcCuda)
+    check not isGpuFailure("", 124, gcCuda)
+    check not isGpuFailure("", 127, gcCuda)
+  test "native crash":
+    check isGpuFailure("", -1073741819, gcAuto)
+    check isGpuFailure("", 300, gcAuto)
+  test "unavailable and fallback":
+    check cudaUnavailable(marked)
+    check not cudaUnavailable("[gpu-failure] --gpu cuda face detection failed mid-run: out of memory")
+    check hasGpuFallback("[gpu-fallback] face detection fell back to CPU: CUDA unavailable: x")
+    check not hasGpuFallback("nothing here")
+  test "reason":
+    check gpuFailureReason(marked, 1) == "--gpu cuda requested but CUDA is unavailable: x"
+    check "0xC0000005" in gpuFailureReason("", -1073741819)
+
+suite "formatters":
+  test "plan":
+    var s = cudaSettings()
+    check formatGpuPlan(s, 4, 6, "free VRAM 19011 MiB, reserve 1024 MiB, 768 MiB per session") ==
+      "[batch] GPU: cuda (from flag); CUDA slots 4 of 6 worker(s) (free VRAM 19011 MiB, reserve 1024 MiB, 768 MiB per session)"
+    s.choice = gcCpu
+    s.source = gsEnv
+    check formatGpuPlan(s, 0, 6, "") ==
+      "[batch] GPU: cpu (from HONEYCLIP_GPU); face detection does not use CUDA slots"
+  test "lines":
+    check overflowLine("a.mp4", 0) == "[batch] a.mp4: no free CUDA slot (cap 0); face detection on CPU"
+    check closedLine("a.mp4") == "[batch] a.mp4: CUDA was unavailable earlier in this run; face detection on CPU"
+    check retryLine("a.mp4", "r") == "[batch] a.mp4: GPU face detection failed (r); retrying on CPU"
+  test "summary":
+    check formatGpuSummary(0, 0, 0) == ""
+    check formatGpuSummary(1, 2, 3) ==
+      "[batch] GPU: 3 file(s) fell back to CPU (1 retried on CPU after a GPU failure, 2 recovered in-process); 3 ran on CPU (no free CUDA slot)"
+    check formatGpuSummary(1, 0, 0) ==
+      "[batch] GPU: 1 file(s) fell back to CPU (1 retried on CPU after a GPU failure, 0 recovered in-process)"
+    check formatGpuSummary(0, 0, 2) == "[batch] GPU: 2 ran on CPU (no free CUDA slot)"
