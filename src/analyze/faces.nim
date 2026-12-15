@@ -673,6 +673,13 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
 
   # 7. Decode on its own thread; detect on this one
   bar.start(inaccurateDur, "Detecting faces")
+  var mixedDetectors = false  # a mid-run fallback changed the detector kind
+  var fatalMsg = ""
+  var decodeFailed = false
+  var decodeMsg = ""
+  var poolBytes = 0'i64
+  var depthSeen = 0
+  var queueCap = 0
   var worker: Thread[ptr DecodeCtx]
   createThread(worker, decodeWorker, addr dctx)
   try:
@@ -683,16 +690,39 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
       let timestamp = slotTimestamp(q, idx)
       let frameIndex = round(timestamp * tb.float64).int64
 
-      # Detect faces in the pooled frame
-      let rawFaces = detectFaces(
-        det,
-        slotData(q, idx),
-        scaledW, scaledH,
-        slotStride(q),
-        frameIndex,
-        params.minConfidence
-      )
+      # Detect faces in the pooled frame. An inference error mid-run (CUDA
+      # out of memory, driver reset, lost device) moves down the D-03 chain
+      # and re-runs this frame; an explicit --gpu backend is an error (D-04).
+      var rawFaces: seq[FaceDetection]
+      while true:
+        try:
+          rawFaces = detectFaces(
+            det,
+            slotData(q, idx),
+            scaledW, scaledH,
+            slotStride(q),
+            frameIndex,
+            params.minConfidence
+          )
+          break
+        except CatchableError as e:
+          let kindBefore = det.kind
+          let noticesBefore = det.notices.len
+          if not recoverFromFailure(det, params.gpu, e.msg):
+            fatalMsg =
+              if params.gpu in {gcCuda, gcCoreml}:
+                "--gpu " & $params.gpu & " face detection failed mid-run: " & e.msg
+              else:
+                "face detection failed: " & e.msg
+            break
+          for i in noticesBefore ..< det.notices.len:
+            warning det.notices[i]
+          info backendLogLine(det)
+          if det.kind != kindBefore:
+            mixedDetectors = true
       release(q, idx)
+      if fatalMsg.len > 0:
+        break
 
       # Filter by size
       let filteredFaces = filterBySize(rawFaces, scaledH, params.minFaceRatio)
@@ -711,21 +741,24 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
 
       bar.tick(frameIndex.float)
   finally:
+    # Runs on every exit (normal end, error, exception): stop the decode
+    # thread first, then free what it was using.
     cancel(q)
     joinThread(worker)
+    decodeFailed = failed(q)
+    if decodeFailed:
+      decodeMsg = errorMessage(q)
+    poolBytes = bytesAllocated(q).int64
+    depthSeen = maxDepthSeen(q)
+    queueCap = capacity(q)
+    freeFrameQueue(q)
+    if filterGraph != nil:
+      avfilter_graph_free(addr filterGraph)
+    if processor.codecCtx != nil:
+      avcodec_free_context(addr processor.codecCtx)
 
-  var decodeFailed = failed(q)
-  var decodeMsg = ""
-  if decodeFailed:
-    decodeMsg = errorMessage(q)
-  let poolBytes = bytesAllocated(q).int64
-  let depthSeen = maxDepthSeen(q)
-  let queueCap = capacity(q)
-  freeFrameQueue(q)
-  if filterGraph != nil:
-    avfilter_graph_free(addr filterGraph)
-  if processor.codecCtx != nil:
-    avcodec_free_context(addr processor.codecCtx)
+  if fatalMsg.len > 0:
+    error fatalMsg
   if decodeFailed:
     error decodeMsg
 
@@ -735,5 +768,9 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
     " (queue bound " & $queueCap & " frames, " & formatMiB(poolBytes) &
     " pool, max " & $depthSeen & " in flight)"
 
-  # 7. Write cache
+  # 7. Write cache (not when a mid-run fallback mixed two detectors: the
+  # result belongs to neither detector's cache key)
+  if mixedDetectors:
+    warning "Face detection switched detectors mid-run; results not cached"
+    return
   writeFaceCache(toCacheEntries(result), path, tb, cacheArgs)

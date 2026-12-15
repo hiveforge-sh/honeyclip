@@ -200,6 +200,41 @@ proc detectorId*(d: FaceDetector): string =
   of dkLibfd: LibfdId
   of dkNone: "none"
 
+proc recoverFromFailure*(d: var FaceDetector, req: GpuChoice, why: string,
+                         newSession: SessionFactory = realSession): bool =
+  ## Called when detect() raised mid-run (CUDA out of memory, a driver reset,
+  ## a lost device, an incompatible model). An explicit --gpu cuda/coreml is
+  ## not recovered (false: the caller reports an error, D-04). Otherwise take
+  ## one step down the D-03 chain and return true:
+  ## accelerated YuNet -> YuNet on CPU -> libfacedetection.
+  ## false when there is nothing left to fall back to. New notices are
+  ## appended to d.notices for the caller to print.
+  if req in {gcCuda, gcCoreml}: return false
+  case d.kind
+  of dkYuNet:
+    let was = d.yunet.backend
+    reset(d.yunet)  # release the failed session before opening another
+    d.decision.fellBack = true
+    var reopened = false
+    if was != CPU:
+      d.notices.add accelLabel(was) & " inference failed (" & why &
+                    "); retrying on CPU"
+      try:
+        d.yunet = newSession(d.modelPath, CPU)
+        d.decision.backend = CPU
+        d.decision.reason = accelLabel(was) & " inference failed: " & why
+        reopened = true
+      except CatchableError as e:
+        d.fallback(e.msg)
+    else:
+      d.fallback(why)
+    if reopened: d.kind = dkYuNet
+    lastDecision = d.decision
+    lastId = detectorId(d)
+    true
+  of dkLibfd, dkNone:
+    false
+
 proc openFaceDetector*(req: GpuChoice, allowDownload = true): FaceDetector =
   result = openFaceDetectorWith(req, realProbes(),
     proc(): EnsureResult = ensureModel(YuNetSpec, allowDownload))

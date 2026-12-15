@@ -205,3 +205,49 @@ else:
     test "yunet keeps the ONNX decision line":
       let d = openFaceDetectorWith(gcCpu, okP(), ensureOk)
       check d.logLines[0] == "[gpu] backend: cpu (requested)"
+
+  suite "mid-run inference failure (WR-07)":
+    # a "CUDA" session that is really CPU, so the chain is testable anywhere
+    let fakeAccel: SessionFactory = proc(path: string, b: GpuBackend): YuNetDetector =
+      result = newYuNetDetector(sharedOrtEnv()[], path, CPU)
+      result.backend = b
+
+    when defined(windows) or defined(linux):
+      test "auto: accelerated -> yunet CPU -> libfacedetection -> give up":
+        var d = openFaceDetectorWith(gcAuto, okP(), ensureOk, fakeAccel)
+        check d.kind == dkYuNet
+        check d.decision.backend == CUDA
+        check recoverFromFailure(d, gcAuto, "CUDA out of memory", fakeAccel)
+        check d.kind == dkYuNet
+        check d.decision.backend == CPU
+        check d.decision.fellBack
+        check d.detectorId == "yunet-2026may-s0.6-n0.3"
+        var found = false
+        for n in d.notices:
+          if "inference failed" in n and "out of memory" in n: found = true
+        check found
+        check lastBackendDecision() == d.decision
+        let raw = readFile(frame)
+        var px = newSeq[uint8](raw.len)
+        for i in 0 ..< raw.len: px[i] = uint8(raw[i])
+        let r = d.detect(addr px[0], 320, 320, 960)
+        check r.len >= 1
+        check recoverFromFailure(d, gcAuto, "still broken", fakeAccel)
+        check d.kind == libfdKind
+        check not d.decision.useOnnx
+        check not recoverFromFailure(d, gcAuto, "libfd broke", fakeAccel)
+
+      test "explicit cuda: not recovered (caller errors, D-04)":
+        var d = openFaceDetectorWith(gcCuda, okP(), ensureOk, fakeAccel)
+        check not recoverFromFailure(d, gcCuda, "device lost", fakeAccel)
+        check d.kind == dkYuNet
+
+      test "auto: CPU re-open fails too -> libfacedetection":
+        var d = openFaceDetectorWith(gcAuto, okP(), ensureOk, fakeAccel)
+        check recoverFromFailure(d, gcAuto, "TDR", failOn({CPU}))
+        check d.kind == libfdKind
+
+    test "cpu: yunet failure -> libfacedetection":
+      var d = openFaceDetectorWith(gcCpu, okP(), ensureOk)
+      check recoverFromFailure(d, gcCpu, "bad output")
+      check d.kind == libfdKind
