@@ -668,8 +668,14 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   )
 
   # Earlier engage stages (audio, motion) leave the shared container at EOF:
-  # rewind so the decode thread sees the whole file (best effort).
-  discard av_seek_frame(processor.formatCtx, -1, 0, AVSEEK_FLAG_BACKWARD)
+  # rewind so the decode thread sees the whole file. If no rewind works the
+  # result may be empty or partial: it is returned but never cached.
+  var rewound = av_seek_frame(processor.formatCtx, -1, 0, AVSEEK_FLAG_BACKWARD) >= 0
+  if not rewound:
+    rewound = avformat_seek_file(processor.formatCtx, -1, int64.low, 0, 0, 0) >= 0
+  if not rewound:
+    warning "faces: could not rewind the input; face results may be incomplete " &
+            "and will not be cached"
 
   # 7. Decode on its own thread; detect on this one
   bar.start(inaccurateDur, "Detecting faces")
@@ -772,5 +778,13 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   # result belongs to neither detector's cache key)
   if mixedDetectors:
     warning "Face detection switched detectors mid-run; results not cached"
+    return
+  if not rewound:
+    return
+  # Zero sampled frames from a stream with a real duration means nothing was
+  # decoded (e.g. the container was left at EOF): never cache that as truth.
+  if result.len == 0 and inaccurateDur > 0 and
+      (videoStream.duration != AV_NOPTS_VALUE or container.duration > 0.0):
+    warning "faces: no frames were decoded; face results not cached"
     return
   writeFaceCache(toCacheEntries(result), path, tb, cacheArgs)
