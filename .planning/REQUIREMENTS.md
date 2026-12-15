@@ -20,7 +20,7 @@ Milestone goal: close every debt item carried from v2.0 and the outstanding hand
 - [ ] **GPU-04**: User can choose the batch GPU backend with `batch --gpu`, a template `gpu` key, or `HONEYCLIP_GPU` (precedence flag > env > template > auto), and `batch --check` rejects invalid values
 - [ ] **GPU-05**: Batch caps how many workers use CUDA at once (default derived from free VRAM, overridable); workers over the cap run that file on CPU and log it
 - [ ] **GPU-06**: When a batch file fails on the GPU (including explicit `--gpu cuda`), batch retries it once on CPU with a visible notice, and the batch summary reports how many files fell back; standalone `engage --gpu cuda` stays fatal (D-04 relaxed for batch only)
-- [ ] **GPU-07**: Per-session CUDA memory is reduced through ONNX Runtime memory options, measured before and after on the RTX 3090 Ti, with CPU/CUDA detection parity still holding
+- [ ] **GPU-07**: ONNX Runtime CUDA memory options are measured before and after on the RTX 3090 Ti (per-session VRAM, with the noise band stated); they ship only if CPU/CUDA detection parity holds, and the real result is recorded even if it is "no measurable change"
 
 ### Speaker Tracking (ArcFace)
 

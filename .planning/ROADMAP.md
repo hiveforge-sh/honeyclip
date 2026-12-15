@@ -104,7 +104,7 @@ Plans:
   2. A batch with more workers than the VRAM-derived cap runs only that many files on CUDA at once; the overflow files run on CPU and the log says so (cap overridable)
   3. A file that fails on the GPU, including with explicit `--gpu cuda`, is retried once on CPU with a visible notice, and the batch summary shows how many files fell back
   4. Standalone `engage --gpu cuda` still fails fatally when CUDA is unavailable
-  5. Per-session CUDA memory on the RTX 3090 Ti is measurably lower than before (before/after figures recorded), and CPU/CUDA detection parity still holds
+  5. Per-session CUDA VRAM on the RTX 3090 Ti is measured before and after the ORT memory options (figures and noise band recorded, "no measurable change" is an acceptable recorded result); the options ship only if CPU/CUDA detection parity still holds
 **Plans**: TBD
 
 ### Phase 29: ArcFace Re-ID Wiring
