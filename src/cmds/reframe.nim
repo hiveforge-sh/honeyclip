@@ -3,7 +3,7 @@
 ## This command ties together face detection, tracking, and compositor to
 ## produce speaker-centered vertical videos suitable for mobile/social platforms.
 
-import std/[strformat, strutils, os, osproc, times]
+import std/[strformat, strutils, os, osproc, tempfiles]
 import ../log
 import ../ml/backend
 import ../ml/detector
@@ -395,41 +395,42 @@ Examples:
 
   # The commands file lives in a fresh temp dir that becomes ffmpeg's working
   # directory, so the filter refers to it by bare name (no drive-letter colon
-  # escaping in the filter graph).
+  # escaping in the filter graph). createTempDir picks a random name and
+  # creates it exclusively, so a pre-created directory or a planted crop.cmd
+  # symlink on a shared temp dir is never used.
   let cmdFileName = "crop.cmd"
-  var workDir = ""
   var cropExpr = &"crop=w={cropCmds.width}:h={cropCmds.height}:x={cropCmds.x}:y={cropCmds.y}"
-  if cropCmds.commands.len > 0:
-    workDir = getTempDir() / &"honeyclip_reframe_{getCurrentProcessId()}_{int(epochTime() * 1000)}"
-    createDir(workDir)
-    writeFile(workDir / cmdFileName, cropCmds.commands)
-    cropExpr = &"sendcmd=f={cmdFileName},{cropExpr}"
-
-  # Build complete filter chain
-  let filterChain = &"{cropExpr},scale={targetWidth}:{targetHeight}"
 
   # Find ffmpeg: honeyclip's own build first, then PATH (never the CWD)
   let ffmpegPath = ffmpegBin()
   if ffmpegPath == "":
-    if workDir != "": removeDir(workDir)
     error "Could not find ffmpeg executable (set HONEYCLIP_FFMPEG or add ffmpeg to PATH)"
 
-  # Execute FFmpeg command
-  let args = @[
-    "-y",
-    "-i", absolutePath(inputPath),
-    "-vf", filterChain,
-    "-c:v", "libx264",
-    "-preset", "fast",
-    "-crf", "23",
-    "-c:a", "copy",
-    absolutePath(outputPath)
-  ]
-
-  echo "Running FFmpeg..."
-  echo &"  Filter: {filterChain}"
+  var workDir = ""
   var exitCode = -1
   try:
+    if cropCmds.commands.len > 0:
+      workDir = createTempDir("honeyclip_reframe_", "")
+      writeFile(workDir / cmdFileName, cropCmds.commands)
+      cropExpr = &"sendcmd=f={cmdFileName},{cropExpr}"
+
+    # Build complete filter chain
+    let filterChain = &"{cropExpr},scale={targetWidth}:{targetHeight}"
+
+    # Execute FFmpeg command
+    let args = @[
+      "-y",
+      "-i", absolutePath(inputPath),
+      "-vf", filterChain,
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "23",
+      "-c:a", "copy",
+      absolutePath(outputPath)
+    ]
+
+    echo "Running FFmpeg..."
+    echo &"  Filter: {filterChain}"
     let process = startProcess(ffmpegPath, workingDir = workDir, args = args,
                                options = {poUsePath, poParentStreams})
     defer: process.close()
