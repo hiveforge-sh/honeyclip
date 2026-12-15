@@ -649,3 +649,64 @@ suite "broll cli":
 
   test "help text prints all required flags (binary smoke -- only if built)":
     skip()
+
+import ../src/ml/backend as mlBackend
+import ../src/log as brollLog
+
+suite "broll cli parsing":
+  test "-q keeps faces and honors --gpu cpu":
+    let r = parseBrollArgs(@["in.mp4", "-q", "--gpu", "cpu"])
+    check r.code == 0
+    check r.args.quiet
+    check r.args.gpu == gcCpu
+    check brollUsesFaces(r.args)
+
+  test "--quiet keeps faces and honors --gpu cuda":
+    let r = parseBrollArgs(@["in.mp4", "--quiet", "--gpu", "cuda"])
+    check r.code == 0
+    check brollUsesFaces(r.args)
+    check r.args.gpu == gcCuda
+
+  test "--no-faces disables faces":
+    let r = parseBrollArgs(@["in.mp4", "--no-faces"])
+    check not brollUsesFaces(r.args)
+
+  test "-q with --no-faces":
+    let r = parseBrollArgs(@["in.mp4", "-q", "--no-faces"])
+    check not brollUsesFaces(r.args)
+    check r.args.quiet
+
+  test "defaults":
+    let r = parseBrollArgs(@["in.mp4"])
+    check brollUsesFaces(r.args)
+    check not r.args.allowInsecureComfy
+
+  test "--allow-insecure-comfy keeps URL verbatim":
+    let r = parseBrollArgs(@["in.mp4", "--allow-insecure-comfy", "--comfy-url", "http://192.168.1.50:8188"])
+    check r.code == 0
+    check r.args.allowInsecureComfy
+    check r.args.comfyUrl == "http://192.168.1.50:8188"
+
+  test "unknown option":
+    let r = parseBrollArgs(@["in.mp4", "--bogus"])
+    check r.code == 1
+    check "Unknown option" in r.msg
+
+  test "missing value":
+    let r = parseBrollArgs(@["in.mp4", "--gpu"])
+    check r.code == 1
+    check "Missing value" in r.msg
+
+  test "help":
+    let r = parseBrollArgs(@["--help"])
+    check r.code == 0
+    check r.args.showHelp
+
+  test "parse does not touch global quiet":
+    discard parseBrollArgs(@["in.mp4", "-q"])
+    check not brollLog.quiet
+
+  test "source keeps quiet decoupled from faces":
+    let src = readFile("src/cmds/broll.nim")
+    check "not quietMode, gpu" notin src
+    check "brollUsesFaces(a)" in src
