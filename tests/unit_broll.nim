@@ -504,6 +504,73 @@ suite "provider selection":
                               "FAKE_KEY", "veo-3.0-fast-generate-001", m)
 
 # ============================================================
+# Suite: comfyui url policy (strict default + ComfyUI-only opt-in)
+# ============================================================
+import ../src/broll/comfyurl
+
+suite "comfyui url policy":
+  test "strict accepts https and exact loopback http":
+    for url in ["https://comfy.example.com", "http://127.0.0.1:8188",
+                "http://localhost:8188", "http://[::1]:8188",
+                "HTTP://127.0.0.1:8188", "http://127.0.0.1:8188/"]:
+      checkpoint url
+      check checkComfyUrl(url, false) == ""
+
+  test "strict rejects LAN, bypass strings and bad schemes":
+    for url in ["http://192.168.1.50:8188", "http://host.docker.internal:8188",
+                "http://172.28.0.1:8188", "http://localhost.evil.com:8188",
+                "http://127.0.0.1@evil.com", "http://127.0.0.1.nip.io:8188",
+                "ftp://127.0.0.1", "file:///etc/passwd", "",
+                "https://user:pw@comfy.example.com"]:
+      checkpoint url
+      check checkComfyUrl(url, false) != ""
+
+  test "strict rejection message names the rule and the opt-in":
+    let msg = checkComfyUrl("http://192.168.1.50:8188", false)
+    check "https" in msg
+    check "127.0.0.1" in msg
+    check "--allow-insecure-comfy" in msg
+    check "HONEYCLIP_ALLOW_INSECURE_COMFY" in msg
+
+  test "opt-in accepts plain-http LAN, WSL and Docker hosts":
+    for url in ["http://192.168.1.50:8188", "http://host.docker.internal:8188",
+                "http://172.28.0.1:8188", "http://mybox.local:8188",
+                "https://comfy.example.com", "http://127.0.0.1:8188",
+                "http://localhost:8188", "http://[::1]:8188"]:
+      checkpoint url
+      check checkComfyUrl(url, true) == ""
+
+  test "opt-in still rejects bad schemes, credentials and no host":
+    for url in ["ftp://192.168.1.50", "file:///etc/passwd",
+                "gopher://192.168.1.50:70", "http://user:pw@192.168.1.50:8188",
+                "http://", "", "not a url"]:
+      checkpoint url
+      check checkComfyUrl(url, true) != ""
+
+  test "messages never echo credentials":
+    for allow in [false, true]:
+      check "pw" notin checkComfyUrl("http://user:pw@192.168.1.50:8188", allow)
+      check "pw" notin checkComfyUrl("https://user:pw@comfy.example.com", allow)
+
+  test "comfyInsecureOptIn reads flag and exact env value 1":
+    delEnv(AllowInsecureComfyEnv)
+    defer: delEnv(AllowInsecureComfyEnv)
+    check comfyInsecureOptIn(false) == false
+    check comfyInsecureOptIn(true) == true
+    putEnv(AllowInsecureComfyEnv, "1")
+    check comfyInsecureOptIn(false) == true
+    for v in ["0", "", "true"]:
+      putEnv(AllowInsecureComfyEnv, v)
+      checkpoint v
+      check comfyInsecureOptIn(false) == false
+
+  test "opt-in env does not widen isAllowedBaseUrl":
+    putEnv(AllowInsecureComfyEnv, "1")
+    defer: delEnv(AllowInsecureComfyEnv)
+    check isAllowedBaseUrl("http://192.168.1.50:8188") == false
+    check isAllowedBaseUrl("http://host.docker.internal:8188") == false
+
+# ============================================================
 # Suite: render plan + marker JSON
 # ============================================================
 import ../src/broll/render
