@@ -94,7 +94,7 @@ proc updateTracks*(tracker: var FaceTracker, detections: seq[FaceRect],
   # Step 2: Extract embeddings for detections (if embedder available)
   var detectionEmbeddings = newSeq[seq[float32]](detections.len)
   if tracker.embedder.isSome and frame != nil:
-    let embedder = tracker.embedder.get()
+    # No local copy of the embedder: it owns an ORT session (move-only).
     for i, det in detections:
       # Extract face embedding from frame
       # Frame format: linesize[0] = stride, data[0] = BGR data
@@ -103,7 +103,7 @@ proc updateTracks*(tracker: var FaceTracker, detections: seq[FaceRect],
       let width = frame.width
       let height = frame.height
 
-      detectionEmbeddings[i] = embedder.extractEmbedding(
+      detectionEmbeddings[i] = tracker.embedder.get().extractEmbedding(
         imageData, det.x, det.y, det.width, det.height,
         stride, width, height
       )

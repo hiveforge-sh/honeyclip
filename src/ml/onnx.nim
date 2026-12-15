@@ -31,11 +31,17 @@ type
   OrtValue* = object
     ## Tensor value (input/output)
     handle: pointer
-    borrowed: bool  # true for shallow copies: they must not release the handle
 
   OrtMemoryInfo* = object
     ## Memory allocation info
     handle: pointer
+
+# Move-only: each owns a handle released in =destroy, so a copy would be a
+# double release (or leave a dangling borrower). Copies are compile errors;
+# pass by (non-sink) parameter or move instead.
+proc `=copy`*(dest: var OrtEnv, src: OrtEnv) {.error: "OrtEnv is move-only".}
+proc `=copy`*(dest: var OrtSession, src: OrtSession) {.error: "OrtSession is move-only".}
+proc `=copy`*(dest: var OrtValue, src: OrtValue) {.error: "OrtValue is move-only".}
 
 const NotCompiledReason* =
   "ONNX Runtime support not compiled in (run nimble fetchort, then rebuild)"
@@ -256,17 +262,9 @@ else:
     session.handle = nil
 
   proc `=destroy`*(value: var OrtValue) =
-    if value.handle != nil and not value.borrowed and g_ort != nil:
+    if value.handle != nil and g_ort != nil:
       g_ort.ReleaseValue(value.handle)
     value.handle = nil
-
-  proc `=copy`*(dest: var OrtValue, src: OrtValue) =
-    ## Copies (e.g. building an input array) borrow the handle; only the
-    ## original releases it, so there is no double free.
-    if dest.handle != src.handle:
-      `=destroy`(dest)
-    dest.handle = src.handle
-    dest.borrowed = true
 
 
   # --- execution providers -------------------------------------------------
@@ -426,8 +424,8 @@ else:
     for i, name in outputNames:
       outputNamesCStr[i] = name.cstring
     var inputHandles = newSeq[pointer](inputs.len)
-    for i, inp in inputs:
-      inputHandles[i] = inp.handle
+    for i in 0 ..< inputs.len:
+      inputHandles[i] = inputs[i].handle  # raw handles: no OrtValue copies
     var outputHandles = newSeq[pointer](outputNames.len)
 
     checkOrt(api.Run(
