@@ -122,6 +122,19 @@ func duration*(container: InputContainer): float64 =
     return float64(container.formatContext.duration) / AV_TIME_BASE
   return 0.0
 
+proc streamDurationMs*(container: InputContainer): int64 =
+  ## Media duration in milliseconds from the first video (else audio) stream,
+  ## using that stream's own time_base (a tick length such as 1/15360, NOT
+  ## the analysis frame rate). Falls back to the container duration.
+  var st: ptr AVStream = nil
+  if container.video.len > 0: st = container.video[0]
+  elif container.audio.len > 0: st = container.audio[0]
+  if st != nil and st.duration != AV_NOPTS_VALUE and st.duration > 0 and
+      st.time_base.num > 0 and st.time_base.den > 0:
+    return int64(float64(st.duration) * float64(st.time_base.num) /
+                 float64(st.time_base.den) * 1000.0)
+  int64(container.duration * 1000.0)
+
 func bitRate*(container: InputContainer): int64 =
   return container.formatContext.bit_rate
 

@@ -203,12 +203,8 @@ proc main*(cArgs: seq[string]) =
     error "No video or audio stream found"
   let tb = container.analysisRate()
 
-  let durationMs = if container.video.len > 0:
-                     int64(float64(container.video[0].duration) * float64(tb.num) / float64(tb.den) * 1000.0)
-                   elif container.audio.len > 0:
-                     int64(float64(container.audio[0].duration) * float64(tb.num) / float64(tb.den) * 1000.0)
-                   else:
-                     0i64
+  # The stream's own time_base, not tb (a frame rate for analysis indexing).
+  let durationMs = container.streamDurationMs()
 
   # Analyze engagement
   bar.start(100.0, "Analyzing engagement")

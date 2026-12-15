@@ -226,13 +226,8 @@ Examples:
     error "No video or audio stream found"
   let tb = container.analysisRate()
 
-  # Get duration from container
-  let duration = if container.video.len > 0:
-                   int64(float64(container.video[0].duration) * float64(tb.num) / float64(tb.den) * 1000.0)
-                 elif container.audio.len > 0:
-                   int64(float64(container.audio[0].duration) * float64(tb.num) / float64(tb.den) * 1000.0)
-                 else:
-                   0i64
+  # Duration from the stream's own time_base, not tb (an analysis frame rate)
+  let duration = container.streamDurationMs()
 
   # Step 3: Load hooks (if engagement mode)
   var patterns: seq[HookPattern]

@@ -181,6 +181,17 @@ test "mp4towav":
   check container.audio.len == 1
   check $container.audio[0].name == "pcm_s16le"
 
+test "streamDurationMs uses the stream time_base, not the analysis rate":
+  let container = av.open("resources/testsrc.mp4")
+  defer: container.close()
+  let ms = container.streamDurationMs()
+  let containerMs = int64(container.duration * 1000.0)
+  check ms > 0
+  check abs(ms - containerMs) <= 200
+  # tb from analysisRate (e.g. 30/1) must not leak into duration math
+  check container.analysisRate().num != container.video[0].time_base.num or
+        container.analysisRate().den != container.video[0].time_base.den
+
 test "size-of-objects":
   check sizeof(seq) == 16
   check sizeof(ref seq) == 8
