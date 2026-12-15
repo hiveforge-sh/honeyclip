@@ -182,11 +182,8 @@ Examples:
   if container.video.len == 0:
     error "No video stream found in input file"
 
-  var tb: AVRational
-  if container.video.len > 0:
-    tb = container.video[0].time_base
-  else:
-    error "No video stream found"
+  # faces() takes the analysis frame rate (as engage passes), not the stream time_base.
+  let tb = container.analysisRate()
 
   let videoStream = container.video[0]
   let sourceWidth = videoStream.codecpar.width
