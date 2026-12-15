@@ -2,13 +2,14 @@
 
 ## Overview
 
-honeyclip transforms long-form video into engagement-analyzed content with transcript extraction, multi-modal scoring, speaker tracking, and auto-reframing. v1.0 delivered the core engagement platform (Phases 1-10), v1.1 closed tech debt (Phases 11-14), and v2.0 added workflow automation, AI features, social publishing and GPU face detection (Phases 15-26).
+honeyclip transforms long-form video into engagement-analyzed content with transcript extraction, multi-modal scoring, speaker tracking, and auto-reframing. v1.0 delivered the core engagement platform (Phases 1-10), v1.1 closed tech debt (Phases 11-14), v2.0 added workflow automation, AI features, social publishing and GPU face detection (Phases 15-26), and v2.1 hardens it by closing the debt carried from v2.0 and running the outstanding hands-on UAT (Phases 27-31, no new features).
 
 ## Milestones
 
 - ✅ **v1.0 Engagement Analysis** — Phases 1-10 (shipped 2026-02-04)
 - ✅ **v1.1 Polish** — Phases 11-14 (shipped 2026-02-05)
 - ✅ **v2.0 Workflow, Performance & AI Features** — Phases 15-26 (shipped 2026-12-15)
+- 🚧 **v2.1 Hardening** — Phases 27-31 (in progress)
 
 ## Phases
 
@@ -62,6 +63,90 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 
 </details>
 
+### 🚧 v2.1 Hardening (In Progress)
+
+**Milestone Goal:** Close every debt item carried from v2.0 and the outstanding hands-on UAT, with no new features.
+
+- [ ] **Phase 27: Small Fixes** - broll face detection flags, ComfyUI URL validation with LAN opt-in, orphan module removal
+- [ ] **Phase 28: Batch GPU Control** - choose, cap and safely fall back the GPU backend in batch runs
+- [ ] **Phase 29: ArcFace Re-ID Wiring** - speakers keep the same track ID across cuts and occlusions in reframe
+- [ ] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH
+- [ ] **Phase 31: Hands-On UAT** - run, record and close out every v2.0 UAT item, with a gap-closure slot
+
+## Phase Details
+
+### Phase 27: Small Fixes
+**Goal**: Five known small defects are gone: broll face detection is controllable and survives `-q`, ComfyUI URLs are validated up front with a safe LAN opt-in, and the orphaned buffer pool is deleted
+**Depends on**: Nothing (first phase of v2.1)
+**Requirements**: FIX-01, FIX-02, FIX-03, FIX-04, FIX-05
+**Research flag**: Standard (no phase research needed)
+**Success Criteria** (what must be TRUE):
+  1. User runs `broll -q` and face detection still runs and honors `--gpu`; only progress output is suppressed
+  2. User runs `broll --no-faces` and face detection is skipped
+  3. User passes a ComfyUI URL that is neither https nor loopback http and gets an error naming the rule and exit code 2 before any network probe
+  4. User sets the dedicated opt-in flag or env var and a plain-http LAN/WSL/Docker ComfyUI URL is accepted, while social posting and OAuth URL checks stay as strict as before
+  5. `nimble test` builds and passes with `src/ml/buffer_pool.nim` and its test block gone
+**Plans**: TBD
+
+### Phase 28: Batch GPU Control
+**Goal**: Users control which GPU backend a batch uses, batch never exhausts VRAM with too many CUDA workers, and a GPU failure on one file costs a CPU retry instead of the file
+**Depends on**: Phase 27
+**Requirements**: GPU-04, GPU-05, GPU-06, GPU-07
+**Research flag**: Needs research (touches `faces.nim` error paths; must land before Phase 29, which touches the same paths)
+**Decisions recorded**: Explicit `--gpu cuda` failures retry once on CPU at the batch layer only (D-04 relaxed for batch); standalone `engage --gpu cuda` stays fatal.
+**Success Criteria** (what must be TRUE):
+  1. User picks the batch backend with `batch --gpu`, a template `gpu` key or `HONEYCLIP_GPU`, with precedence flag > env > template > auto, and `batch --check` rejects an invalid value
+  2. A batch with more workers than the VRAM-derived cap runs only that many files on CUDA at once; the overflow files run on CPU and the log says so (cap overridable)
+  3. A file that fails on the GPU, including with explicit `--gpu cuda`, is retried once on CPU with a visible notice, and the batch summary shows how many files fell back
+  4. Standalone `engage --gpu cuda` still fails fatally when CUDA is unavailable
+  5. Per-session CUDA memory on the RTX 3090 Ti is measurably lower than before (before/after figures recorded), and CPU/CUDA detection parity still holds
+**Plans**: TBD
+
+### Phase 29: ArcFace Re-ID Wiring
+**Goal**: `reframe --arcface` keeps a speaker on the same track ID across cuts and occlusions, cheaply, with safe fallbacks, and crops land correctly on any source resolution
+**Depends on**: Phase 28
+**Requirements**: TRACK-01, TRACK-02, TRACK-03, TRACK-04, TRACK-05, TRACK-06
+**Research flag**: Needs research. First plan: verify the 480p detection-space versus source coordinate question (TRACK-05) before building re-ID on top of it.
+**Success Criteria** (what must be TRUE):
+  1. On a two-speaker fixture, `reframe --arcface` produces fewer track-ID switches than IoU-only tracking across cuts and occlusions
+  2. Reframe crops are positioned on the speaker on 1080p and 4K sources, not just 480p
+  3. With the ArcFace model missing, reframe prints a fallback notice, tracks with IoU only and exits 0; the 261 MB model is never downloaded without opt-in
+  4. If the embedder fails on the GPU, reframe continues with CPU embedding rather than silently disabling re-identification
+  5. `--arcface` embeds only new, unmatched or ambiguous detections and adds no more than the stated budget (target 30%) to face-stage time
+  6. Each reframe run reports how many tracks it found and how many re-identifications happened
+**Plans**: TBD
+
+### Phase 30: Brand Steps Off External ffmpeg
+**Goal**: Branded batches (watermark, intro/outro, burned captions) run with no ffmpeg on PATH and produce the same output as before, with honest docs on what still needs an external ffmpeg
+**Depends on**: Phase 27 (build spike can run in parallel with Phases 28-29)
+**Requirements**: BRAND-05, BRAND-06, BRAND-07, BRAND-08, BRAND-09
+**Research flag**: Needs research (highest-risk phase)
+**Decisions recorded**:
+  - Brand path is decided after a build spike. The first plan rebuilds FFmpeg with the overlay, colorchannelmixer, concat, fps, setsar and ass filters, zlib (PNG) and libass + FreeType + HarfBuzz + FriBidi. The user then picks in-process libav* versus a curated ffmpeg CLI shipped beside the binary. Only one path is built.
+  - `.flv` is dropped from brand containers.
+  - If the curated-CLI path is chosen, FFMPEG-F1 (remaining ~20 commands) falls out for free.
+**Success Criteria** (what must be TRUE):
+  1. User runs a branded batch (watermark, intro/outro, burned captions) on a machine with no ffmpeg on PATH and it completes
+  2. Branded output matches the previous external-ffmpeg result in duration, frame count and a visual golden check on Windows, Linux and macOS
+  3. `batch --check` verifies the filters brand steps need instead of requiring ffmpeg on PATH, and a PNG logo works as a watermark
+  4. Asking for `.flv` in a brand step gives a clear error
+  5. Docs list exactly which commands still need an external ffmpeg after this change
+**Plans**: TBD
+
+### Phase 31: Hands-On UAT
+**Goal**: Every v2.0 UAT item is run, handed off with exact commands, or recorded as deferred with a reason, and blockers found are fixed
+**Depends on**: Phases 27, 28, 29, 30 (UAT runs against the hardened build)
+**Requirements**: UAT-01, UAT-02, UAT-03, UAT-04
+**Research flag**: Standard (no phase research needed)
+**Decisions recorded**: UAT is tracked at the granular item level and reports both counts (the audit tool's 20 and the file-level items). Includes a gap-closure slot for blockers found.
+**Success Criteria** (what must be TRUE):
+  1. Every UAT check that can run on this Windows + WSL machine (RTX 3090 Ti) has been run and its result recorded
+  2. Visual and audio checks have prepared commands and a results sheet, and the user's results are recorded in it
+  3. Mac and live-account checks are recorded as handed to the user with exact commands; live posts use private, unlisted or test accounts and paid API runs have a spend cap
+  4. Blockers found are fixed within the milestone and cosmetic findings are listed as deferred
+  5. The UAT report states both the granular item count and the file-level count, and the two reconcile
+**Plans**: TBD
+
 ## Progress
 
 | Milestone | Phases | Plans | Status | Shipped |
@@ -69,7 +154,17 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 | v1.0 Engagement Analysis | 1-10 | 49 | Complete | 2026-02-04 |
 | v1.1 Polish | 11-14 | 10 | Complete | 2026-02-05 |
 | v2.0 Workflow, Performance & AI Features | 15-26 | 88 | Complete | 2026-12-15 |
-| **Total** | **26** | **147** | **3 milestones shipped** | — |
+| v2.1 Hardening | 27-31 | 0/TBD | In progress | — |
+
+**v2.1 phase progress** (execution order 27 → 28 → 29 → 30 → 31; the Phase 30 build spike may run in parallel with 28-29):
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 27. Small Fixes | 0/TBD | Not started | - |
+| 28. Batch GPU Control | 0/TBD | Not started | - |
+| 29. ArcFace Re-ID Wiring | 0/TBD | Not started | - |
+| 30. Brand Steps Off External ffmpeg | 0/TBD | Not started | - |
+| 31. Hands-On UAT | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-12-15 after v2.0 milestone close*
+*Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*

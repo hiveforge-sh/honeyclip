@@ -6,7 +6,7 @@ status: planning
 last_updated: "2026-12-15T14:56:22.251Z"
 last_activity: 2026-12-15
 progress:
-  total_phases: 0
+  total_phases: 5
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,14 +21,16 @@ See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Project:** honeyclip — Extract the sweetest moments from your video
 **Core value:** Surface the most engaging moments from any video with a single command — transcript with engagement scores, suggested clips, and speaker-centered reframing.
-**Current focus:** Planning next milestone
+**Current focus:** v2.1 Hardening — Phase 27: Small Fixes
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 27 of 31 (Small Fixes)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-12-15 — Milestone v2.1 started
+Status: Ready to plan
+Last activity: 2026-12-15 — v2.1 roadmap created (Phases 27-31, 24/24 requirements mapped)
+
+Progress: [░░░░░░░░░░] 0% (v2.1: 0/5 phases)
 
 ## Performance Metrics
 
@@ -73,6 +75,17 @@ Last activity: 2026-12-15 — Milestone v2.1 started
 
 - Phase 25 added: Batch and Brand Repair (v2.0 audit gaps BATCH-01..04, BRAND-01..04)
 - Phase 26 added: GPU and Memory Wiring (v2.0 audit gaps GPU-01..03, MEM-01..02; user chose to wire in, not rescope)
+- v2.1 Hardening: Phases 27-31 added (Small Fixes, Batch GPU Control, ArcFace Re-ID Wiring, Brand Steps Off External ffmpeg, Hands-On UAT)
+
+### v2.1 Decisions
+
+- Brand path decided after a build spike (Phase 30 plan 1): in-process libav* vs curated ffmpeg CLI beside the binary; user picks
+- Batch: explicit `--gpu cuda` failures retry once on CPU at the batch layer only (D-04 relaxed for batch; standalone stays fatal)
+- ComfyUI: strict URL check plus a dedicated opt-in for LAN http; shared `isAllowedBaseUrl` untouched
+- `.flv` dropped from brand containers
+- UAT tracked at granular item level; report both counts
+- Phase order: 28 before 29 (both touch faces.nim error paths); Phase 30 spike can run parallel to 28-29; 31 last
+- Research flags: 28, 29, 30 need phase research; 27, 31 standard
 
 ### Decisions
 
@@ -165,7 +178,7 @@ Items acknowledged and deferred at milestone close on 2026-12-15:
 ## Session Continuity
 
 Last session: 2026-12-15
-Stopped at: v2.0 milestone archived
-Next: /gsd:new-milestone
+Stopped at: v2.1 roadmap created
+Next: /gsd:plan-phase 27
 
 **Project Status: v2.0 SHIPPED 2026-12-15** — 3 milestones, 26 phases, 147 plans. Archive: milestones/v2.0-ROADMAP.md, milestones/v2.0-REQUIREMENTS.md, milestones/v2.0-MILESTONE-AUDIT.md.

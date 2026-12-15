@@ -68,15 +68,37 @@ Deferred. Tracked but not in this roadmap.
 
 ## Traceability
 
-Filled in by the roadmap.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| FIX-01 | Phase 27 | Pending |
+| FIX-02 | Phase 27 | Pending |
+| FIX-03 | Phase 27 | Pending |
+| FIX-04 | Phase 27 | Pending |
+| FIX-05 | Phase 27 | Pending |
+| GPU-04 | Phase 28 | Pending |
+| GPU-05 | Phase 28 | Pending |
+| GPU-06 | Phase 28 | Pending |
+| GPU-07 | Phase 28 | Pending |
+| TRACK-01 | Phase 29 | Pending |
+| TRACK-02 | Phase 29 | Pending |
+| TRACK-03 | Phase 29 | Pending |
+| TRACK-04 | Phase 29 | Pending |
+| TRACK-05 | Phase 29 | Pending |
+| TRACK-06 | Phase 29 | Pending |
+| BRAND-05 | Phase 30 | Pending |
+| BRAND-06 | Phase 30 | Pending |
+| BRAND-07 | Phase 30 | Pending |
+| BRAND-08 | Phase 30 | Pending |
+| BRAND-09 | Phase 30 | Pending |
+| UAT-01 | Phase 31 | Pending |
+| UAT-02 | Phase 31 | Pending |
+| UAT-03 | Phase 31 | Pending |
+| UAT-04 | Phase 31 | Pending |
 
 **Coverage:**
 - v2.1 requirements: 24 total
-- Mapped to phases: 0
-- Unmapped: 24 ⚠️
+- Mapped to phases: 24 ✓
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-15*
