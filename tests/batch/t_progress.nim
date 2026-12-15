@@ -68,3 +68,13 @@ suite "sink":
     check gLines[^1].startsWith("[batch] 4/4 100%")
     deinitProgress(bp)
     freeShared(bp)
+
+suite "progressNote":
+  test "writes exactly the line once":
+    var bp: BatchProgress
+    initProgress(addr bp, 1, tty = false)
+    bp.write = capture
+    gLines.setLen(0)
+    progressNote(addr bp, "[batch] x: note")
+    check gLines == @["[batch] x: note"]
+    deinitProgress(addr bp)

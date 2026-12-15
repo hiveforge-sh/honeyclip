@@ -39,12 +39,15 @@ type
     outputPath*: string
     startedAt*, endedAt*: float
     notice*: string             ## skipped-step note on success (WR-12)
+    gpuRetried*, gpuRecovered*, gpuOverflow*: bool
 
   BatchReport* = object
     results*: seq[BatchResult]    ## this run's results, in input order
     completed*: seq[BatchResult]  ## every completed input (this and earlier runs)
     failed*: seq[BatchResult]
     failedCount*, total*: int
+    gpuRetried*, gpuRecovered*, gpuOverflow*: int
+    cudaSlots*: int               ## -1 when engage is not CUDA-gated
 
 proc engageArgs*(input: string, tmpl: BatchTemplate, gpu = ""): seq[string] =
   ## The pre-step writes `<file name>.engage.json` beside the input (D-22), the
@@ -106,16 +109,26 @@ proc stepTimeoutFromEnv*(value: string): tuple[ms: int, warning: string] =
     discard
   (0, &"{StepTimeoutEnv}='{v}' is not a positive number of minutes; no step timeout")
 
+proc addNotice(r: var BatchResult, n: string) =
+  if n.len == 0: return
+  if r.notice.len > 0: r.notice.add "; "
+  r.notice.add n
+
 proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
                      exePath, whisperModel: string, timeoutMs = 0,
-                     gpu = gcAuto): BatchResult =
+                     gpu = gcAuto, gate: ptr GpuGate = nil,
+                     prog: ptr BatchProgress = nil): BatchResult =
   let started = epochTime()
   var output = ""
+  var gpuRetried, gpuRecovered, gpuOverflow = false
+  var gpuNotes: seq[string]
   proc finish(ok: bool, err: string): BatchResult =
     let ended = epochTime()
     BatchResult(path: input, success: ok, error: err, outputPath: output,
                 durationMs: max(1'i64, int64((ended - started) * 1000)),
-                startedAt: started, endedAt: ended)
+                startedAt: started, endedAt: ended,
+                gpuRetried: gpuRetried, gpuRecovered: gpuRecovered,
+                gpuOverflow: gpuOverflow, notice: gpuNotes.join("; "))
   # With brand steps, the edit and every brand pass work on `<name>.brand0<ext>`
   # (a brand temp name, never rediscovered as an input) and the result is moved
   # to the output name only when every step succeeded. On failure the temp is
@@ -130,8 +143,48 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
     work = if branded: brandTempPath(output, 0) else: output
 
     if tmpl.engage != "" and not engageFresh(input, tmpl):
-      let (eo, ec) = runCaptured(exePath, engageArgs(input, tmpl, $gpu), timeoutMs = timeoutMs)
-      if ec != 0:
+      let name = extractFilename(input)
+      let faces = not tmpl.noFaces
+      var attempt = gpu
+      var holding = false
+      if faces and gate != nil and gpuIsGated(gpu):
+        case gate[].tryAcquire()
+        of srGranted: holding = true
+        of srFull:
+          attempt = gcCpu
+          gpuOverflow = true
+          gpuNotes.add NoticeOverflow
+          progressNote(prog, overflowLine(name, gate[].cap))
+        of srClosed:
+          attempt = gcCpu
+          gpuOverflow = true
+          gpuNotes.add NoticeOverflow
+          progressNote(prog, closedLine(name))
+      var eo: string
+      var ec: int
+      try:
+        (eo, ec) = runCaptured(exePath,
+          engageArgs(input, tmpl, if faces: $attempt else: ""),
+          timeoutMs = timeoutMs)
+      finally:
+        if holding: gate[].release()
+      if ec == 0:
+        if hasGpuFallback(eo):
+          gpuRecovered = true
+          gpuNotes.add NoticeRecovered
+      elif faces and isGpuFailure(eo, ec, attempt):
+        let reason = gpuFailureReason(eo, ec)
+        if cudaUnavailable(eo) and gate != nil and gate[].close():
+          progressNote(prog, GateClosedNotice)
+        progressNote(prog, retryLine(name, reason))
+        gpuRetried = true
+        gpuNotes.add NoticeRetried
+        let (eo2, ec2) = runCaptured(exePath, engageArgs(input, tmpl, "cpu"),
+                                     timeoutMs = timeoutMs)
+        if ec2 != 0:
+          return finish(false, "engage: " & failureText(eo2, ec2) &
+            " (after GPU failure: " & reason & ")")
+      else:
         return finish(false, "engage: " & failureText(eo, ec))
 
     let (o, c) = runCaptured(exePath, editorArgs(input, work, tmpl), timeoutMs = timeoutMs)
@@ -155,7 +208,7 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
         cleanTmp(work)
         return finish(false, "output: " & e)
       result = finish(true, "")
-      result.notice = r.notice
+      addNotice(result, r.notice)
       return
     result = finish(true, "")
   except CatchableError as e:
@@ -169,6 +222,8 @@ type
     inputRoot, outputDir, exePath, whisperModel, cpPath: string
     timeoutMs: int
     gpu: GpuChoice
+    gate: GpuGate
+    gateOn: bool
     next: Atomic[int]
     results: seq[BatchResult]
     state: CheckpointState
@@ -194,7 +249,9 @@ proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
     let i = ctx.next.fetchAdd(1)
     if i >= ctx.files.len: break
     let r = processOneFile(ctx.files[i], ctx.tmpl, ctx.inputRoot, ctx.outputDir,
-                           ctx.exePath, ctx.whisperModel, ctx.timeoutMs, ctx.gpu)
+                           ctx.exePath, ctx.whisperModel, ctx.timeoutMs, ctx.gpu,
+                           (if ctx.gateOn: addr ctx.gate else: nil),
+                           addr ctx.progress)
     acquire(ctx.progress.lock)
     try:
       ctx.results[i] = r
@@ -250,6 +307,7 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
     pending = allFiles
   state.totalFiles = allFiles.len
 
+  result.cudaSlots = -1
   if pending.len == 0:
     echo "[batch] No files to process."
   else:
@@ -276,7 +334,18 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
     ctx.whisperModel = config.whisperModel
     ctx.cpPath = cpPath
     ctx.timeoutMs = timeoutMs
-    ctx.gpu = (if config.gpuSet: config.gpu else: defaultGpuSettings()).choice
+    let gs = if config.gpuSet: config.gpu else: defaultGpuSettings()
+    ctx.gpu = gs.choice
+    let engageFaces = config.tmpl.engage.strip() != "" and not config.tmpl.noFaces
+    var cudaSlots = -1
+    if engageFaces and gpuIsGated(gs.choice):
+      let c = computeCudaSlots(workers, gs)
+      initGpuGate(ctx.gate, c.slots)
+      ctx.gateOn = true
+      cudaSlots = c.slots
+      write(formatGpuPlan(gs, c.slots, workers, c.why))
+    elif engageFaces:
+      write(formatGpuPlan(gs, 0, workers, ""))
     ctx.results = newSeq[BatchResult](pending.len)
     ctx.state = state
     initProgress(addr ctx.progress, pending.len)
@@ -296,8 +365,12 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
     reset(ctx[])
     freeShared(ctx)
 
+    result.cudaSlots = cudaSlots
     for r in result.results:
       if not r.success: result.failed.add r
+      if r.gpuRetried: inc result.gpuRetried
+      if r.gpuRecovered: inc result.gpuRecovered
+      if r.gpuOverflow: inc result.gpuOverflow
     result.failedCount = result.failed.len
 
   # Report completed inputs under this run's spelling of their path, so an

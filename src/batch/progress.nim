@@ -72,5 +72,16 @@ proc fileDone*(p: ptr BatchProgress, name: string, ok: bool, secs: float, err: s
   finally:
     release(p.lock)
 
+proc progressNote*(p: ptr BatchProgress, line: string) =
+  ## One line from a worker thread (GPU notices); serialised with fileDone.
+  if p == nil:
+    stdoutWrite(line)
+    return
+  acquire(p.lock)
+  try:
+    p.write(line)
+  finally:
+    release(p.lock)
+
 proc deinitProgress*(p: ptr BatchProgress) =
   deinitLock(p.lock)

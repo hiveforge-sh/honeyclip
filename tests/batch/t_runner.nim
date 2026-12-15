@@ -1,6 +1,7 @@
 import std/[unittest, strutils, os, times, locks, json, algorithm]
-import batch/[runner, templates, exec, checkpoint]
+import batch/[runner, templates, exec, checkpoint, gpugate, progress]
 import util/[exe, engagepath]
+import ml/backend
 
 proc gen(args: seq[string]) =
   let (o, c) = runCaptured(ffmpegBin(), @FfmpegQuiet & args)
@@ -317,3 +318,48 @@ suite "runBatch":
       check rep3.total == 2
       check rep3.results.len == 0
       check not fileExists(root / "x_e_e.mp4")
+
+suite "gpu gate (GPU-05)":
+  test "no engage: no GPU line, flags false":
+    var g: GpuGate
+    initGpuGate(g, 0)
+    let root = freshDir("hc gpu noengage")
+    defer: removeDir(root)
+    let r = processOneFile(root / "missing.mp4", BatchTemplate(edit: "none"),
+                           root, root / "out", hcExe, "", 0, gcAuto, addr g, nil)
+    check not r.gpuRetried and not r.gpuRecovered and not r.gpuOverflow
+    check "CUDA" notin r.notice
+
+  test "cap 0: both files overflow to CPU with log lines":
+    if not haveExe:
+      echo "SKIPPED: no honeyclip.exe/ffmpeg"
+      skip()
+    else:
+      let root = freshDir("hc gpu overflow")
+      defer: removeDir(root)
+      let inD = root / "in"
+      createDir(inD)
+      mkClip(inD / "a.mp4")
+      mkClip(inD / "b.mp4")
+      let tm = BatchTemplate(edit: "none", engage: "40", noTranscript: true,
+                             outputSuffix: "_e")
+      var gs = defaultGpuSettings()
+      gs.workersOverride = 0
+      gs.overrideSource = "--gpu-workers"
+      gLines = @[]
+      let rep = runBatch(BatchConfig(tmpl: tm, inputPath: inD, outputDir: root / "out",
+        jobs: 2, exePath: hcExe, progressWrite: capture, gpu: gs, gpuSet: true))
+      check rep.failedCount == 0
+      check rep.results.len == 2
+      if gpuIsGated(gcAuto):
+        check rep.gpuOverflow == 2
+        check rep.cudaSlots == 0
+        for r in rep.results:
+          check r.gpuOverflow
+          check NoticeOverflow in r.notice
+        let all = gLines.join("\n")
+        check "CUDA slots 0 of 2 worker(s)" in all
+        var n = 0
+        for l in gLines:
+          if "no free CUDA slot (cap 0)" in l: inc n
+        check n == 2
