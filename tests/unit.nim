@@ -1236,11 +1236,14 @@ when defined(enable_ml):
       # ArcFaceRawInput (arcfaceresnet100-8 normalizes inside the graph):
       # mid-gray 127 stays 127. Otherwise (127 - 127.5) / 128.0 ≈ -0.004.
       let expected = if ArcFaceRawInput: 127.0f else: (127.0f - 127.5f) / 128.0f
+      # D-09: the margin-expanded square extends past a full-image box, so the
+      # outer ring is zero padding; the interior block is the image itself.
       var allNearExpected = true
-      for val in processed:
-        if abs(val - expected) > 0.01:
-          allNearExpected = false
-          break
+      for c in 0 ..< 3:
+        for oy in 20 ..< 92:
+          for ox in 20 ..< 92:
+            if abs(processed[c * 112 * 112 + oy * 112 + ox] - expected) > 0.01:
+              allNearExpected = false
       check allNearExpected
 
     test "preprocessFace invalid crop":

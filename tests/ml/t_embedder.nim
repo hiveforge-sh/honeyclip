@@ -4,6 +4,9 @@ import ../../src/ml/modelcache
 import ../../src/ml/detector
 import ../../src/ml/backend
 import ../../src/tracking/embeddings
+import ../../src/tracking/types
+import ../../src/tracking/reid_embed
+import ../../src/ml/facedetect
 
 const
   fixture = "tests/fixtures/yunet/face_detection_yunet_2026may.onnx"
@@ -161,5 +164,105 @@ else:
           let sim = cosineSimilarity(a, c)
           echo "arcface cpu-vs-cuda similarity: ", sim
           check sim > 0.99
+
+  var
+    facCalls = 0
+    factoryFail: set[GpuBackend]
+    runCalls = 0
+    runFail: set[GpuBackend]
+    failAfter = 1
+  proc lbl(b: GpuBackend): string =
+    case b
+    of CUDA: "CUDA"
+    of CoreML: "CoreML"
+    of CPU: "CPU"
+  proc fakeFactory(path: string, b: GpuBackend): FaceEmbedder =
+    inc facCalls
+    if b in factoryFail:
+      raise newException(EmbeddingError, "no " & lbl(b))
+    FaceEmbedder(backend: b)
+  proc fakeRun(e: FaceEmbedder, v: BgrView, box: FaceRect): seq[float32] =
+    inc runCalls
+    if e.backend in runFail and runCalls > failAfter:
+      raise newException(EmbeddingError, "boom " & lbl(e.backend))
+    result = newSeq[float32](512)
+    result[0] = 1.0'f32
+  proc resetFakes() =
+    facCalls = 0; factoryFail = {}; runCalls = 0; runFail = {}; failAfter = 1
+  var fbuf = newSeq[uint8](64 * 64 * 3)
+  let fview = BgrView(data: addr fbuf[0], stride: 192, width: 64, height: 64)
+  let fbox = FaceRect(x: 10, y: 10, width: 30, height: 30)
+
+  suite "reid embedder fallback":
+    test "warm-up runs once at open and openSeconds is set":
+      resetFakes()
+      var r = openReidEmbedder("m", CPU, fakeFactory, fakeRun)
+      check runCalls == 1
+      check r.openSeconds >= 0.0
+      check not r.recovered and not r.disabled and r.notices.len == 0
+      check r.embedFace(fview, fbox).len == 512
+      check runCalls == 2
+
+    test "warm-up failure on CUDA falls back to CPU (embedding on CPU)":
+      resetFakes(); runFail = {CUDA}; failAfter = 0
+      let r = openReidEmbedder("m", CUDA, fakeFactory, fakeRun)
+      check r.backend == CPU
+      check r.recovered and not r.disabled
+      check r.notices == @["ArcFace: CUDA session failed (warm-up: boom CUDA); embedding on CPU"]
+
+    test "open failure on CUDA continues on CPU (embedding on CPU)":
+      resetFakes(); factoryFail = {CUDA}
+      let r = openReidEmbedder("m", CUDA, fakeFactory, fakeRun)
+      check r.backend == CPU and r.recovered and not r.disabled
+      check r.notices == @["ArcFace: CUDA session failed (no CUDA); embedding on CPU"]
+
+    test "run failure on CUDA retries on CPU and stays sticky (retrying on CPU)":
+      resetFakes(); runFail = {CUDA}
+      var r = openReidEmbedder("m", CUDA, fakeFactory, fakeRun)
+      check r.backend == CUDA
+      let e1 = r.embedFace(fview, fbox)
+      check e1.len == 512
+      check r.backend == CPU and r.recovered and not r.disabled
+      check r.notices == @["ArcFace: CUDA embedding failed (boom CUDA); retrying on CPU"]
+      let calls = facCalls
+      check r.embedFace(fview, fbox).len == 512
+      check facCalls == calls
+      check r.notices.len == 1
+
+    test "open failure on CPU disables with IoU-only notice (continuing with IoU-only tracking)":
+      resetFakes(); factoryFail = {CPU}
+      var r = openReidEmbedder("m", CPU, fakeFactory, fakeRun)
+      check r.disabled and not r.recovered
+      check r.notices == @["ArcFace: embedding failed on CPU (no CPU); continuing with IoU-only tracking"]
+      check r.embedFace(fview, fbox).len == 0
+
+    test "CUDA run fails and the CPU reopen fails: disabled":
+      resetFakes(); runFail = {CUDA}
+      var r = openReidEmbedder("m", CUDA, fakeFactory, fakeRun)
+      factoryFail = {CPU}
+      check r.embedFace(fview, fbox).len == 0
+      check r.disabled
+      check r.notices[^1] == "ArcFace: embedding failed on CPU (no CPU); continuing with IoU-only tracking"
+
+    test "run failure on CPU disables, recovered stays false":
+      resetFakes(); runFail = {CPU}
+      var r = openReidEmbedder("m", CPU, fakeFactory, fakeRun)
+      check r.embedFace(fview, fbox).len == 0
+      check r.disabled and not r.recovered
+      check r.notices == @["ArcFace: embedding failed on CPU (boom CPU); continuing with IoU-only tracking"]
+
+    test "requested CPU and all ok: no notices, not recovered":
+      resetFakes()
+      let r = openReidEmbedder("m", CPU, fakeFactory, fakeRun)
+      check r.backend == CPU and r.requested == CPU
+      check not r.recovered and r.notices.len == 0
+
+    test "embedFnFor never raises after disable":
+      resetFakes(); runFail = {CPU}
+      var r = openReidEmbedder("m", CPU, fakeFactory, fakeRun)
+      let fn = embedFnFor(addr r)
+      check fn(fview, fbox).len == 0
+      check fn(fview, fbox).len == 0
+      check r.disabled
 
   removeDir(modelsTmp)
