@@ -44,7 +44,3 @@ Cosine threshold and margin (start 0.5 / 0.05, tune on the fixture and record), 
 - Landmark-aligned ArcFace crops (needs YuNet landmark decoding).
 - Track-following for plain `reframe` without `--arcface`.
 </deferred>
-</content>
-</invoke>
-<invoke name="mcp__ccd_turn__update_plan">
-<parameter name="advance">true
