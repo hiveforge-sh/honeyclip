@@ -126,7 +126,17 @@ Plans:
   4. If the embedder fails on the GPU, reframe continues with CPU embedding rather than silently disabling re-identification
   5. `--arcface` embeds only new, unmatched or ambiguous detections and adds no more than the stated budget (target 30%) to face-stage time
   6. Each reframe run reports how many tracks it found and how many re-identifications happened
-**Plans**: TBD
+**Plans**: 8 plans
+
+Plans:
+- [ ] 29-01-PLAN.md — (wave 1) TRACK-05 fix: DetectHeight + detectionToSource/cropOriginFor with unit tests, reframe wired, right-aligned 1080p/4K clips, first reframe E2E (TRACK-05)
+- [ ] 29-02-PLAN.md — (wave 2) Two-speaker fixture (SHA-pinned public-domain NASA portrait), ground truth, ID-switch scorer, YuNet sanity (TRACK-01)
+- [ ] 29-03-PLAN.md — (wave 3) TDD re-ID tracker core: two-stage IoU + appearance matching, embed gating, lost-track gallery, counters, mock-embedding tests (TRACK-01, TRACK-04, TRACK-06)
+- [ ] 29-04-PLAN.md — (wave 4) Embedder fail-safe: OrtError surfaced, margin-square bilinear crop, ReidEmbedder CPU fallback on open/run (TRACK-03)
+- [ ] 29-05-PLAN.md — (wave 5) faces() tracking before slot release, face cache v2 (trackId/reid), cache key, lastTrackingStats, harness --track/--arcface (TRACK-01, TRACK-03, TRACK-04, TRACK-06)
+- [ ] 29-06-PLAN.md — (wave 6) reframe --arcface: resolution + fallbacks, follow-the-track selection, Tracks report, [gpu-fallback] marker, README, E2E (TRACK-01, TRACK-02, TRACK-03, TRACK-06)
+- [ ] 29-07-PLAN.md — (wave 7) Real-model fixture: ID switches IoU vs ArcFace on CPU/CUDA, threshold calibration (TRACK-01)
+- [ ] 29-08-PLAN.md — (wave 8) 30% budget measurement, embedder VRAM, forced real-GPU fallback, README numbers, full suites, validation sign-off (TRACK-03, TRACK-04, all)
 
 ### Phase 30: Brand Steps Off External ffmpeg
 **Goal**: Branded batches (watermark, intro/outro, burned captions) run with no ffmpeg on PATH and produce the same output as before, with honest docs on what still needs an external ffmpeg
