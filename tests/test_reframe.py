@@ -254,6 +254,21 @@ class TrackReportTests(_ArcfaceBase):
         self.assertEqual((m2.group(1), m2.group(2), m2.group(3)),
                          ("1", "0", "IoU only, from cache"))
 
+    def test_degraded_arcface_not_cached(self):
+        # CR-01: a run whose embedder failed must not be cached under the
+        # ArcFace key; the rerun (same clip copy, same model file) retries.
+        junk = Path(self.tmp) / "junk.onnx"
+        junk.write_bytes(os.urandom(1024))
+        r1 = self.run_reframe("--arcface", str(junk))
+        r2 = self.run_reframe("--arcface", str(junk))
+        for r in (r1, r2):
+            self.assertEqual(r.returncode, 0, r.all)
+            self.assertEqual(r.all.count("continuing with IoU-only tracking"), 1, r.all)
+            m = self.tracks_line(r)
+            self.assertIsNotNone(m, r.all)
+            self.assertEqual(m.group(3), "IoU only")
+        self.assertNotIn("from cache", r2.all)
+
     def test_arcface_report_and_cache(self):
         if not self.REAL_MODEL.is_file():
             self.skipTest("real ArcFace model not cached on this machine")

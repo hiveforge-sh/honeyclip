@@ -8,6 +8,7 @@ import ../../src/tracking/types
 import ../../src/facecache
 import ../../src/analyze/faces
 import ../../src/tracking/tracker
+import ../../src/ml/modelcache
 
 let tb = AVRational(num: 30, den: 1)
 
@@ -111,6 +112,14 @@ suite "face cache key":
     c.reidThreshold += 0.1
     check reidConfigTag(c) != t0
 
+suite "face cache write decision (CR-01)":
+  test "only a working ArcFace run is cacheable under the ArcFace key":
+    check trackingCacheable(tmOff, false, false)
+    check trackingCacheable(tmIou, false, false)
+    check trackingCacheable(tmArcface, true, false)
+    check not trackingCacheable(tmArcface, false, false)  # never opened
+    check not trackingCacheable(tmArcface, true, true)    # failed open / disabled mid-run
+
 suite "foldCutScore":
   test "running maximum, returned and reset on a sampled frame":
     var run = 0.0
@@ -127,13 +136,16 @@ suite "foldCutScore":
 
 const media = "build/test-media/"
 
-proc runFaces(clip: string, track: TrackMode): seq[FrameFaces] =
+proc runFaces(clip: string, track: TrackMode, arcface = "",
+              arcfaceId = ""): seq[FrameFaces] =
   ## faces() on a temp copy of a build/test-media clip (cache stays in the temp dir)
   if getEnv("HONEYCLIP_ORT_DIR").len == 0:
     putEnv("HONEYCLIP_ORT_DIR", absolutePath("build/lib/ort"))
   var p = defaultFaceParams()
   p.gpu = gcCpu
   p.track = track
+  p.arcfacePath = arcface
+  p.arcfaceId = arcfaceId
   let dir = getTempDir() / ("hc-faces-int-" & $getCurrentProcessId())
   createDir(dir)
   let work = dir / extractFilename(clip)
@@ -179,6 +191,42 @@ suite "faces() tracking (needs build/test-media)":
       let rep = lastTrackingStats()
       check rep.stats.cutSamples == truth["cuts"].len
       check rep.stats.cutSamples == 3
+
+  test "degraded ArcFace run is not cached; a later run retries ArcFace":
+    if not fileExists(one):
+      echo "SKIP: " & one & " missing"
+    else:
+      # Same clip copy (same dir, same cache), same model id for every run:
+      # the first two runs have a broken model, the third a working one.
+      let dir = getTempDir() / ("hc-faces-int-" & $getCurrentProcessId())
+      createDir(dir)
+      let bad = dir / "broken-arcface.onnx"
+      writeFile(bad, "not an onnx model")
+      discard runFaces(one, tmArcface, bad, "same-id")
+      let r1 = lastTrackingStats()
+      check not r1.fromCache
+      check r1.disabled
+      discard runFaces(one, tmArcface, bad, "same-id")
+      let r2 = lastTrackingStats()
+      check not r2.fromCache        # nothing was written under the ArcFace key
+      check r2.disabled             # the embedder was opened (retried) again
+      check r2.notices.len > 0
+      let real = block:
+        let e = getEnv("HONEYCLIP_ARCFACE_MODEL")
+        if e.len > 0 and fileExists(e): e
+        elif fileExists(modelsDir() / ArcFaceSpec.name): modelsDir() / ArcFaceSpec.name
+        else: ""
+      if real.len == 0:
+        echo "SKIP (part): real ArcFace model not cached; working-model rerun skipped"
+      else:
+        discard runFaces(one, tmArcface, real, "same-id")
+        let r3 = lastTrackingStats()
+        check not r3.fromCache
+        check not r3.disabled
+        check r3.backend == "cpu"
+        discard runFaces(one, tmArcface, real, "same-id")
+        let r4 = lastTrackingStats()
+        check r4.fromCache          # a working run IS cached
 
   test "tracking off leaves every trackId at -1":
     if not fileExists(two):

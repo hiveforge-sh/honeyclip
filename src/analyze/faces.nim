@@ -636,6 +636,14 @@ proc toCacheArgs*(params: FaceAnalysisParams, detectorId: string): string =
      ",track=arcface:" & params.arcfaceId & ":" &
        reidConfigTag(defaultReidConfig()) & ":cut" & $params.cutScoreThreshold)
 
+proc trackingCacheable*(track: TrackMode, embOpened, embDisabled: bool): bool =
+  ## May a finished faces() run be written under its cache key? An ArcFace
+  ## key must only ever hold real ArcFace results: when the embedder was never
+  ## opened, failed to open, or was disabled part-way (CPU failure), the track
+  ## ids are IoU-only or mixed, so nothing is written and the next run retries
+  ## ArcFace instead of replaying them as "ArcFace, from cache" (D-03).
+  track != tmArcface or (embOpened and not embDisabled)
+
 proc toCachedFace(face: FaceDetection): CachedFace =
   ## Convert runtime face to cache format
   CachedFace(
@@ -960,6 +968,10 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
     warning "Face detection switched detectors mid-run; results not cached"
     return
   if not rewound:
+    return
+  if not trackingCacheable(params.track, embOpened, embOpened and emb.disabled):
+    info "ArcFace re-ID was unavailable for this run; face results not cached " &
+         "(the next run retries ArcFace)"
     return
   # Zero sampled frames from a stream with a real duration means nothing was
   # decoded (e.g. the container was left at EOF): never cache that as truth.
