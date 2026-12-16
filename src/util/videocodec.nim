@@ -5,14 +5,26 @@
 
 import std/[os, strutils]
 
-const BrandContainers* = [".mp4", ".mov", ".m4v", ".mkv", ".ts", ".avi", ".flv", ".webm"]
+const BrandContainers* = [".mp4", ".mov", ".m4v", ".mkv", ".ts", ".avi", ".webm"]
   ## Output extensions the brand passes can write. Anything else (e.g. .wmv)
-  ## is refused by batch validation before any file is processed.
+  ## is refused by batch validation before any file is processed. .flv is not
+  ## supported (D-06): the bundled FFmpeg build has no flv muxer. .flv stays a
+  ## valid *input*; set outputFormat to one of these containers to brand it.
 
 proc containerExt(path: string): string = splitFile(path).ext.toLowerAscii()
 
 proc brandContainerOk*(path: string): bool =
   containerExt(path) in BrandContainers
+
+proc brandContainerList*(): string =
+  ## The supported containers for messages, built from BrandContainers so the
+  ## text cannot drift: "mp4, mov, m4v, mkv, ts, avi or webm".
+  var names: seq[string]
+  for c in BrandContainers:
+    names.add c[1 .. ^1]
+  if names.len == 1:
+    return names[0]
+  names[0 ..< names.high].join(", ") & " or " & names[^1]
 
 proc videoEncodeArgs*(path: string): seq[string] =
   ## VP9 for WebM; H.264 for every other supported container. Explicit

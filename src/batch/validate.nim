@@ -239,7 +239,7 @@ proc checkOutputs*(files: seq[string], tmpl: BatchTemplate,
       if ext notin badExts:
         badExts.add ext
         result.add(("outputFormat", "brand steps cannot write '" & ext & "' files (" & f &
-          "); set outputFormat to mp4, mov, mkv, m4v, ts, avi or webm"))
+          "); set outputFormat to " & brandContainerList()))
     let k = pathKey(planned)
     if k in seen:
       result.add(("output", seen[k] & " and " & f & " would both write " & planned &
