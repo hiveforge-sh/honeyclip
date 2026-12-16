@@ -1,9 +1,9 @@
 ---
 phase: 29
 slug: arcface-re-id-wiring
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-12-15
 ---
 
@@ -41,23 +41,23 @@ Windows realities: `run_nim_test.sh` deletes the exe, compiles, waits until no `
 
 | Task | Plan | Wave | Requirement | Test Type | Automated Command | Status |
 |------|------|------|-------------|-----------|-------------------|--------|
-| 29-01-T1 | 01 | 1 | TRACK-05 | unit | `bash tests/run_nim_test.sh tests/unit.nim` (`reframe-scale-*`) | ⬜ pending |
-| 29-01-T2 | 01 | 1 | TRACK-05 | E2E | `python tests/test_reframe.py -v` (ReframeScaleTests: 720p, 1080p right, 4K right) | ⬜ pending |
-| 29-02-T1 | 02 | 2 | TRACK-01 | unit | `bash tests/run_nim_test.sh tests/ml/t_reid_score.nim` | ⬜ pending |
-| 29-02-T2 | 02 | 2 | TRACK-01 | fixture sanity | `bash tests/ml/make_test_media.sh` + harness face counts per segment (recorded) | ⬜ pending |
-| 29-03-T1/T2 | 03 | 3 | TRACK-01, TRACK-04, TRACK-06 | unit (mock) | `bash tests/run_nim_test.sh tests/ml/t_reid_tracker.nim`; regression `tests/unit.nim` | ⬜ pending |
-| 29-04-T1 | 04 | 4 | TRACK-03 | unit | `bash tests/run_nim_test.sh tests/ml/t_embedder.nim` (golden crop) | ⬜ pending |
-| 29-04-T2 | 04 | 4 | TRACK-03 | unit | `bash tests/run_nim_test.sh tests/ml/t_embedder.nim` (factory-injected open/run failures) | ⬜ pending |
-| 29-05-T1 | 05 | 5 | TRACK-01, TRACK-06 | unit | `bash tests/run_nim_test.sh tests/ml/t_facecache.nim` | ⬜ pending |
-| 29-05-T2 | 05 | 5 | TRACK-01, TRACK-03, TRACK-04 | unit + integration | `bash tests/run_nim_test.sh tests/ml/t_facecache.nim` (foldCutScore; faces() tmIou found == 1, cache hit, cutSamples == 3 on the fixture, tmOff ids -1); `nimble make` | ⬜ pending |
-| 29-05-T3 | 05 | 5 | TRACK-04, TRACK-06 | harness | `build/faces_harness.exe ... --track iou` JSON assertions | ⬜ pending |
-| 29-06-T1 | 06 | 6 | TRACK-01 | unit | `bash tests/run_nim_test.sh tests/ml/t_reframe_follow.nim` | ⬜ pending |
-| 29-06-T2 | 06 | 6 | TRACK-02, TRACK-03, TRACK-06 | build + smoke | `nimble make`; reframe --arcface smoke prints Tracks line | ⬜ pending |
-| 29-06-T3 | 06 | 6 | TRACK-02, TRACK-06 | E2E | `python tests/test_reframe.py -v` (ArcfaceFallbackTests, TrackReportTests) | ⬜ pending |
-| 29-07-T1/T2 | 07 | 7 | TRACK-01 | integration (real model, opt-in) | `bash tests/run_nim_test.sh tests/ml/t_reid_fixture.nim` (CPU and `HONEYCLIP_TEST_GPU=cuda`) | ⬜ pending |
-| 29-08-T1 | 08 | 8 | TRACK-04 | measurement | `GPUS="cpu cuda" bash tests/ml/reid_budget.sh` -> `REID_BUDGET: PASS (bar 30%)` (bar hard-coded); plus one real-motion resources/ clip with cutSamples/embedCalls recorded | ⬜ pending |
-| 29-08-T2 | 08 | 8 | TRACK-03 | measurement (GPU) | `bash tests/ml/reid_fault.sh` -> `REID_FAULT: PASS` (open/run/cpu faults + unforced CUDA); `tests/ml/vram_before_after.sh` rows | ⬜ pending |
-| 29-08-T3 | 08 | 8 | all | full suite | all suites + README check + this file signed off | ⬜ pending |
+| 29-01-T1 | 01 | 1 | TRACK-05 | unit | `bash tests/run_nim_test.sh tests/unit.nim` (`reframe-scale-*`) | ✅ green |
+| 29-01-T2 | 01 | 1 | TRACK-05 | E2E | `python tests/test_reframe.py -v` (ReframeScaleTests: 720p, 1080p right, 4K right) | ✅ green |
+| 29-02-T1 | 02 | 2 | TRACK-01 | unit | `bash tests/run_nim_test.sh tests/ml/t_reid_score.nim` | ✅ green |
+| 29-02-T2 | 02 | 2 | TRACK-01 | fixture sanity | `bash tests/ml/make_test_media.sh` + harness face counts per segment (recorded) | ✅ green |
+| 29-03-T1/T2 | 03 | 3 | TRACK-01, TRACK-04, TRACK-06 | unit (mock) | `bash tests/run_nim_test.sh tests/ml/t_reid_tracker.nim`; regression `tests/unit.nim` | ✅ green |
+| 29-04-T1 | 04 | 4 | TRACK-03 | unit | `bash tests/run_nim_test.sh tests/ml/t_embedder.nim` (golden crop) | ✅ green |
+| 29-04-T2 | 04 | 4 | TRACK-03 | unit | `bash tests/run_nim_test.sh tests/ml/t_embedder.nim` (factory-injected open/run failures) | ✅ green |
+| 29-05-T1 | 05 | 5 | TRACK-01, TRACK-06 | unit | `bash tests/run_nim_test.sh tests/ml/t_facecache.nim` | ✅ green |
+| 29-05-T2 | 05 | 5 | TRACK-01, TRACK-03, TRACK-04 | unit + integration | `bash tests/run_nim_test.sh tests/ml/t_facecache.nim` (foldCutScore; faces() tmIou found == 1, cache hit, cutSamples == 3 on the fixture, tmOff ids -1); `nimble make` | ✅ green |
+| 29-05-T3 | 05 | 5 | TRACK-04, TRACK-06 | harness | `build/faces_harness.exe ... --track iou` JSON assertions | ✅ green |
+| 29-06-T1 | 06 | 6 | TRACK-01 | unit | `bash tests/run_nim_test.sh tests/ml/t_reframe_follow.nim` | ✅ green |
+| 29-06-T2 | 06 | 6 | TRACK-02, TRACK-03, TRACK-06 | build + smoke | `nimble make`; reframe --arcface smoke prints Tracks line | ✅ green |
+| 29-06-T3 | 06 | 6 | TRACK-02, TRACK-06 | E2E | `python tests/test_reframe.py -v` (ArcfaceFallbackTests, TrackReportTests) | ✅ green |
+| 29-07-T1/T2 | 07 | 7 | TRACK-01 | integration (real model, opt-in) | `bash tests/run_nim_test.sh tests/ml/t_reid_fixture.nim` (CPU and `HONEYCLIP_TEST_GPU=cuda`) | ✅ green |
+| 29-08-T1 | 08 | 8 | TRACK-04 | measurement | `GPUS="cpu cuda" bash tests/ml/reid_budget.sh` -> `REID_BUDGET: PASS (bar 30%)` (bar hard-coded); plus one real-motion resources/ clip with cutSamples/embedCalls recorded | ✅ green |
+| 29-08-T2 | 08 | 8 | TRACK-03 | measurement (GPU) | `bash tests/ml/reid_fault.sh` -> `REID_FAULT: PASS` (open/run/cpu faults + unforced CUDA); `tests/ml/vram_before_after.sh` rows | ✅ green |
+| 29-08-T3 | 08 | 8 | all | full suite | all suites + README check + this file signed off | ✅ green |
 
 ## Requirement / Success-Criterion Map
 
@@ -86,17 +86,17 @@ Windows realities: `run_nim_test.sh` deletes the exe, compiles, waits until no `
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_reframe.py` — first reframe E2E (TRACK-05 in 29-01; TRACK-02/06 in 29-06)
-- [ ] `tests/ml/make_test_media.sh` — `face1080r_10s.mp4`, `face4kr_10s.mp4` (29-01); `face2speakers_28s.mp4` + ground-truth JSON with the SHA-pinned public-domain second portrait (29-02)
-- [ ] `tests/ml/reid_score.nim` + `tests/ml/t_reid_score.nim` — ID-switch scorer (29-02)
-- [ ] Fixture sanity: YuNet detects both portraits per segment (29-02)
-- [ ] `tests/ml/t_reid_tracker.nim` — mock-embedding tracker tests (29-03, written before the implementation)
-- [ ] `tests/ml/t_facecache.nim` — cache v2 tests (29-05, before the format change)
-- [ ] `faces_harness.nim` `--track` / `--arcface`, trackId and timing fields (29-05)
-- [ ] `tests/ml/t_reid_fixture.nim` — opt-in real-model proof (29-07)
-- [ ] `tests/ml/reid_budget.sh` — budget runner (29-08)
-- [ ] `tests/ml/reid_fault.sh` — forced-fallback runner (29-08)
-- [ ] `git add -f` for any new file `git check-ignore` reports as ignored
+- [x] `tests/test_reframe.py` — first reframe E2E (TRACK-05 in 29-01; TRACK-02/06 in 29-06)
+- [x] `tests/ml/make_test_media.sh` — `face1080r_10s.mp4`, `face4kr_10s.mp4` (29-01); `face2speakers_28s.mp4` + ground-truth JSON with the SHA-pinned public-domain second portrait (29-02)
+- [x] `tests/ml/reid_score.nim` + `tests/ml/t_reid_score.nim` — ID-switch scorer (29-02)
+- [x] Fixture sanity: YuNet detects both portraits per segment (29-02)
+- [x] `tests/ml/t_reid_tracker.nim` — mock-embedding tracker tests (29-03, written before the implementation)
+- [x] `tests/ml/t_facecache.nim` — cache v2 tests (29-05, before the format change)
+- [x] `faces_harness.nim` `--track` / `--arcface`, trackId and timing fields (29-05)
+- [x] `tests/ml/t_reid_fixture.nim` — opt-in real-model proof (29-07)
+- [x] `tests/ml/reid_budget.sh` — budget runner (29-08)
+- [x] `tests/ml/reid_fault.sh` — forced-fallback runner (29-08)
+- [x] `git add -f` for any new file `git check-ignore` reports as ignored
 
 ---
 
@@ -111,14 +111,28 @@ All phase behaviours that gate success criteria have automated verification; the
 
 ---
 
+## Measurement Summary (29-08, 2026-12-15, RTX 3090 Ti)
+
+| Item | Result |
+|------|--------|
+| ID switches face2speakers_28s, IoU-only vs ArcFace | CPU 6 vs 0; CUDA 6 vs 0 (29-07) |
+| Re-ID threshold / margin | 0.40 / 0.05, tag `r1:0.40:0.05:10:16` (29-07) |
+| Face-stage overhead, bar 30% (median of 3) | face720_10s CPU 13.1%, CUDA -6.9%; face2speakers_28s CPU 28.2%, CUDA 1.2%; `REID_BUDGET: PASS (bar 30%)` |
+| Real-motion resources clip (testsrc.mp4, no faces) | no-face cost CPU +5.4%, CUDA -17.9%; embedCalls 0, cutSamples 0 |
+| Embedder VRAM on CUDA | 817 MiB (ArcFace run) - 283 MiB (IoU-only) = about 534 MiB; idle noise band 27 MiB |
+| Forced fallback on the real GPU | `REID_FAULT: PASS` (open, warmup, run recovered to CPU, 6 re-IDs, 0 switches; cpu fault disabled, 6 switches = IoU-only; unforced CUDA no recovery) |
+| Full suite | every Nim binary rc=0 with 0 failed; unit_broll ok=83; test_reframe 11 OK; test_batch 76 OK |
+
+---
+
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency: one compile + run per task
-- [ ] Measurements recorded (ID switches, overhead %, VRAM, forced fallback, threshold)
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency: one compile + run per task
+- [x] Measurements recorded (ID switches, overhead %, VRAM, forced fallback, threshold)
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-12-15 (29-08)
