@@ -634,6 +634,8 @@ proc avcodec_find_encoder*(id: AVCodecID): ptr AVCodec {.importc,
     header: "<libavcodec/avcodec.h>".}
 proc avcodec_find_encoder_by_name*(name: cstring): ptr AVCodec {.importc,
     header: "<libavcodec/avcodec.h>".}
+proc avcodec_find_decoder_by_name*(name: cstring): ptr AVCodec {.importc,
+    header: "<libavcodec/avcodec.h>".}
 proc avcodec_descriptor_get_by_name*(name: cstring): ptr AVCodecDescriptor {.importc,
     header: "<libavcodec/avcodec.h>".}
 proc avcodec_descriptor_get*(id: AVCodecID): ptr AVCodecDescriptor {.importc,
