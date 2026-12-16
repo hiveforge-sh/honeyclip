@@ -37,7 +37,12 @@ VF4K="scale=2160:2160:flags=lanczos,pad=3840:2160:(ow-iw)/2:0,noise=alls=8:allf=
 gen face720_10s.mp4 10 "$VF720"
 gen face4k_20s.mp4 20 "$VF4K"
 gen face4k_60s.mp4 60 "$VF4K"
+# Astronaut at the RIGHT edge so a centre-biased crop cannot pass (Phase 29, TRACK-05)
+VF1080R="scale=1080:1080:flags=lanczos,pad=1920:1080:ow-iw:0,noise=alls=8:allf=t,format=yuv420p"
+VF4KR="scale=2160:2160:flags=lanczos,pad=3840:2160:ow-iw:0,noise=alls=8:allf=t,format=yuv420p"
+gen face1080r_10s.mp4 10 "$VF1080R"
+gen face4kr_10s.mp4 10 "$VF4KR"
 
-for f in face720_10s.mp4 face4k_20s.mp4 face4k_60s.mp4; do
+for f in face720_10s.mp4 face4k_20s.mp4 face4k_60s.mp4 face1080r_10s.mp4 face4kr_10s.mp4; do
   echo "$OUT/$f $(wc -c < "$OUT/$f") bytes $("$FFPROBE" -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$OUT/$f")"
 done

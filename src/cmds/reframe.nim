@@ -202,7 +202,7 @@ Examples:
     var bar = initBar(BarType.modern)
     let faceParams = FaceAnalysisParams(
       stream: 0,
-      targetHeight: 480,
+      targetHeight: DetectHeight.int32,
       minConfidence: 0.3,
       consensusWindow: 3,
       consensusThreshold: 0.6,
@@ -327,15 +327,13 @@ Examples:
         # active-speaker strategy would use transcript correlation here
 
         # Calculate crop to center selected face
-        let faceCenterX = selectedFace.x + selectedFace.width div 2
-        let faceCenterY = selectedFace.y + selectedFace.height div 2
-
-        var cropX = faceCenterX - targetWidth div 2
-        var cropY = faceCenterY - targetHeight div 2
-
-        # Clamp to source bounds
-        cropX = max(0, min(cropX, sourceWidth - targetWidth))
-        cropY = max(0, min(cropY, sourceHeight - targetHeight))
+        # faces() boxes are in the DetectHeight-high detection frame; convert to
+        # source pixels before the crop math (TRACK-05).
+        let src = detectionToSource(selectedFace.x, selectedFace.y,
+                                    selectedFace.width, selectedFace.height,
+                                    sourceWidth, sourceHeight)
+        let (cropX, cropY) = cropOriginFor(src.cx, src.cy, targetWidth,
+                                           targetHeight, sourceWidth, sourceHeight)
 
         let crop = CropRegion(
           x: cropX,
