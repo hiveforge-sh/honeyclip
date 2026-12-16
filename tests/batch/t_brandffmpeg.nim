@@ -16,10 +16,23 @@ let pathDir = getTempDir() / "honeyclip t_brandffmpeg path"
 
 var savedBrand, savedFf, savedPath: string
 
+# IN-06: this test writes fakes beside its own binary. Built anywhere but
+# tests/batch (say -o: into the repo root) it would sit beside the real
+# ffmpeg-hc and the FFmpeg build tree, so refuse to run there.
+if appDir.lastPathPart != "batch" or appDir.parentDir.lastPathPart != "tests":
+  quit "t_brandffmpeg must be built into tests/batch (it is in " & appDir & ")", 1
+
+proc isEmptyDir(d: string): bool =
+  for _ in walkDir(d): return false
+  true
+
 proc removeFakes() =
+  ## Deletes only the files this test creates, then build/bin and build only
+  ## when they are left empty, never a whole tree.
   for p in [besidePath, buildBinPath, appDir / OtherHcName, buildBinDir / OtherHcName]:
     if fileExists(p): removeFile(p)
-  if dirExists(appDir / "build"): removeDir(appDir / "build")
+  for d in [buildBinDir, appDir / "build"]:
+    if dirExists(d) and isEmptyDir(d): removeDir(d)
 
 suite "bundledFfmpegBin (D-02)":
   setup:
