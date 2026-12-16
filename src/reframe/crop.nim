@@ -209,3 +209,34 @@ proc shouldSwitchTarget*(currentTarget, newTarget: CropRegion,
 
   # Switch if distance exceeds threshold
   result = distance > threshold
+
+const DetectHeight* = 480
+  ## Height of the face-detection frame: faces() scales the source with
+  ## `scale=-1:DetectHeight`, so every FaceDetection box is in that frame.
+
+proc detectionToSource*(x, y, w, h, srcW, srcH: int,
+                        detH = DetectHeight): tuple[cx, cy, w, h: int] =
+  ## Convert a face box from the detection frame (DetectHeight tall) to
+  ## source pixels (TRACK-05).
+  ##
+  ## faces() returns boxes in the 480-high detection frame; reframe must
+  ## convert them before any crop math, otherwise crops on 720p/1080p/4K
+  ## sources land at the wrong place. One uniform factor srcH/detH applies
+  ## because `scale=-1:H` preserves aspect. The centre is computed in float
+  ## (not integer division) and rounded half away from zero; cx/cy are
+  ## clamped inside the source frame.
+  if detH <= 0 or srcH <= 0:
+    raise newException(ValueError, "detectionToSource: detH and srcH must be positive")
+  let f = srcH.float / detH.float
+  let cx = round((x.float + w.float / 2.0) * f).int
+  let cy = round((y.float + h.float / 2.0) * f).int
+  result = (cx: clamp(cx, 0, max(0, srcW - 1)),
+            cy: clamp(cy, 0, max(0, srcH - 1)),
+            w: round(w.float * f).int,
+            h: round(h.float * f).int)
+
+proc cropOriginFor*(cx, cy, cropW, cropH, srcW, srcH: int): tuple[x, y: int] =
+  ## Top-left of a cropW x cropH window centred on (cx, cy) in source pixels,
+  ## clamped inside the source frame (a crop larger than the source gives 0).
+  result = (x: clamp(cx - cropW div 2, 0, max(0, srcW - cropW)),
+            y: clamp(cy - cropH div 2, 0, max(0, srcH - cropH)))

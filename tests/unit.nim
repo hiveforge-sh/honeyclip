@@ -3354,6 +3354,53 @@ suite "Crop Region Calculation":
     check result.y > start.y and result.y < finish.y
     check result.width > start.width and result.width < finish.width
     check result.height > start.height and result.height < finish.height
+suite "Reframe detection-to-source scale (TRACK-05)":
+  test "reframe-scale-1080p":
+    check detectionToSource(400, 200, 60, 60, 1920, 1080) == (cx: 968, cy: 518, w: 135, h: 135)
+
+  test "reframe-scale-4k":
+    check detectionToSource(400, 200, 60, 60, 3840, 2160) == (cx: 1935, cy: 1035, w: 270, h: 270)
+
+  test "reframe-scale-480p-identity":
+    check detectionToSource(400, 200, 60, 60, 853, 480) == (cx: 430, cy: 230, w: 60, h: 60)
+
+  test "reframe-scale-720p":
+    check detectionToSource(400, 200, 60, 60, 1280, 720) == (cx: 645, cy: 345, w: 90, h: 90)
+
+  test "reframe-scale-odd-width-float-centre":
+    let r = detectionToSource(401, 200, 61, 61, 1920, 1080)
+    check r.cx == 971
+    check r.cx != 969
+
+  test "reframe-scale-upscaled-small-source":
+    check detectionToSource(400, 200, 60, 60, 640, 360) == (cx: 323, cy: 173, w: 45, h: 45)
+
+  test "reframe-scale-clamps-right-edge":
+    let r = detectionToSource(800, 200, 60, 60, 1920, 1080)
+    check r.cx <= 1919
+    check r.cx >= 0
+
+  test "reframe-scale-zero-detH-raises":
+    expect ValueError:
+      discard detectionToSource(400, 200, 60, 60, 1920, 1080, 0)
+
+  test "reframe-scale-zero-srcH-raises":
+    expect ValueError:
+      discard detectionToSource(400, 200, 60, 60, 1920, 0)
+
+  test "reframe-scale-cropOrigin-worked-example":
+    check cropOriginFor(968, 518, 606, 1080, 1920, 1080) == (x: 665, y: 0)
+
+  test "reframe-scale-cropOrigin-clamps":
+    check cropOriginFor(10, 540, 606, 1080, 1920, 1080).x == 0
+    check cropOriginFor(1910, 540, 606, 1080, 1920, 1080).x == 1314
+    check cropOriginFor(960, 540, 2000, 1080, 1920, 1080).x == 0
+
+  test "reframe-scale-old-buggy-formula-regression":
+    let src = detectionToSource(400, 200, 60, 60, 1920, 1080)
+    let o = cropOriginFor(src.cx, src.cy, 606, 1080, 1920, 1080)
+    check o.x != 127
+    check o.x == 665
 
 #
 #   7. honeyclip engage video.mp4 nonexistent-model.bin
