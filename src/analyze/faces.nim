@@ -578,7 +578,7 @@ type
   FaceAnalysisParams* = object
     ## Parameters for face analysis
     stream*: int32          # Video stream index (default 0)
-    targetHeight*: int32    # Scale height for detection (default 480)
+    targetHeight*: int32    # Scale height for detection (default DetectHeight)
     minConfidence*: float   # Detection confidence threshold (default 0.3)
     consensusWindow*: int   # Frames for consensus (default 3)
     consensusThreshold*: float  # Agreement ratio (default 0.6)
@@ -705,7 +705,7 @@ proc fromCacheEntries(entries: seq[FaceCacheEntry]): seq[FrameFaces] =
 
 proc defaultFaceParams*(): FaceAnalysisParams =
   FaceAnalysisParams(
-    stream: 0, targetHeight: 480, minConfidence: 0.3,
+    stream: 0, targetHeight: DetectHeight.int32, minConfidence: 0.3,
     consensusWindow: 3, consensusThreshold: 0.6, minFaceRatio: 0.05,
     baseFps: 1.0, maxFps: 5.0, sceneThreshold: 0.4,
     maxQueueFrames: 30, gpu: gcAuto,

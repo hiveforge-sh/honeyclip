@@ -210,9 +210,8 @@ proc shouldSwitchTarget*(currentTarget, newTarget: CropRegion,
   # Switch if distance exceeds threshold
   result = distance > threshold
 
-const DetectHeight* = 480
-  ## Height of the face-detection frame: faces() scales the source with
-  ## `scale=-1:DetectHeight`, so every FaceDetection box is in that frame.
+# DetectHeight is defined once in ml/facedetect (shared with faces() defaults).
+export DetectHeight
 
 proc detectionToSource*(x, y, w, h, srcW, srcH: int,
                         detH = DetectHeight): tuple[cx, cy, w, h: int] =

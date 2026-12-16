@@ -11,6 +11,12 @@ type
     confidence*: float  # 0.0-1.0
     angle*: int  # Rotation angle in degrees
 
+const DetectHeight* = 480
+  ## Height of the face-detection frame: faces() scales the source with
+  ## `scale=-1:DetectHeight` (defaultFaceParams.targetHeight), so every
+  ## FaceDetection box is in that frame; reframe converts from it. Single
+  ## source for both sides.
+
 # Stub implementation for builds without libfacedetection (no -d:enable_ml).
 # Windows links the MinGW-built libfacedetection since Phase 26.
 when not defined(enable_ml):

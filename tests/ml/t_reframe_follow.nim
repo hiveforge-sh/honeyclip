@@ -1,6 +1,7 @@
 import std/unittest
 import ../../src/analyze/faces
 import ../../src/reframe/follow
+import ../../src/reframe/crop
 
 proc face(id, x, w: int): FaceDetection =
   FaceDetection(x: x, y: 10, width: w, height: w, trackId: id, stable: true)
@@ -72,3 +73,7 @@ suite "reframe tracking params":
     var o = FaceAnalysisParams()
     applyTracking(o, tmOff, "", "")
     check o.track == tmOff and o.cutScoreThreshold == 0.0
+
+  test "faces() default detection height is reframe's DetectHeight (IN-02)":
+    check DetectHeight == 480
+    check defaultFaceParams().targetHeight == DetectHeight.int32
