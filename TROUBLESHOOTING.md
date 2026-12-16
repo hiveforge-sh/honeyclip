@@ -586,7 +586,7 @@ commands need an external ffmpeg".
 ```
 brand: brand steps need ffmpeg-hc beside honeyclip (run nimble make) or HONEYCLIP_BRAND_FFMPEG
 ```
-or `caption burn` fails with the same message.
+or `caption burn` fails with `caption burn needs ffmpeg-hc beside honeyclip ...`.
 
 **Cause:** `ffmpeg-hc` (`ffmpeg-hc.exe` on Windows) is not in the folder that
 holds the honeyclip binary, nor under its `build/bin`.

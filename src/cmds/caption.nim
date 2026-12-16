@@ -260,7 +260,7 @@ proc runCaptionBurn(args: seq[string]) =
   # Burn captions with the curated ffmpeg-hc only (Phase 30, D-02).
   let brandFfmpeg = bundledFfmpegBin()
   if brandFfmpeg == "":
-    error NoBrandFfmpegMsg
+    error NoCaptionBurnFfmpegMsg
   conwrite(&"Burning captions into {outputPath}...")
   var burned: tuple[code: int, output: string]
   try:

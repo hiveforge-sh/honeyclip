@@ -43,7 +43,11 @@ proc ffmpegBin*(): string =
 
 const NoBrandFfmpegMsg* = "brand steps need ffmpeg-hc beside honeyclip " &
   "(run nimble make) or HONEYCLIP_BRAND_FFMPEG"
-  ## Brand steps and `caption burn` fail with this when bundledFfmpegBin() is "".
+  ## Batch brand steps fail with this when bundledFfmpegBin() is "".
+
+const NoCaptionBurnFfmpegMsg* = "caption burn needs ffmpeg-hc beside honeyclip " &
+  "(run nimble make) or HONEYCLIP_BRAND_FFMPEG"
+  ## `caption burn` fails with this when bundledFfmpegBin() is "" (IN-07).
 
 const BrandFfmpegName* = when defined(windows): "ffmpeg-hc.exe" else: "ffmpeg-hc"
   ## The curated brand ffmpeg's file name on this OS.
