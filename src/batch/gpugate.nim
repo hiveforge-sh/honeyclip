@@ -2,7 +2,7 @@
 ## and gate (GPU-05), GPU-failure classification (GPU-06). Pure + atomics;
 ## never opens ORT or CUDA, the VRAM probe is nvidia-smi only.
 
-import std/[strutils, strformat, osproc, streams, atomics]
+import std/[strutils, strformat, atomics]
 import ../ml/backend
 import ../util/exe
 import ./exec
@@ -151,34 +151,50 @@ proc parseVramLine*(csv: string): VramInfo =
       return (0, 0, false)
   (0, 0, false)
 
+proc vramFromProbe*(output: string, err: string): tuple[v: VramInfo, why: string] =
+  ## `err` is runProbe's reason ("" on exit code 0). Any failure gives a
+  ## not-ok VramInfo and the reason for the plan line (WR-05).
+  if err.len > 0: return ((0, 0, false), err)
+  let v = parseVramLine(output)
+  if not v.ok: return (v, "nvidia-smi output not understood")
+  (v, "")
+
+proc probeVramWhy*(timeoutMs = ProbeTimeoutMs): tuple[v: VramInfo, why: string] {.gcsafe.} =
+  ## nvidia-smi with a deadline: a wedged driver must not hang the batch
+  ## parent before the first file (WR-05). runCaptured reads to EOF, so both
+  ## columns arrive on Windows too.
+  let exe = findExeOnPath("nvidia-smi")
+  if exe.len == 0: return ((0, 0, false), "nvidia-smi not found")
+  try:
+    let r = runProbe(exe, @["--query-gpu=memory.free,memory.total",
+                            "--format=csv,noheader,nounits"], timeoutMs)
+    result = vramFromProbe(r.output, r.err)
+  except CatchableError as e:
+    result = ((0, 0, false), "nvidia-smi failed: " & e.msg)
+
 proc probeVram*(): VramInfo {.gcsafe.} =
   ## First GPU only: appendCuda hardcodes device_id 0.
-  let exe = findExeOnPath("nvidia-smi")
-  if exe.len == 0: return (0, 0, false)
-  try:
-    # execProcess reads to EOF; a bare outputStream.readAll can stop after the
-    # first partial pipe read on Windows and return only "15872" of "15872, 23028".
-    result = parseVramLine(execProcess(exe,
-      args = ["--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"],
-      options = {poStdErrToStdOut}))
-  except CatchableError:
-    result = (0, 0, false)
+  probeVramWhy().v
 
-proc cudaSlotsFrom*(workers: int, vram: VramInfo, s: GpuSettings): tuple[slots: int, why: string] =
+proc cudaSlotsFrom*(workers: int, vram: VramInfo, s: GpuSettings,
+                    probeWhy = ""): tuple[slots: int, why: string] =
   if s.workersOverride >= 0:
     return (clamp(s.workersOverride, 0, workers), "set by " & s.overrideSource)
   if vram.ok:
     let n = max(0, (vram.freeMiB - s.reserveMiB) div s.sessionMiB)
     return (clamp(n, 0, workers),
       &"free VRAM {vram.freeMiB} MiB, reserve {s.reserveMiB} MiB, {s.sessionMiB} MiB per session")
+  let cause = if probeWhy.len > 0: probeWhy else: "nvidia-smi unavailable"
   (min(NoProbeCudaSlots, workers),
-    &"nvidia-smi unavailable, conservative default of {NoProbeCudaSlots}")
+    &"{cause}, conservative default of {NoProbeCudaSlots}")
 
 proc computeCudaSlots*(workers: int, s: GpuSettings): tuple[slots: int, why: string] =
   if s.workersOverride >= 0:
     return cudaSlotsFrom(workers, (0, 0, false), s)
-  let v = if s.probe != nil: s.probe() else: probeVram()
-  cudaSlotsFrom(workers, v, s)
+  if s.probe != nil:
+    return cudaSlotsFrom(workers, s.probe(), s)
+  let p = probeVramWhy()
+  cudaSlotsFrom(workers, p.v, s, p.why)
 
 proc initGpuGate*(g: var GpuGate, cap: int) =
   g.cap = cap

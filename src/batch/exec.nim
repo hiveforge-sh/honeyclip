@@ -89,6 +89,25 @@ proc exitCodeText*(code: int): string =
   else:
     "exit code " & $code
 
+const ProbeTimeoutMs* = 10_000
+  ## Diagnostic tools (nvidia-smi) can block indefinitely on a wedged driver
+  ## or a GPU in reset; they are stopped after this long (WR-05).
+
+proc runProbe*(exe: string, args: seq[string],
+               timeoutMs = ProbeTimeoutMs): tuple[output: string, code: int, err: string] =
+  ## Runs a short diagnostic tool with a deadline; the process is killed when
+  ## it expires. `err` is "" only for exit code 0, else a short reason such
+  ## as "nvidia-smi timed out after 10s" or "nvidia-smi failed (exit code 9)".
+  let name = extractFilename(exe).changeFileExt("")
+  if exe.len == 0: return ("", 127, "not found")
+  let (o, c) = runCaptured(exe, args, timeoutMs = timeoutMs)
+  if c == TimedOutCode and o.endsWith(" and was stopped"):
+    (o, c, name & " timed out after " & timeoutText(timeoutMs))
+  elif c != 0:
+    (o, c, name & " failed (" & exitCodeText(c) & ")")
+  else:
+    (o, 0, "")
+
 proc failureText*(output: string, code: int): string =
   ## errorTail(output), or "exited with <exit code>" when the child printed
   ## nothing useful (a crash or a missing DLL), so a failure is never blank (WR-11).

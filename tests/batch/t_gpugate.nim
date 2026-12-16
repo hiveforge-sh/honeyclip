@@ -1,7 +1,8 @@
-import std/[unittest, strutils, typedthreads, atomics]
+import std/[unittest, strutils, typedthreads, atomics, times]
 import batch/gpugate
 import ml/backend
 import util/exe
+import batch/exec
 
 var probeCalls: Atomic[int]
 var peakHeld: Atomic[int]
@@ -159,6 +160,46 @@ suite "cap math (GPU-05)":
     check r.slots == 1
     check "nvidia-smi" in r.why
     check cudaSlotsFrom(1, (0, 0, false), defaultGpuSettings()).slots == 1
+  test "probe failure reason reaches the plan line (WR-05)":
+    let t = vramFromProbe("", "nvidia-smi timed out after 10s")
+    check not t.v.ok
+    let r = cudaSlotsFrom(4, t.v, defaultGpuSettings(), t.why)
+    check r.slots == 1
+    check r.why == "nvidia-smi timed out after 10s, conservative default of 1"
+    let f = vramFromProbe("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver",
+                          "nvidia-smi failed (exit code 9)")
+    check not f.v.ok
+    check f.why == "nvidia-smi failed (exit code 9)"
+    let g = vramFromProbe("No devices were found", "")
+    check not g.v.ok
+    check g.why == "nvidia-smi output not understood"
+    check vramFromProbe("19011, 23028", "") == ((19011, 23028, true), "")
+  test "a hung probe is killed at the deadline (WR-05)":
+    let slow = when defined(windows): findExeOnPath("ping") else: findExeOnPath("sleep")
+    if slow.len == 0:
+      skip()
+    else:
+      let args = when defined(windows): @["-n", "30", "127.0.0.1"] else: @["30"]
+      let t0 = epochTime()
+      let r = runProbe(slow, args, timeoutMs = 500)
+      let took = epochTime() - t0
+      check r.code == TimedOutCode
+      check "timed out after" in r.err
+      check took < 8.0
+      let v = vramFromProbe(r.output, r.err)
+      check not v.v.ok
+      let c = cudaSlotsFrom(3, v.v, defaultGpuSettings(), v.why)
+      check c.slots == NoProbeCudaSlots
+      check "timed out" in c.why
+  test "runProbe reports a non-zero exit":
+    let tool = when defined(windows): findExeOnPath("cmd") else: findExeOnPath("false")
+    if tool.len == 0:
+      skip()
+    else:
+      let args = when defined(windows): @["/c", "exit 9"] else: newSeq[string]()
+      let r = runProbe(tool, args)
+      check r.code != 0
+      check "failed (exit code" in r.err
   test "custom constants":
     var s = defaultGpuSettings()
     s.reserveMiB = 0

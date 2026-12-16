@@ -2,8 +2,9 @@
 ## YuNet model, and falls back to libfacedetection or "none" with notices.
 ## Never logs: callers print `logLines` on the main thread.
 
-import std/[os, osproc, streams, strutils]
+import std/[os, strutils]
 import ../util/exe
+import ../batch/exec
 import ./backend
 import ./gpu_runtime
 import ./onnx
@@ -63,9 +64,9 @@ proc deviceNameProbe(): string =
   let exe = findExeOnPath("nvidia-smi")
   if exe.len == 0: return ""
   try:
-    # execProcess reads to EOF (outputStream.readAll can stop after a partial read on Windows).
-    result = firstLine(execProcess(exe, args = ["--query-gpu=name", "--format=csv,noheader"],
-                                   options = {poStdErrToStdOut}))
+    # runProbe reads to EOF and kills nvidia-smi after ProbeTimeoutMs (WR-05).
+    let r = runProbe(exe, @["--query-gpu=name", "--format=csv,noheader"])
+    result = if r.code == TimedOutCode: "" else: firstLine(r.output)
   except CatchableError:
     result = ""
 
