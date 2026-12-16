@@ -1334,8 +1334,13 @@ proc setupCommonFlags(packages: seq[Package]): string =
   # binary copied beside honeyclip by copyBrandFfmpeg. Never ship a plain
   # `ffmpeg`: it would shadow the user's full ffmpeg for every other command
   # (Pitfall 7). ffplay and ffprobe stay disabled.
+  # License option L2 (user decision at the Phase 30-01 checkpoint): the build
+  # links GPLv2+ x264/x265, so it says so. patches/ffmpeg.patch no longer
+  # relabels them as version3, and --enable-gpl makes config.h report
+  # CONFIG_GPL 1 and a GPL FFMPEG_LICENSE (ffmpeg-hc -L shows GPL).
   var commonFlags = &"""
     --enable-version3 \
+    --enable-gpl \
     --enable-static \
     --disable-shared \
     --disable-ffplay \
