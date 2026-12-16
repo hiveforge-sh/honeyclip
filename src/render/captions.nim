@@ -340,14 +340,22 @@ proc escapeFilterPath*(path: string): string =
   result = result.replace(":", "\\:")
   result = result.replace("'", "\\'")
 
+proc quoteFilterValue*(value: string): string =
+  ## A filter option value for a filtergraph string: escaped for the option
+  ## level (escapeFilterPath), then single-quoted for the graph level. A quote
+  ## cannot appear inside '...' at the graph level, so each one in the escaped
+  ## value is written as '\'' (close, escaped quote, reopen); without this a
+  ## path with an apostrophe ends the quote early and the rest of the filter
+  ## string becomes part of the file name.
+  "'" & escapeFilterPath(value).replace("'", "'\\''") & "'"
+
 proc buildASSFilter*(assPath: string, fontsDir = ""): string =
   ## Build FFmpeg ass filter string
   ## Example output: "ass=filename='C\\:/temp/captions.ass'"
   ## With fontsDir, libass also loads the fonts in that directory (CR-03).
-  let escapedPath = escapeFilterPath(assPath)
-  result = &"ass=filename='{escapedPath}'"
+  result = "ass=filename=" & quoteFilterValue(assPath)
   if fontsDir.len > 0:
-    result.add &":fontsdir='{escapeFilterPath(fontsDir)}'"
+    result.add ":fontsdir=" & quoteFilterValue(fontsDir)
 
 proc fontsDirFor*(assTempFile: string): string =
   ## Private font directory that goes with one ASS temp file.
@@ -383,11 +391,10 @@ proc buildDrawtextFilter*(text: string, style: CaptionStyle, startMs, endMs: int
   let startSec = float(startMs) / 1000.0
   let endSec = float(endMs) / 1000.0
   let escapedText = escapeDrawtextText(text)
-  let escapedFontPath = escapeFilterPath(style.fontPath)
 
   # Build filter parts
   var parts: seq[string] = @[]
-  parts.add(&"fontfile='{escapedFontPath}'")
+  parts.add("fontfile=" & quoteFilterValue(style.fontPath))
   parts.add(&"fontsize={style.fontSize}")
   parts.add(&"fontcolor={style.color}")
   parts.add("x=(w-text_w)/2")  # Center horizontally
