@@ -601,30 +601,6 @@ test "caption-buildASSFilter":
   # Should contain escaped path
   check filter.contains("\\:")
 
-test "caption-escapeDrawtextText":
-  check escapeDrawtextText("hello") == "hello"
-  check escapeDrawtextText("it's") == "it\\'s"
-  check escapeDrawtextText("a:b") == "a\\:b"
-  check escapeDrawtextText("back\\slash") == "back\\\\slash"
-  check escapeDrawtextText("multi\nline") == "multi\\nline"
-
-test "caption-buildDrawtextFilter":
-  var style = getPreset("traditional")
-  style.fontPath = "/path/to/font.ttf"
-  let filter = buildDrawtextFilter("Hello world", style, 0, 1000)
-
-  # Should start with drawtext=
-  check filter.startsWith("drawtext=")
-  # Should contain font settings
-  check filter.contains("fontfile=")
-  check filter.contains("fontsize=60")
-  check filter.contains("fontcolor=#ffffff")
-  # Should contain timing
-  check filter.contains("enable=")
-  check filter.contains("between(t,")
-  # Position varies by enum
-  check filter.contains("y=h-h*150/1080")  # cpBottomCenter: marginBottom=150 at 1080 lines, scaled (WR-01)
-
 test "caption-margins scale with frame height (WR-01)":
   check scaledMargin(150, 1080) == 150
   check scaledMargin(150, 720) == 100
@@ -642,17 +618,6 @@ test "caption-margins scale with frame height (WR-01)":
   top.position = cpTopCenter
   top.marginTop = 120
   check marginV(top, 540) == 60
-
-test "caption-buildDrawtextFilter-center":
-  var style = getPreset("modern")
-  style.fontPath = "/path/to/font.ttf"
-  let filter = buildDrawtextFilter("Test", style, 500, 1500)
-
-  # Center position
-  check filter.contains("y=(h-text_h)/2")
-  # Should have box settings
-  check filter.contains("box=1")
-  check filter.contains("boxcolor=")
 
 test "caption-prepareCaptionFilter":
   var transcript = newTranscript()

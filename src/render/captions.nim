@@ -380,60 +380,6 @@ proc stageCaptionFont*(style: var CaptionStyle, fontsDir: string) =
   copyFile(style.fontFile, fontsDir / extractFilename(style.fontFile))
   style.fontName = family
 
-proc escapeDrawtextText*(text: string): string =
-  ## Escape text for drawtext filter
-  result = text
-  result = result.replace("\\", "\\\\")
-  result = result.replace("'", "\\'")
-  result = result.replace(":", "\\:")
-  result = result.replace("\n", "\\n")
-
-proc buildDrawtextFilter*(text: string, style: CaptionStyle, startMs, endMs: int64): string =
-  ## Build FFmpeg drawtext filter for simple text overlay
-  ## No word highlighting - for basic caption burning
-  let startSec = float(startMs) / 1000.0
-  let endSec = float(endMs) / 1000.0
-  let escapedText = escapeDrawtextText(text)
-
-  # Build filter parts
-  var parts: seq[string] = @[]
-  parts.add("fontfile=" & quoteFilterValue(style.fontPath))
-  parts.add(&"fontsize={style.fontSize}")
-  parts.add(&"fontcolor={style.color}")
-  parts.add("x=(w-text_w)/2")  # Center horizontally
-
-  # Y position based on style
-  case style.position
-  of cpBottomCenter:
-    parts.add(&"y=h-h*{style.marginBottom}/{MarginReferenceHeight}")
-  of cpCenter:
-    parts.add("y=(h-text_h)/2")
-  of cpTopCenter:
-    parts.add(&"y=h*{style.marginTop}/{MarginReferenceHeight}")
-
-  # Outline
-  if style.outline:
-    parts.add(&"borderw={style.outlineWidth}")
-    parts.add(&"bordercolor={style.outlineColor}")
-
-  # Shadow
-  if style.shadow:
-    parts.add(&"shadowx={style.shadowX}")
-    parts.add(&"shadowy={style.shadowY}")
-    parts.add(&"shadowcolor={style.shadowColor}")
-
-  # Background box
-  if style.backgroundBox:
-    parts.add("box=1")
-    parts.add(&"boxcolor={style.boxColor}")
-    parts.add(&"boxborderw={style.boxPadding}")
-
-  # Text and timing
-  parts.add(&"text='{escapedText}'")
-  parts.add(&"enable='between(t,{startSec},{endSec})'")
-
-  result = "drawtext=" & parts.join(":")
-
 # Caption Burning Integration
 
 const BundledFontHasNoFallback* = not (defined(windows) or defined(macosx))
