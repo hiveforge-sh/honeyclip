@@ -1,7 +1,19 @@
 import std/[unittest, strutils, os]
 import batch/[validate, templates, discover]
 
-let ctxOk = ValidateCtx(whisperFilter: true, whisperModel: "x.bin", ffmpeg: "ffmpeg.exe")
+let ctxOk = ValidateCtx(whisperFilter: true, whisperModel: "x.bin", caps: allBrandCaps())
+
+proc without(c: BrandCaps, name: string): BrandCaps =
+  result = c
+  for s in [addr result.filters, addr result.decoders, addr result.encoders]:
+    var keep: seq[string]
+    for n in s[]:
+      if n != name: keep.add n
+    s[] = keep
+
+proc ctxWithout(name: string): ValidateCtx =
+  result = ctxOk
+  result.caps = allBrandCaps().without(name)
 
 proc fields(r: ValidationReport): seq[string] =
   for p in r.problems: result.add(p.field)
@@ -112,18 +124,86 @@ suite "brand, whisper, outputs":
     t.brand.introOutro.introPath = ""
     t.brand.introOutro.outroPath = tmp / "missing2.mp4"
     check validateAll(t, ctxOk).has("brand.introOutro.outroPath")
-  test "brand steps need ffmpeg (WR-06)":
-    var noFf = ctxOk
-    noFf.ffmpeg = ""
-    check "HONEYCLIP_FFMPEG" in validateAll(wm, noFf).msgOf("brand")
+  test "validation no longer needs an ffmpeg (BRAND-07)":
+    # Every caption/watermark/join need is met by the fake caps: no problem.
+    var t = wm
+    t.brand.watermark.opacity = 0.8
+    t.brand.introOutro.introPath = intro
+    t.brand.captionStyle = CaptionStyleConfig(enabled: true)
+    check validateAll(t, ctxOk).problems.len == 0
+  test "missing filter is one problem per field (BRAND-07)":
+    let r = validateAll(wm, ctxWithout("overlay"))
+    check r.problems.len == 1
+    check r.problems[0].field == "brand.watermark"
+    check "'overlay' filter" in r.problems[0].msg
+    check "nimble makeff" in r.problems[0].msg
+  test "logo decoder by extension":
+    let r = validateAll(wm, ctxWithout("png"))
+    check r.problems.len == 1
+    check r.problems[0].field == "brand.watermark.imagePath"
+    check "png decoder" in r.problems[0].msg
+    let jpg = tmp / "logo.jpg"
+    writeFile(jpg, "x")
+    var t = wm
+    t.brand.watermark.imagePath = jpg
+    check validateAll(t, ctxWithout("png")).problems.len == 0
+    check "mjpeg decoder" in validateAll(t, ctxWithout("mjpeg")).msgOf("brand.watermark.imagePath")
+  test "colorchannelmixer only below full opacity":
+    check validateAll(wm, ctxWithout("colorchannelmixer")).problems.len == 0
+    var t = wm
+    t.brand.watermark.opacity = 0.8
+    check "'colorchannelmixer' filter" in
+      validateAll(t, ctxWithout("colorchannelmixer")).msgOf("brand.watermark")
+  test "join filters":
     var t = BatchTemplate()
     t.brand.introOutro.outroPath = intro
-    check validateAll(t, noFf).has("brand")
-    t = BatchTemplate()
+    check "'concat' filter" in validateAll(t, ctxWithout("concat")).msgOf("brand.introOutro")
+    check "'anullsrc' filter" in validateAll(t, ctxWithout("anullsrc")).msgOf("brand.introOutro")
+  test "captions need the ass filter":
+    var t = BatchTemplate()
     t.brand.captionStyle = CaptionStyleConfig(enabled: true)
-    check validateAll(t, noFf).has("brand")
-    # No brand steps: ffmpeg is not needed.
-    check validateAll(BatchTemplate(edit: "audio"), noFf).problems.len == 0
+    check "'ass' filter" in validateAll(t, ctxWithout("ass")).msgOf("brand.captionStyle")
+  test "encoders":
+    check "libx264 encoder" in validateAll(wm, ctxWithout("libx264")).msgOf("brand")
+    check "aac encoder" in validateAll(wm, ctxWithout("aac")).msgOf("brand")
+    var t = wm
+    t.outputFormat = "webm"
+    check "libvpx-vp9 encoder" in validateAll(t, ctxWithout("libvpx-vp9")).msgOf("outputFormat")
+    check "libopus encoder" in validateAll(t, ctxWithout("libopus")).msgOf("outputFormat")
+    t.outputFormat = "mp4"
+    check validateAll(t, ctxWithout("libvpx-vp9")).problems.len == 0
+  test "webm inputs kept as webm need VP9/Opus (checkOutputs)":
+    var t = wm
+    t.outputSuffix = "_e"
+    let ws = @[tmp / "a.webm", tmp / "b.webm"]
+    check checkOutputs(ws, t, tmp, "").len == 0
+    let r = checkOutputs(ws, t, tmp, "", allBrandCaps().without("libvpx-vp9"))
+    check r.len == 1
+    check r[0].field == "outputFormat" and "libvpx-vp9" in r[0].msg
+    check checkOutputs(@[tmp / "c.mp4"], t, tmp, "", allBrandCaps().without("libvpx-vp9")).len == 0
+  test "bundled font missing (D-04)":
+    var t = BatchTemplate()
+    t.brand.captionStyle = CaptionStyleConfig(enabled: true)
+    var c = ctxOk
+    c.bundledFontErr = "caption font LiberationSans-Bold.ttf not found beside honeyclip"
+    check "not found beside honeyclip" in validateAll(t, c).msgOf("brand.captionStyle.fontPath")
+    # An explicit font does not need the bundled one.
+    if fileExists("C:/Windows/Fonts/arial.ttf"):
+      t.brand.captionStyle.fontPath = "C:/Windows/Fonts/arial.ttf"
+      check not validateAll(t, c).has("brand.captionStyle.fontPath")
+    # Captions off: no font check.
+    check validateAll(wm, c).problems.len == 0
+  test "no brand steps, no capability problems":
+    let none = ValidateCtx(whisperFilter: true, whisperModel: "x.bin", caps: BrandCaps(),
+                           bundledFontErr: "missing")
+    check validateAll(BatchTemplate(edit: "audio"), none).problems.len == 0
+  test "brandNeeds dedups nothing it should not":
+    var t = wm
+    t.brand.introOutro.introPath = intro
+    var fs: seq[string]
+    for n in brandNeeds(t):
+      if n.kind == "filter": fs.add n.name
+    check "overlay" in fs and "concat" in fs and "scale" in fs
   test "captions":
     var t = BatchTemplate()
     t.brand.captionStyle = CaptionStyleConfig(enabled: true, preset: "bogus")
@@ -144,9 +224,9 @@ suite "brand, whisper, outputs":
       check not validateAll(t, ctxOk).has("brand.captionStyle.fontPath")
     t.brand.captionStyle = CaptionStyleConfig(enabled: true, preset: "modern", color: "#FFAA00")
     check validateAll(t, ctxOk).problems.len == 0
-    r = validateAll(t, ValidateCtx(whisperFilter: false, whisperModel: "x"))
+    r = validateAll(t, ValidateCtx(whisperFilter: false, whisperModel: "x", caps: allBrandCaps()))
     check "whisper" in r.msgOf("brand.captionStyle")
-    r = validateAll(t, ValidateCtx(whisperFilter: true, whisperModel: ""))
+    r = validateAll(t, ValidateCtx(whisperFilter: true, whisperModel: "", caps: allBrandCaps()))
     check ".cache" in r.msgOf("brand.captionStyle")
   test "captions off notice":
     var t = BatchTemplate()
@@ -238,5 +318,15 @@ suite "brand, whisper, outputs":
     for s in ["/x", "\\x", "a/b", "..x", "a..b"]:
       check validateAll(BatchTemplate(outputSuffix: s), ctxOk).has("outputSuffix")
     check not validateAll(BatchTemplate(outputSuffix: "_edited"), ctxOk).has("outputSuffix")
-  test "defaultValidateCtx runs":
-    discard defaultValidateCtx()
+  test "defaultValidateCtx probes the linked build (BRAND-07)":
+    let c = defaultValidateCtx()
+    for n in ["overlay", "format", "scale", "colorchannelmixer", "pad", "setsar", "fps",
+              "concat", "aresample", "aformat", "anullsrc", "ass"]:
+      check n in c.caps.filters
+    for n in ["png", "mjpeg"]:
+      check n in c.caps.decoders
+    for n in ["libx264", "aac", "libopus"]:
+      check n in c.caps.encoders
+    when defined(enable_vpx):
+      check "libvpx-vp9" in c.caps.encoders
+    check c.bundledFontErr == ""
