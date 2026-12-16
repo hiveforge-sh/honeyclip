@@ -302,6 +302,11 @@ proc copyBrandFfmpeg(windowsTarget: bool) =
     echo "  Rebuild FFmpeg (nimble makeff, or makeffwin for the cross build) and rerun this task."
     return
   copyIfChanged(src, name)
+  when not defined(windows):
+    # cpFile does not keep the executable bit; without it every brand pass
+    # fails with "Permission denied" (smoke run 49925972746).
+    if not windowsTarget:
+      exec &"chmod 755 {name}"
   when defined(linux):
     if not windowsTarget:
       exec &"strip -s {name}"
@@ -462,7 +467,8 @@ let freetype = Package(
   sha256: "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
   buildSystem: "cmake",
   buildArguments: @["-DFT_DISABLE_ZLIB=ON", "-DFT_DISABLE_BZIP2=ON", "-DFT_DISABLE_PNG=ON",
-                    "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_BROTLI=ON"],
+                    "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_BROTLI=ON",
+                    "-DFT_DISABLE_HVF=ON"],
 )
 let fribidi = Package(
   name: "fribidi",
