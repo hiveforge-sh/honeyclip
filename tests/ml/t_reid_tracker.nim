@@ -160,7 +160,33 @@ suite "re-ID tracker: gating and counters":
     check s.cutEmbeds == 2
     check s.cutSamples == 1
     check r[0].trackId == 0 and r[1].trackId == 1
+    # WR-01: both faces matched back to their own held IoU tracks: no re-ID
+    check not r[0].reid and not r[1].reid
+    check s.reidCount == 0
+
+  test "one speaker, several cuts: zero re-identifications (WR-01)":
+    var t = newReidTracker(defaultReidConfig(), tableEmbed)
+    for k in 0 ..< 5:
+      discard t.step(@[box(100, 100)], cut = true)
+      for i in 0 ..< 4: discard t.step(@[box(100, 100)])
+    let s = trackStats(t)
+    check s.cutSamples == 5
+    check s.reidCount == 0
+    check s.tracksCreated == 1
+
+  test "swapped positions on a cut: two re-identifications (WR-01)":
+    var t = newReidTracker(defaultReidConfig(), tableEmbed)
+    for i in 0 ..< 5: discard t.step(@[box(100, 100), box(600, 100)])
+    let a = embByX[100]
+    let b = embByX[600]
+    embByX[100] = b
+    embByX[600] = a
+    let r = t.step(@[box(100, 100), box(600, 100)], cut = true)
+    embByX[100] = a
+    embByX[600] = b
+    check r[0].trackId == 1 and r[1].trackId == 0
     check r[0].reid and r[1].reid
+    check trackStats(t).reidCount == 2
 
   test "cut with an empty embedder falls back to IoU matches":
     let emptyEmbed: EmbedFn = proc (v: BgrView, b: FaceRect): seq[float32] = @[]

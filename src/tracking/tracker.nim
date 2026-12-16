@@ -274,7 +274,13 @@ proc update*(t: var FaceTracker, dets: seq[FaceRect], view: BgrView,
         else:
           assigned[d] = c.idx
           trackTaken[c.idx] = true
-          reidFlag[d] = cut or t.state.tracks[c.idx].timeSinceUpdate > 0
+          # A re-identification changes identity versus IoU: the track was
+          # missed (timeSinceUpdate > 0), or the held IoU match (cut or
+          # contested; none = IoU would start a new track) was a different
+          # track. A face matched back to its own held track is not one.
+          let held = heldTrack[d]
+          reidFlag[d] = t.state.tracks[c.idx].timeSinceUpdate > 0 or
+                        ((cut or held >= 0) and held != c.idx)
         if reidFlag[d]: inc t.stats.reidCount
 
   # Cut fallback: un-embedded detections keep their held IoU match
