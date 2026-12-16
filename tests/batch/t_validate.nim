@@ -184,7 +184,7 @@ suite "brand, whisper, outputs":
       position: "bottom-right", scale: 0.1, opacity: 1.0)
     let w1 = tmp / "a.wmv"
     let w2 = tmp / "b.WMV"
-    let ok = @[tmp / "c.mp4", tmp / "d.avi", tmp / "e.webm", tmp / "f.ts", tmp / "g.flv"]
+    let ok = @[tmp / "c.mp4", tmp / "d.avi", tmp / "e.webm", tmp / "f.ts"]
     check checkOutputs(ok, t, tmp, "").len == 0
     let r = checkOutputs(@[w1, w2] & ok, t, tmp, "")
     check r.len == 1                       # once per extension
@@ -196,6 +196,23 @@ suite "brand, whisper, outputs":
     t2.outputFormat = "mp4"
     check checkOutputs(@[w1], t2, tmp, "").len == 0
     check checkOutputs(@[w1], BatchTemplate(outputSuffix: "_e"), tmp, "").len == 0
+  test "brand steps refuse .flv (D-06)":
+    var t = BatchTemplate(outputSuffix: "_e")
+    t.brand.watermark = WatermarkConfig(enabled: true, imagePath: logo,
+      position: "bottom-right", scale: 0.1, opacity: 1.0)
+    let g = tmp / "g.flv"
+    let r = checkOutputs(@[g], t, tmp, "")
+    check r.len == 1
+    check r[0].field == "outputFormat"
+    check "'.flv'" in r[0].msg
+    let hint = r[0].msg.split("set outputFormat to ")[^1]
+    for c in ["mp4", "mov", "m4v", "mkv", "ts", "avi", "webm"]:
+      check c in hint
+    check "flv" notin hint
+    # A .flv input is fine once outputFormat names a supported container.
+    var t2 = t
+    t2.outputFormat = "mp4"
+    check checkOutputs(@[g], t2, tmp, "").len == 0
   test "checkOutputs rejects shared outputs (CR-01)":
     let a = tmp / "clip.mov"
     let b = tmp / "clip.mp4"

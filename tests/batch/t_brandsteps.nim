@@ -49,7 +49,7 @@ suite "builders":
   test "encoders fit the output container (WR-13)":
     check videoEncodeArgs("a.webm")[0 .. 1] == @["-c:v", "libvpx-vp9"]
     check audioEncodeArgs("a.WEBM")[0 .. 1] == @["-c:a", "libopus"]
-    for ext in [".mp4", ".mov", ".mkv", ".avi", ".ts", ".m4v", ".flv"]:
+    for ext in [".mp4", ".mov", ".mkv", ".avi", ".ts", ".m4v"]:
       let v = videoEncodeArgs("x" & ext)
       check v[0 .. 1] == @["-c:v", "libx264"]
       check "-crf" in v
@@ -58,6 +58,9 @@ suite "builders":
       check brandContainerOk("x" & ext)
     check brandContainerOk("x.webm")
     check not brandContainerOk("x.wmv")
+    # D-06: the bundled FFmpeg has no flv muxer.
+    check not brandContainerOk("x.flv")
+    check not brandContainerOk("X.FLV")
   test "replaceOutput":
     let dir = getTempDir() / "hc t25 rep"
     removeDir(dir)
