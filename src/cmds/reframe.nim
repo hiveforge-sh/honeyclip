@@ -269,15 +269,23 @@ Examples:
 
     if track != tmOff:
       trackRep = lastTrackingStats()
-      # Each notice exactly once. The CPU-failure notice is written straight to
-      # stderr so -q cannot hide it (D-03).
+      # One line per fallback event (IN-05), all straight to stderr so -q
+      # cannot hide them (D-03): the accelerator->CPU fallback is the single
+      # [gpu-fallback] line carrying the embedder's own notice text; the CPU
+      # failure ("continuing with IoU-only tracking") is its own line.
+      var fallbackShown = false
       for n in trackRep.notices:
         if "continuing with IoU-only tracking" in n:
           try: stderr.writeLine n
           except IOError: discard
+        elif trackRep.recovered and not fallbackShown and
+            ("embedding on CPU" in n or "retrying on CPU" in n):
+          fallbackShown = true
+          try: stderr.writeLine GpuFallbackMarker & " " & n
+          except IOError: discard
         else:
           warning n
-      if trackRep.recovered:
+      if trackRep.recovered and not fallbackShown:
         try:
           stderr.writeLine GpuFallbackMarker &
             " ArcFace embedding fell back to CPU: " & trackRep.reason

@@ -238,6 +238,7 @@ class ArcfaceFallbackTests(_ArcfaceBase):
         m = self.tracks_line(r)
         self.assertIsNotNone(m, r.all)
         self.assertEqual(m.group(3), "IoU only")
+        return r
 
     def test_bad_model_file_iou_only(self):
         self._check_junk("cpu")
@@ -245,7 +246,13 @@ class ArcfaceFallbackTests(_ArcfaceBase):
     def test_bad_model_file_gpu_auto(self):
         # an accelerator "session failed (...); embedding on CPU" notice may
         # precede the CPU failure notice when CUDA is usable; not required
-        self._check_junk("auto")
+        r = self._check_junk("auto")
+        # IN-05: the accelerator fallback, when it happens, is ONE line: the
+        # [gpu-fallback] marker line carrying the notice (no Warning copy).
+        lines = [l for l in r.all.splitlines() if "embedding on CPU" in l]
+        self.assertLessEqual(len(lines), 1, r.all)
+        for l in lines:
+            self.assertTrue(l.startswith("[gpu-fallback] "), r.all)
 
     def test_no_faces_ignores_arcface(self):
         r = self.run_reframe("--no-faces", "--arcface", "auto")
