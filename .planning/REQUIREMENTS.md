@@ -24,12 +24,12 @@ Milestone goal: close every debt item carried from v2.0 and the outstanding hand
 
 ### Speaker Tracking (ArcFace)
 
-- [ ] **TRACK-01**: `reframe --arcface` uses ArcFace embeddings so a speaker keeps the same track ID across cuts and occlusions, with fewer ID switches than IoU-only tracking on a two-speaker fixture
-- [ ] **TRACK-02**: When the ArcFace model is missing, reframe falls back to IoU-only tracking with a notice and exits 0; the 261 MB model is never downloaded without opt-in
-- [ ] **TRACK-03**: A GPU failure in the embedder falls back to CPU embedding instead of silently turning re-identification off
-- [ ] **TRACK-04**: `--arcface` embeds only new, unmatched or ambiguous detections and adds no more than a stated budget (target ≤30%) to face-stage time
-- [ ] **TRACK-05**: Reframe crops are positioned correctly on 1080p and 4K sources (the suspected 480p detection-space coordinate bug is verified and fixed if real)
-- [ ] **TRACK-06**: A reframe run reports how many tracks it found and how many re-identifications happened
+- [x] **TRACK-01**: `reframe --arcface` uses ArcFace embeddings so a speaker keeps the same track ID across cuts and occlusions, with fewer ID switches than IoU-only tracking on a two-speaker fixture
+- [x] **TRACK-02**: When the ArcFace model is missing, reframe falls back to IoU-only tracking with a notice and exits 0; the 261 MB model is never downloaded without opt-in
+- [x] **TRACK-03**: A GPU failure in the embedder falls back to CPU embedding instead of silently turning re-identification off
+- [x] **TRACK-04**: `--arcface` embeds only new, unmatched or ambiguous detections and adds no more than a stated budget (target ≤30%) to face-stage time
+- [x] **TRACK-05**: Reframe crops are positioned correctly on 1080p and 4K sources (the suspected 480p detection-space coordinate bug is verified and fixed if real)
+- [x] **TRACK-06**: A reframe run reports how many tracks it found and how many re-identifications happened
 
 ### Brand Steps
 
@@ -79,12 +79,12 @@ Deferred. Tracked but not in this roadmap.
 | GPU-05 | Phase 28 | Complete |
 | GPU-06 | Phase 28 | Complete |
 | GPU-07 | Phase 28 | Complete |
-| TRACK-01 | Phase 29 | Pending |
-| TRACK-02 | Phase 29 | Pending |
-| TRACK-03 | Phase 29 | Pending |
-| TRACK-04 | Phase 29 | Pending |
-| TRACK-05 | Phase 29 | Pending |
-| TRACK-06 | Phase 29 | Pending |
+| TRACK-01 | Phase 29 | Complete |
+| TRACK-02 | Phase 29 | Complete |
+| TRACK-03 | Phase 29 | Complete |
+| TRACK-04 | Phase 29 | Complete |
+| TRACK-05 | Phase 29 | Complete |
+| TRACK-06 | Phase 29 | Complete |
 | BRAND-05 | Phase 30 | Pending |
 | BRAND-06 | Phase 30 | Pending |
 | BRAND-07 | Phase 30 | Pending |

@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.1
 milestone_name: Hardening
 status: ready_to_plan
-stopped_at: Phase 28 complete (5/5) — ready to discuss Phase 29
-last_updated: 2026-12-16T01:06:24.170Z
-last_activity: 2026-12-15 -- Phase 28 execution started
+stopped_at: Phase 29 complete (8/8) — ready to discuss Phase 30
+last_updated: 2026-12-16T05:52:16.148Z
+last_activity: 2026-12-16 -- Phase 29 execution started
 progress:
   total_phases: 5
   completed_phases: 3
-  total_plans: 8
-  completed_plans: 155
+  total_plans: 16
+  completed_plans: 163
   percent: 60
 ---
 
@@ -22,11 +22,11 @@ See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Project:** honeyclip — Extract the sweetest moments from your video
 **Core value:** Surface the most engaging moments from any video with a single command — transcript with engagement scores, suggested clips, and speaker-centered reframing.
-**Current focus:** Phase 29 — arcface re id wiring
+**Current focus:** Phase 30 — brand steps off external ffmpeg
 
 ## Current Position
 
-Phase: 29
+Phase: 30
 Plan: Not started
 Status: Ready to plan
 Last activity: 2026-12-16
@@ -37,7 +37,7 @@ Progress: [░░░░░░░░░░] 0% (v2.1: 0/5 phases)
 
 **Velocity:**
 
-- Total plans completed: 155
+- Total plans completed: 163
 - Average duration: 3.6 min
 - Total execution time: ~5.1 hours
 

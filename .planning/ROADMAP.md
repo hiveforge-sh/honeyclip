@@ -69,7 +69,7 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 
 - [x] **Phase 27: Small Fixes** - broll face detection flags, ComfyUI URL validation with LAN opt-in, orphan module removal (completed 2026-12-15)
 - [x] **Phase 28: Batch GPU Control** - choose, cap and safely fall back the GPU backend in batch runs (completed 2026-12-16)
-- [ ] **Phase 29: ArcFace Re-ID Wiring** - speakers keep the same track ID across cuts and occlusions in reframe
+- [x] **Phase 29: ArcFace Re-ID Wiring** - speakers keep the same track ID across cuts and occlusions in reframe (completed 2026-12-16)
 - [ ] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH
 - [ ] **Phase 31: Hands-On UAT** - run, record and close out every v2.0 UAT item, with a gap-closure slot
 
@@ -129,14 +129,14 @@ Plans:
 **Plans**: 8 plans
 
 Plans:
-- [ ] 29-01-PLAN.md — (wave 1) TRACK-05 fix: DetectHeight + detectionToSource/cropOriginFor with unit tests, reframe wired, right-aligned 1080p/4K clips, first reframe E2E (TRACK-05)
-- [ ] 29-02-PLAN.md — (wave 2) Two-speaker fixture (SHA-pinned public-domain NASA portrait), ground truth, ID-switch scorer, YuNet sanity (TRACK-01)
-- [ ] 29-03-PLAN.md — (wave 3) TDD re-ID tracker core: two-stage IoU + appearance matching, embed gating, lost-track gallery, counters, mock-embedding tests (TRACK-01, TRACK-04, TRACK-06)
-- [ ] 29-04-PLAN.md — (wave 4) Embedder fail-safe: OrtError surfaced, margin-square bilinear crop, ReidEmbedder CPU fallback on open/run (TRACK-03)
-- [ ] 29-05-PLAN.md — (wave 5) faces() tracking before slot release, face cache v2 (trackId/reid), cache key, lastTrackingStats, harness --track/--arcface (TRACK-01, TRACK-03, TRACK-04, TRACK-06)
-- [ ] 29-06-PLAN.md — (wave 6) reframe --arcface: resolution + fallbacks, follow-the-track selection, Tracks report, [gpu-fallback] marker, README, E2E (TRACK-01, TRACK-02, TRACK-03, TRACK-06)
-- [ ] 29-07-PLAN.md — (wave 7) Real-model fixture: ID switches IoU vs ArcFace on CPU/CUDA, threshold calibration (TRACK-01)
-- [ ] 29-08-PLAN.md — (wave 8) 30% budget measurement, embedder VRAM, forced real-GPU fallback, README numbers, full suites, validation sign-off (TRACK-03, TRACK-04, all)
+- [x] 29-01-PLAN.md — (wave 1) TRACK-05 fix: DetectHeight + detectionToSource/cropOriginFor with unit tests, reframe wired, right-aligned 1080p/4K clips, first reframe E2E (TRACK-05)
+- [x] 29-02-PLAN.md — (wave 2) Two-speaker fixture (SHA-pinned public-domain NASA portrait), ground truth, ID-switch scorer, YuNet sanity (TRACK-01)
+- [x] 29-03-PLAN.md — (wave 3) TDD re-ID tracker core: two-stage IoU + appearance matching, embed gating, lost-track gallery, counters, mock-embedding tests (TRACK-01, TRACK-04, TRACK-06)
+- [x] 29-04-PLAN.md — (wave 4) Embedder fail-safe: OrtError surfaced, margin-square bilinear crop, ReidEmbedder CPU fallback on open/run (TRACK-03)
+- [x] 29-05-PLAN.md — (wave 5) faces() tracking before slot release, face cache v2 (trackId/reid), cache key, lastTrackingStats, harness --track/--arcface (TRACK-01, TRACK-03, TRACK-04, TRACK-06)
+- [x] 29-06-PLAN.md — (wave 6) reframe --arcface: resolution + fallbacks, follow-the-track selection, Tracks report, [gpu-fallback] marker, README, E2E (TRACK-01, TRACK-02, TRACK-03, TRACK-06)
+- [x] 29-07-PLAN.md — (wave 7) Real-model fixture: ID switches IoU vs ArcFace on CPU/CUDA, threshold calibration (TRACK-01)
+- [x] 29-08-PLAN.md — (wave 8) 30% budget measurement, embedder VRAM, forced real-GPU fallback, README numbers, full suites, validation sign-off (TRACK-03, TRACK-04, all)
 
 ### Phase 30: Brand Steps Off External ffmpeg
 **Goal**: Branded batches (watermark, intro/outro, burned captions) run with no ffmpeg on PATH and produce the same output as before, with honest docs on what still needs an external ffmpeg
@@ -184,7 +184,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 27. Small Fixes | 3/3 | Complete    | 2026-12-15 |
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
-| 29. ArcFace Re-ID Wiring | 0/TBD | Not started | - |
+| 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 0/TBD | Not started | - |
 | 31. Hands-On UAT | 0/TBD | Not started | - |
 
