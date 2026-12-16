@@ -1,0 +1,40 @@
+Bundled caption font (Phase 30, decision D-04)
+==============================================
+
+File:     LiberationSans-Bold.ttf
+Family:   Liberation Sans (Bold), metrically compatible with Arial
+Version:  liberation-fonts 2.1.5
+License:  SIL Open Font License, Version 1.1 (LICENSE-LiberationFonts-OFL.txt,
+          the LICENSE file from the same tarball, unmodified)
+
+Source
+------
+Release:  https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5
+          (GitHub "latest" release, published 2021-09-30)
+Asset:    https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz
+          (linked from the release notes; the release has no GitHub release
+          assets, so GitHub publishes no digest for it)
+Fetched:  2026-12-16
+
+Checksums (sha256)
+------------------
+Tarball, computed:
+  7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0
+Tarball, independent published pin (Homebrew cask font-liberation 2.1.5,
+Homebrew/homebrew-cask Casks/font/font-l/font-liberation.rb, same URL):
+  7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0  (match)
+LiberationSans-Bold.ttf (414456 bytes):
+  788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173
+LICENSE-LiberationFonts-OFL.txt (4414 bytes, LF line endings):
+  93fed46019c38bbe566b479d22148e2e8a1e85ada614accb0211c37b2c61c19b
+
+Handling
+--------
+The tarball was downloaded into its own empty directory, its sha256 checked
+against the Homebrew pin before extraction, its member list inspected (no
+absolute or parent paths), and extracted with tar into another empty
+directory. Only the two files above were copied into assets/fonts/.
+
+The TTF sha256 is pinned in src/render/bundledfont.nim (BundledFontSha256) and
+in honeyclip.nimble (CaptionFontSha256). `nimble make` refuses a mismatching
+file; honeyclip refuses one at run time.
