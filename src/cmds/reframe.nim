@@ -3,10 +3,11 @@
 ## This command ties together face detection, tracking, and compositor to
 ## produce speaker-centered vertical videos suitable for mobile/social platforms.
 
-import std/[strformat, strutils, os, osproc, tempfiles]
+import std/[strformat, strutils, os, osproc, tempfiles, sha1, times]
 import ../log
 import ../ml/backend
 import ../ml/detector
+import ../ml/modelcache
 import ../util/fun
 import ../util/bar
 import ../util/exe
@@ -15,9 +16,11 @@ import ../ffmpeg
 import ../analyze/faces
 import ../tracking/tracker
 import ../tracking/types as trackingTypes
+import ../tracking/embeddings
 import ../reframe/compositor
 import ../reframe/crop
 import ../reframe/easing
+import ../reframe/follow
 import ../transcript/[types, extract]
 
 proc parseAspectRatio(val: string): AspectRatio =
@@ -77,8 +80,11 @@ Options:
   --strategy MODE         Speaker selection: active-speaker, largest-face (default: active-speaker)
   --fallback MODE         Fallback: center, motion (default: center)
   --model NAME            Whisper model for transcript (needed for active-speaker)
-  --arcface auto|PATH     Reserved: ArcFace re-identification is not wired into reframe yet,
-                          so the model is not downloaded or loaded (accepted, no effect)
+  --arcface auto|PATH     Keep each speaker on the same track across cuts with ArcFace
+                          re-identification. auto downloads the pinned model once (about
+                          261 MB, opt-in); PATH uses a local file. With --arcface the crop
+                          follows one speaker by track id whatever --strategy says. If the
+                          model is unavailable, tracking uses IoU only.
   --debug-speakers        Show colored boxes around tracked faces
   --no-faces              Skip face tracking, center crop only
   --gpu BACKEND           Face detection backend: auto (default), cuda, coreml, cpu
@@ -194,13 +200,18 @@ Examples:
 
   var tracker: FaceTracker
   var frameFaces: seq[FrameFaces]
+  var track = tmOff
+  var trackRep: TrackingReport
+
+  if noFaces and arcfacePath != "":
+    info "ArcFace: --arcface is ignored with --no-faces"
 
   if not noFaces:
     conwrite("Detecting faces...")
 
     # Run face detection
     var bar = initBar(BarType.modern)
-    let faceParams = FaceAnalysisParams(
+    var faceParams = FaceAnalysisParams(
       stream: 0,
       targetHeight: DetectHeight.int32,
       minConfidence: 0.3,
@@ -213,16 +224,55 @@ Examples:
       maxQueueFrames: 30,
       gpu: gpu
     )
+    # D-02/D-04: only an explicit --arcface turns tracking on; the model is
+    # resolved here (the one place a 261 MB fetch can start, "auto" only).
+    var arcfaceResolved = ""
+    var arcfaceId = ""
+    if arcfacePath != "":
+      track = tmArcface
+      if arcfacePath == "auto" and getEnv(ArcFaceSpec.envOverride) == "":
+        let cached = modelsDir() / ArcFaceSpec.name
+        let have = try: fileExists(cached) and getFileSize(cached) == ArcFaceSpec.size
+                   except CatchableError: false
+        if not have:
+          info "ArcFace: downloading the pinned ArcFace model (about 261 MB, " &
+               "one time) to " & cached
+      let res = resolveArcfaceModel(arcfacePath)
+      if res.err != "":
+        warning "ArcFace: " & res.err & "; tracking with IoU only"
+        track = tmIou
+      else:
+        arcfaceResolved = res.path
+        let cachedCopy = absolutePath(modelsDir() / ArcFaceSpec.name)
+        if getEnv(ArcFaceSpec.envOverride) == "" and
+            absolutePath(res.path) == cachedCopy:
+          arcfaceId = "sha:" & ArcFaceSpec.sha256[0 ..< 16]
+        else:
+          let fp = absolutePath(res.path) & ":" & $getFileSize(res.path) & ":" &
+                   $getLastModificationTime(res.path).toUnix
+          arcfaceId = "file:" & ($secureHash(fp)).toLowerAscii()[0 ..< 16]
+    applyTracking(faceParams, track, arcfaceResolved, arcfaceId)
     frameFaces = faces(bar, container, inputPath, tb, faceParams)
 
     conwrite(&"Detected faces in {frameFaces.len} frames")
 
-    # ArcFace re-identification is not wired into reframe tracking yet
-    # (FaceTracker.updateTracks has no caller), so --arcface is accepted but
-    # the 261 MB model is neither downloaded nor loaded: nothing would use it.
-    if arcfacePath != "":
-      info "ArcFace: --arcface is not used by reframe yet (re-identification " &
-           "is not wired in); the model is not downloaded or loaded"
+    if track != tmOff:
+      trackRep = lastTrackingStats()
+      # Each notice exactly once. The CPU-failure notice is written straight to
+      # stderr so -q cannot hide it (D-03).
+      for n in trackRep.notices:
+        if "continuing with IoU-only tracking" in n:
+          try: stderr.writeLine n
+          except IOError: discard
+        else:
+          warning n
+      if trackRep.recovered:
+        try:
+          stderr.writeLine GpuFallbackMarker &
+            " ArcFace embedding fell back to CPU: " & trackRep.reason
+        except IOError: discard
+      if trackRep.backend != "":
+        info "ArcFace: model ready in " & &"{trackRep.modelOpenSeconds:.1f}" & "s"
 
     conwrite("Tracking speakers across frames...")
   else:
@@ -282,6 +332,10 @@ Examples:
     var lastTimestamp = -1.0  # Start negative so first keyframe always added
     var isFirstKeyframe = true
     const debounceThreshold = 0.5  # 0.5 second minimum hold per CONTEXT
+    # With --arcface (track != tmOff) the crop follows one speaker by track id
+    # whatever --strategy says: the starting target is the largest face and is
+    # then followed by identity, with a 0.5 s hold before switching (D-02).
+    var follow = initFollowState()
 
     for frameData in frameFaces:
       if frameData.faces.len == 0:
@@ -316,7 +370,12 @@ Examples:
         # Select face to follow based on strategy
         var selectedFace = frameData.faces[0]
 
-        if strategy == "largest-face":
+        if track != tmOff:
+          let idx = chooseFace(follow, frameData.faces, frameData.timestamp)
+          if idx < 0:
+            continue  # target briefly missing: keep the previous crop
+          selectedFace = frameData.faces[idx]
+        elif strategy == "largest-face":
           # Simple: pick largest face
           var maxArea = 0
           for face in frameData.faces:
@@ -345,9 +404,11 @@ Examples:
 
         # Always add first keyframe, then apply debounce
         if isFirstKeyframe or frameData.timestamp - lastTimestamp >= debounceThreshold:
-          comp.addKeyframe(frameData.timestamp, crop, 0)
+          let kfId = if track != tmOff and selectedFace.trackId >= 0:
+                       selectedFace.trackId else: 0
+          comp.addKeyframe(frameData.timestamp, crop, kfId)
           lastCrop = crop
-          lastTrackId = 0
+          lastTrackId = kfId
           lastTimestamp = frameData.timestamp
           isFirstKeyframe = false
 
@@ -428,3 +489,13 @@ Examples:
   echo &"  Transition speed: {speedPreset}"
   if not noFaces:
     echo &"  Fallback usage: {fallbackPct:.1f}%"
+  if track != tmOff:
+    let label =
+      if trackRep.fromCache:
+        (if track == tmArcface: "ArcFace, from cache" else: "IoU only, from cache")
+      elif track == tmArcface and trackRep.backend != "" and not trackRep.disabled:
+        "ArcFace on " & trackRep.backend
+      else: "IoU only"
+    echo &"  Tracks: {trackRep.found} found, {trackRep.reids} re-identifications ({label})"
+    if not trackRep.fromCache:
+      info &"Tracks: {trackRep.stats.tracksCreated} created (including unconfirmed)"

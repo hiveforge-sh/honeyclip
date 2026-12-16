@@ -58,3 +58,17 @@ suite "reframe follow-the-track selection":
   test "largest-face tie picks the first":
     var st = initFollowState()
     check chooseFace(st, @[face(4, 10, 50), face(5, 200, 50)], 0.0) == 0
+
+suite "reframe tracking params":
+  test "tracking on always carries the native cut score threshold":
+    var p = FaceAnalysisParams()
+    applyTracking(p, tmArcface, "m.onnx", "file:abc")
+    check p.track == tmArcface
+    check p.cutScoreThreshold == DefaultCutScore
+    check p.arcfacePath == "m.onnx" and p.arcfaceId == "file:abc"
+    var q = FaceAnalysisParams()
+    applyTracking(q, tmIou, "", "")
+    check q.cutScoreThreshold == DefaultCutScore
+    var o = FaceAnalysisParams()
+    applyTracking(o, tmOff, "", "")
+    check o.track == tmOff and o.cutScoreThreshold == 0.0
