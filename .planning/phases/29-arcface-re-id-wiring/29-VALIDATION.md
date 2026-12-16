@@ -49,14 +49,14 @@ Windows realities: `run_nim_test.sh` deletes the exe, compiles, waits until no `
 | 29-04-T1 | 04 | 4 | TRACK-03 | unit | `bash tests/run_nim_test.sh tests/ml/t_embedder.nim` (golden crop) | ⬜ pending |
 | 29-04-T2 | 04 | 4 | TRACK-03 | unit | `bash tests/run_nim_test.sh tests/ml/t_embedder.nim` (factory-injected open/run failures) | ⬜ pending |
 | 29-05-T1 | 05 | 5 | TRACK-01, TRACK-06 | unit | `bash tests/run_nim_test.sh tests/ml/t_facecache.nim` | ⬜ pending |
-| 29-05-T2 | 05 | 5 | TRACK-01, TRACK-03, TRACK-04 | build + smoke | `nimble make` (fresh mtime); engage spot check | ⬜ pending |
+| 29-05-T2 | 05 | 5 | TRACK-01, TRACK-03, TRACK-04 | unit + integration | `bash tests/run_nim_test.sh tests/ml/t_facecache.nim` (foldCutScore; faces() tmIou found == 1, cache hit, cutSamples == 3 on the fixture, tmOff ids -1); `nimble make` | ⬜ pending |
 | 29-05-T3 | 05 | 5 | TRACK-04, TRACK-06 | harness | `build/faces_harness.exe ... --track iou` JSON assertions | ⬜ pending |
 | 29-06-T1 | 06 | 6 | TRACK-01 | unit | `bash tests/run_nim_test.sh tests/ml/t_reframe_follow.nim` | ⬜ pending |
 | 29-06-T2 | 06 | 6 | TRACK-02, TRACK-03, TRACK-06 | build + smoke | `nimble make`; reframe --arcface smoke prints Tracks line | ⬜ pending |
 | 29-06-T3 | 06 | 6 | TRACK-02, TRACK-06 | E2E | `python tests/test_reframe.py -v` (ArcfaceFallbackTests, TrackReportTests) | ⬜ pending |
 | 29-07-T1/T2 | 07 | 7 | TRACK-01 | integration (real model, opt-in) | `bash tests/run_nim_test.sh tests/ml/t_reid_fixture.nim` (CPU and `HONEYCLIP_TEST_GPU=cuda`) | ⬜ pending |
-| 29-08-T1 | 08 | 8 | TRACK-04 | measurement | `GPUS="cpu cuda" bash tests/ml/reid_budget.sh` -> `REID_BUDGET: PASS` | ⬜ pending |
-| 29-08-T2 | 08 | 8 | TRACK-03 | measurement (GPU) | `tests/ml/vram_before_after.sh` rows + `build/faces_harness_fault.exe` with `HONEYCLIP_EMBED_FAULT=open/run/cpu` | ⬜ pending |
+| 29-08-T1 | 08 | 8 | TRACK-04 | measurement | `GPUS="cpu cuda" bash tests/ml/reid_budget.sh` -> `REID_BUDGET: PASS (bar 30%)` (bar hard-coded); plus one real-motion resources/ clip with cutSamples/embedCalls recorded | ⬜ pending |
+| 29-08-T2 | 08 | 8 | TRACK-03 | measurement (GPU) | `bash tests/ml/reid_fault.sh` -> `REID_FAULT: PASS` (open/run/cpu faults + unforced CUDA); `tests/ml/vram_before_after.sh` rows | ⬜ pending |
 | 29-08-T3 | 08 | 8 | all | full suite | all suites + README check + this file signed off | ⬜ pending |
 
 ## Requirement / Success-Criterion Map
@@ -71,9 +71,10 @@ Windows realities: `run_nim_test.sh` deletes the exe, compiles, waits until no `
 | SC3 | TRACK-02 | no `--arcface`: no model activity, no Tracks line; missing path / failed auto download / junk model: one notice, IoU only, exit 0, no files in an empty models dir | E2E | `python tests/test_reframe.py -v` ArcfaceFallbackTests | rc 0 + exact notice texts |
 | SC3 | TRACK-02 | `resolveArcfaceModel` never downloads for "" or a path | unit | `tests/ml/t_embedder.nim` (existing) | existing checks |
 | SC4 | TRACK-03 | CUDA open/run failure -> CPU embedding, recovered, notice; CPU failure -> loud disable | unit | `tests/ml/t_embedder.nim` | exact notices, sticky |
-| SC4 | TRACK-03 | forced CUDA failure on the real GPU keeps re-ID on CPU | measurement | `faces_harness_fault.exe` runs (29-08) | recovered, backend cpu, re-IDs intact |
+| SC4 | TRACK-03 | forced CUDA failure on the real GPU keeps re-ID on CPU | measurement | `bash tests/ml/reid_fault.sh` (29-08) | REID_FAULT: PASS |
+| SC1/SC5 | TRACK-01, TRACK-04 | cut between two 1 fps samples is flagged (running-max cut score, dedicated threshold with verified scale; fixture cuts at 6.4/20.4/24.4 s) | integration | `tests/ml/t_facecache.nim` faces() suite | cutSamples == 3 |
 | SC5 | TRACK-04 | gating: no embed for a clear match; embed on unmatched/ambiguous/cut; small faces skipped; cap respected | unit (mock) | `tests/ml/t_reid_tracker.nim` | exact counters |
-| SC5 | TRACK-04 | steady-state face-stage overhead (D-05 definition) | measurement | `tests/ml/reid_budget.sh` | <= 30% on {face720, face2speakers} x {cpu, cuda} |
+| SC5 | TRACK-04 | steady-state face-stage overhead (D-05 definition; model open, hash and warm-up inference reported separately) | measurement | `tests/ml/reid_budget.sh` | <= 30% (hard-coded) on {face720, face2speakers} x {cpu, cuda}; real-motion resources clip recorded |
 | SC6 | TRACK-06 | `Tracks: N found, M re-identifications (...)`, also from cache | E2E | `python tests/test_reframe.py -v` TrackReportTests | exact line, same counts on cache hit |
 | SC6 | TRACK-06 | confirmed vs created counts; countTracks from cached results | unit | `tests/ml/t_reid_tracker.nim` | exact counts |
 | cache | TRACK-01/06 | v2 round trip with trackId/reid; v1 file is a miss; key differs only when tracking is on | unit | `tests/ml/t_facecache.nim` | all cases |
@@ -94,6 +95,7 @@ Windows realities: `run_nim_test.sh` deletes the exe, compiles, waits until no `
 - [ ] `faces_harness.nim` `--track` / `--arcface`, trackId and timing fields (29-05)
 - [ ] `tests/ml/t_reid_fixture.nim` — opt-in real-model proof (29-07)
 - [ ] `tests/ml/reid_budget.sh` — budget runner (29-08)
+- [ ] `tests/ml/reid_fault.sh` — forced-fallback runner (29-08)
 - [ ] `git add -f` for any new file `git check-ignore` reports as ignored
 
 ---
