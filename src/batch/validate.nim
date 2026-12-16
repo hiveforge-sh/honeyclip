@@ -11,7 +11,7 @@ import ../palet/lexer
 import ../palet/edit
 import ../brand/styles
 import ../render/fontname
-import ../util/exe
+import ../render/bundledfont
 import ../util/videocodec
 import ./templates
 import ./discover
@@ -19,10 +19,21 @@ import ./discover
 type
   Problem* = tuple[field, msg: string]
 
+  BrandCaps* = object
+    ## The brand components present in this build, by name (BRAND-07). The
+    ## in-process libraries are the proxy for ffmpeg-hc, which is built from
+    ## the same tree.
+    filters*, decoders*, encoders*: seq[string]
+
+  BrandNeed* = tuple[field, kind, name, ext: string]
+    ## kind is "filter", "decoder" or "encoder"; ext names the logo or output
+    ## extension the message talks about ("" for filters).
+
   ValidateCtx* = object
     whisperFilter*: bool
     whisperModel*: string
-    ffmpeg*: string          ## ffmpegBin(); "" when none can be found (WR-06)
+    caps*: BrandCaps         ## probeBrandCaps() (BRAND-07)
+    bundledFontErr*: string  ## bundledFontPath().err; "" when the font is usable (D-04)
 
   ValidationReport* = object
     problems*: seq[Problem]
@@ -41,9 +52,38 @@ template tryEditor(r: var ValidationReport, fld: string, body: untyped) =
   finally:
     errorRaises = false
 
+const
+  BrandFilterNames* = ["overlay", "format", "scale", "colorchannelmixer", "pad", "setsar",
+                       "fps", "concat", "aresample", "aformat", "anullsrc", "ass"]
+  BrandDecoderNames* = ["png", "mjpeg"]
+  BrandEncoderNames* = ["libx264", "aac", "libvpx-vp9", "libopus"]
+  WatermarkFilters = ["overlay", "format", "scale"]
+  JoinFilters = ["scale", "pad", "setsar", "fps", "format", "concat", "aresample",
+                 "aformat", "anullsrc"]
+
+proc allBrandCaps*(): BrandCaps =
+  ## Every probed name present: the default for callers with no probe.
+  BrandCaps(filters: @BrandFilterNames, decoders: @BrandDecoderNames,
+            encoders: @BrandEncoderNames)
+
+proc probeBrandCaps*(): BrandCaps =
+  for n in BrandFilterNames:
+    if avfilter_get_by_name(n.cstring) != nil: result.filters.add n
+  for n in BrandDecoderNames:
+    if avcodec_find_decoder_by_name(n.cstring) != nil: result.decoders.add n
+  for n in BrandEncoderNames:
+    if avcodec_find_encoder_by_name(n.cstring) != nil: result.encoders.add n
+
+proc has(c: BrandCaps, kind, name: string): bool =
+  case kind
+  of "filter": name in c.filters
+  of "decoder": name in c.decoders
+  else: name in c.encoders
+
 proc defaultValidateCtx*(): ValidateCtx =
   ValidateCtx(whisperFilter: avfilter_get_by_name("whisper") != nil,
-              whisperModel: findWhisperModel(), ffmpeg: ffmpegBin())
+              whisperModel: findWhisperModel(), caps: probeBrandCaps(),
+              bundledFontErr: bundledFontPath().err)
 
 proc needsWhisper*(tmpl: BatchTemplate): bool =
   tmpl.brand.captionStyle.enabled or
@@ -133,6 +173,46 @@ proc hasBrandSteps(b: BrandConfig): bool =
   b.watermark.enabled or b.introOutro.introPath != "" or
     b.introOutro.outroPath != "" or b.captionStyle.enabled
 
+proc brandNeeds*(tmpl: BatchTemplate): seq[BrandNeed] =
+  ## What the enabled brand steps need from the build (Research Q4), in step
+  ## order: watermark, join, captions, then the encoders.
+  let b = tmpl.brand
+  if not hasBrandSteps(b): return
+  if b.watermark.enabled:
+    for f in WatermarkFilters: result.add ("brand.watermark", "filter", f, "")
+    if b.watermark.opacity < 1.0:
+      result.add ("brand.watermark", "filter", "colorchannelmixer", "")
+    let ext = splitFile(b.watermark.imagePath).ext.toLowerAscii()
+    case ext
+    of ".png": result.add ("brand.watermark.imagePath", "decoder", "png", ext)
+    of ".jpg", ".jpeg": result.add ("brand.watermark.imagePath", "decoder", "mjpeg", ext)
+    else: discard
+  if b.introOutro.introPath != "" or b.introOutro.outroPath != "":
+    for f in JoinFilters: result.add ("brand.introOutro", "filter", f, "")
+  if b.captionStyle.enabled:
+    result.add ("brand.captionStyle", "filter", "ass", "")
+  let fmt = tmpl.outputFormat.strip().toLowerAscii()
+  if fmt == "webm":
+    result.add ("outputFormat", "encoder", "libvpx-vp9", ".webm")
+    result.add ("outputFormat", "encoder", "libopus", ".webm")
+  else:
+    let ext = if fmt == "" or fmt == "default": "video" else: "." & fmt
+    result.add ("brand", "encoder", "libx264", ext)
+    result.add ("brand", "encoder", "aac", ext)
+
+proc needMessage(n: BrandNeed): string =
+  case n.kind
+  of "filter": "this build lacks the '" & n.name & "' filter (rebuild with nimble makeff)"
+  of "decoder": "this build cannot read " & n.ext & " logos: no " & n.name &
+                " decoder (rebuild with nimble makeff)"
+  else: "this build lacks the " & n.name & " encoder needed for " & n.ext &
+        " output (rebuild with nimble makeff)"
+
+proc neededFilters*(tmpl: BatchTemplate): seq[string] =
+  ## The filter names brandNeeds asks for, deduplicated, in need order.
+  for n in brandNeeds(tmpl):
+    if n.kind == "filter" and n.name notin result: result.add n.name
+
 proc validateBrand(tmpl: BatchTemplate, ctx: ValidateCtx, r: var ValidationReport) =
   let b = tmpl.brand
   if b.watermark.enabled:
@@ -187,11 +267,17 @@ proc validateBrand(tmpl: BatchTemplate, ctx: ValidateCtx, r: var ValidationRepor
     if tmpl.noTranscript:
       r.warnings.add("noTranscript has no effect without engage")
 
-  # Captions, watermark and intro/outro all run an external ffmpeg. Without one
-  # every file would be edited first and then fail, so refuse up front (WR-06).
-  if hasBrandSteps(b) and ctx.ffmpeg == "":
-    r.problems.add(("brand", "captions/watermark/intro/outro need ffmpeg, and none was " &
-      "found beside honeyclip or on PATH (set HONEYCLIP_FFMPEG)"))
+  # Refuse up front what the brand steps cannot do in this build, one problem
+  # per missing component, so no file is edited first and then fails (BRAND-07).
+  if not isNleKind(tmpl.outputFormat):
+    var reported: seq[string]
+    for n in brandNeeds(tmpl):
+      let key = n.field & "|" & n.kind & "|" & n.name
+      if not ctx.caps.has(n.kind, n.name) and key notin reported:
+        reported.add key
+        r.problems.add((n.field, needMessage(n)))
+  if c.enabled and c.fontPath == "" and ctx.bundledFontErr != "":
+    r.problems.add(("brand.captionStyle.fontPath", ctx.bundledFontErr))
 
   if isNleKind(tmpl.outputFormat) and hasBrandSteps(b):
     r.problems.add(("outputFormat", "brand steps need a video output, but '" &
@@ -221,25 +307,35 @@ proc pathKey(p: string): string =
     result = result.toLowerAscii()
 
 proc checkOutputs*(files: seq[string], tmpl: BatchTemplate,
-    inputRoot, outputDir: string): seq[Problem] =
+    inputRoot, outputDir: string, caps: BrandCaps = allBrandCaps()): seq[Problem] =
   ## Refuses an output that would overwrite its own input, and two inputs that
   ## would write the same output (CR-01): parallel workers would race on one
   ## file and its brand temps, and the second result would clobber the first.
   result = @[]
   var seen = initTable[string, string]()
   var badExts: seq[string]
+  var webmReported = false
   for f in files:
     let planned = plannedOutput(f, inputRoot, outputDir, tmpl.outputSuffix, tmpl.outputFormat)
     if samePath(planned, f):
       result.add(("outputSuffix", "output would overwrite the input " & f))
-    if hasBrandSteps(tmpl.brand) and not isNleKind(tmpl.outputFormat) and
-        not brandContainerOk(planned):
-      # Reported once per extension, naming the first input (WR-13).
+    if hasBrandSteps(tmpl.brand) and not isNleKind(tmpl.outputFormat):
       let ext = splitFile(planned).ext.toLowerAscii()
-      if ext notin badExts:
-        badExts.add ext
-        result.add(("outputFormat", "brand steps cannot write '" & ext & "' files (" & f &
-          "); set outputFormat to " & brandContainerList()))
+      if not brandContainerOk(planned):
+        # Reported once per extension, naming the first input (WR-13).
+        if ext notin badExts:
+          badExts.add ext
+          result.add(("outputFormat", "brand steps cannot write '" & ext & "' files (" & f &
+            "); set outputFormat to " & brandContainerList()))
+      elif ext == ".webm" and not webmReported and
+          tmpl.outputFormat.strip().toLowerAscii() != "webm":
+        # Inputs kept as .webm (no outputFormat) need VP9 and Opus, reported
+        # once; an explicit outputFormat = webm is covered by brandNeeds.
+        webmReported = true
+        for enc in ["libvpx-vp9", "libopus"]:
+          if enc notin caps.encoders:
+            result.add(("outputFormat", "this build lacks the " & enc &
+              " encoder needed for .webm output (" & f & "; rebuild with nimble makeff)"))
     let k = pathKey(planned)
     if k in seen:
       result.add(("output", seen[k] & " and " & f & " would both write " & planned &
