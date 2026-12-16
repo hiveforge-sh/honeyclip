@@ -150,7 +150,7 @@ proc main*(cArgs: seq[string]) =
     echo &"Error! {e.msg}"
     quit 2
 
-  let ctx = defaultValidateCtx()
+  let ctx = defaultValidateCtx(tmpl)
   var report = validateAll(tmpl, ctx)
   let gr = resolveGpuSettings(args.gpu, args.gpuWorkers, getEnv(GpuEnv),
     getEnv(GpuWorkersEnv), getEnv(GpuReserveEnv), getEnv(GpuSessionEnv), tmpl.gpu)
@@ -210,10 +210,12 @@ proc main*(cArgs: seq[string]) =
       let cap = if gpuIsGated(gr.s.choice): computeCudaSlots(workers, gr.s)
                 else: (slots: 0, why: "")
       echo formatGpuPlan(gr.s, cap.slots, workers, cap.why)
-    # Validation already refused any missing component (BRAND-07).
+    # Validation already ran the brand ffmpeg and refused any missing
+    # component (BRAND-07, WR-01), so this names what was actually checked.
     let brandFilters = neededFilters(tmpl)
-    if brandFilters.len > 0:
-      echo "[batch] Brand: filters OK (" & brandFilters.join(", ") & ")"
+    if brandFilters.len > 0 and ctx.brandProbed:
+      echo "[batch] Brand: " & ctx.brandBin & " runs, filters OK (" &
+        brandFilters.join(", ") & ")"
     echo "[batch] Template OK"
     quit 0
 

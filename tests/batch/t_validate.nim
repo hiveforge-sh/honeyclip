@@ -320,7 +320,7 @@ suite "brand, whisper, outputs":
       check validateAll(BatchTemplate(outputSuffix: s), ctxOk).has("outputSuffix")
     check not validateAll(BatchTemplate(outputSuffix: "_edited"), ctxOk).has("outputSuffix")
   test "defaultValidateCtx probes the linked build (BRAND-07)":
-    let c = defaultValidateCtx()
+    let c = defaultValidateCtx(BatchTemplate())
     for n in ["overlay", "format", "scale", "colorchannelmixer", "pad", "setsar", "fps",
               "concat", "aresample", "aformat", "anullsrc", "ass"]:
       check n in c.caps.filters
@@ -355,7 +355,9 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
     var c = ctxOk
     c.brandOverride = "C:/tools/ffmpeg.exe"
     c.brandBin = c.brandOverride
-    c.brandOverrideFilters = @["format", "scale", "concat"]
+    c.brandProbed = true
+    c.brandBinCaps = allBrandCaps()
+    c.brandBinCaps.filters = @["format", "scale", "concat"]
     let r = validateAll(wm, c)
     var hit = ""
     for p in r.problems:
@@ -371,17 +373,39 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
     var c = ctxOk
     c.brandOverride = "C:/tools/ffmpeg.exe"
     c.brandBin = c.brandOverride
-    c.brandOverrideFilters = @BrandFilterNames
+    c.brandProbed = true
+    c.brandBinCaps = allBrandCaps()
     check validateAll(wm, c).problems.len == 0
   test "override that cannot run -> problem":
     var c = ctxOk
     c.brandOverride = "C:/tools/ffmpeg.exe"
     c.brandBin = c.brandOverride
-    c.brandOverrideErr = "could not run C:/tools/ffmpeg.exe -filters (exit 127)"
+    c.brandProbed = true
+    c.brandBinErr = "could not run C:/tools/ffmpeg.exe -filters (exit 127)"
     let r = validateAll(wm, c)
     check "HONEYCLIP_BRAND_FFMPEG" in r.msgOf("brand")
     check "exit 127" in r.msgOf("brand")
     check validateAll(BatchTemplate(edit: "audio"), c).problems.len == 0
+  test "ffmpeg-hc that cannot run -> problem naming it (WR-01)":
+    var c = ctxOk
+    c.brandBin = "C:/app/build/bin/ffmpeg-hc.exe"
+    c.brandProbed = true
+    c.brandBinErr = "could not start"
+    let m = validateAll(wm, c).msgOf("brand")
+    check "ffmpeg-hc (C:/app/build/bin/ffmpeg-hc.exe)" in m
+    check "could not start" in m
+  test "ffmpeg-hc lacking a filter is judged by its own list (WR-01)":
+    var c = ctxOk
+    c.brandBin = "C:/app/ffmpeg-hc.exe"
+    c.brandProbed = true
+    c.brandBinCaps = allBrandCaps().without("overlay")
+    let r = validateAll(wm, c)
+    var hits: seq[string]
+    for p in r.problems:
+      if "'overlay'" in p.msg: hits.add p.msg
+    # One problem, naming the binary, even though the in-process build has it.
+    check hits.len == 1
+    check "ffmpeg-hc (C:/app/ffmpeg-hc.exe)" in hits[0] and "nimble make" in hits[0]
   test "parseFilterList reads ffmpeg -filters output":
     let txt = "Filters:\n  T.. = Timeline support\n  .S. = Slice threading\n" &
       "  A = Audio input/output\n  | = Source or sink filter\n" &
@@ -394,11 +418,11 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
   test "defaultValidateCtx finds ffmpeg-hc in this repo":
     let saved = getEnv("HONEYCLIP_BRAND_FFMPEG")
     delEnv("HONEYCLIP_BRAND_FFMPEG")
-    let c = defaultValidateCtx()
+    let c = defaultValidateCtx(BatchTemplate())
     check c.brandOverride == ""
-    # t_validate.exe lives in tests/batch; ffmpeg-hc is found there only if
-    # copied, so just check the field is wired (no crash, no override probe).
-    check c.brandOverrideFilters.len == 0
+    # No brand steps: the brand ffmpeg is never run (WR-01, IN-02).
+    check not c.brandProbed
+    check c.brandBinCaps.filters.len == 0
     if saved != "": putEnv("HONEYCLIP_BRAND_FFMPEG", saved)
   test "defaultValidateCtx probes HONEYCLIP_BRAND_FFMPEG once":
     let repo = currentSourcePath().parentDir.parentDir.parentDir
@@ -413,14 +437,26 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
     else:
       let saved = getEnv("HONEYCLIP_BRAND_FFMPEG")
       putEnv("HONEYCLIP_BRAND_FFMPEG", hc)
-      let c = defaultValidateCtx()
+      let c = defaultValidateCtx(wm)
       check c.brandOverride == hc
       check c.brandBin == hc
-      check c.brandOverrideErr == ""
+      check c.brandProbed
+      check c.brandBinErr == ""
       for n in BrandFilterNames:
-        check n in c.brandOverrideFilters
+        check n in c.brandBinCaps.filters
+      check validateAll(wm, c).problems.len == 0
+      # No brand steps: not run at all.
+      check not defaultValidateCtx(BatchTemplate(edit: "audio")).brandProbed
       putEnv("HONEYCLIP_BRAND_FFMPEG", tmp / "no-such-ffmpeg.exe")
-      let bad = defaultValidateCtx()
-      check bad.brandOverrideErr != ""
+      let bad = defaultValidateCtx(wm)
+      check bad.brandBinErr != ""
+      check validateAll(wm, bad).has("brand")
+      # A file that exists but cannot start (a stale or broken binary).
+      let junk = tmp / "junk-ffmpeg.exe"
+      writeFile(junk, "not a program")
+      when not defined(windows):
+        setFilePermissions(junk, {fpUserRead, fpUserWrite, fpUserExec})
+      putEnv("HONEYCLIP_BRAND_FFMPEG", junk)
+      check defaultValidateCtx(wm).brandBinErr != ""
       if saved != "": putEnv("HONEYCLIP_BRAND_FFMPEG", saved)
       else: delEnv("HONEYCLIP_BRAND_FFMPEG")

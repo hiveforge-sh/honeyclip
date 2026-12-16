@@ -38,8 +38,9 @@ type
     bundledFontErr*: string  ## bundledFontPath().err; "" when the font is usable (D-04)
     brandBin*: string        ## bundledFfmpegBin(); "" when no ffmpeg-hc is found (D-02)
     brandOverride*: string   ## HONEYCLIP_BRAND_FFMPEG; "" when unset
-    brandOverrideFilters*: seq[string]  ## filters the override lists (`-filters`)
-    brandOverrideErr*: string  ## why the override could not be probed; "" when it ran
+    brandProbed*: bool       ## brandBin was run to list what it has (WR-01)
+    brandBinCaps*: BrandCaps ## the brand names brandBin lists; valid when brandProbed
+    brandBinErr*: string     ## why brandBin could not be probed; "" when it ran
 
   ValidationReport* = object
     problems*: seq[Problem]
@@ -98,27 +99,57 @@ proc parseFilterList*(output: string): seq[string] =
         if ch notin {'T', 'S', 'C', '.'}: flags = false
       if flags: result.add f[1]
 
-const OverrideProbeTimeoutMs = 15_000
+const BrandProbeTimeoutMs* = 15_000
 
-proc defaultValidateCtx*(): ValidateCtx =
+proc hasBrandSteps(b: BrandConfig): bool =
+  b.watermark.enabled or b.introOutro.introPath != "" or
+    b.introOutro.outroPath != "" or b.captionStyle.enabled
+
+proc wantsBrandBin(tmpl: BatchTemplate): bool =
+  ## The brand passes will run brandBin: brand steps on, video output.
+  hasBrandSteps(tmpl.brand) and not isNleKind(tmpl.outputFormat)
+
+proc probeBrandBin*(exe: string): tuple[caps: BrandCaps, err: string] =
+  ## Runs the ffmpeg the brand steps will use (ffmpeg-hc or the override) and
+  ## keeps the brand filters it lists (WR-01). Argv list, no shell, short
+  ## timeout (T-30-16). A binary that cannot start (missing DLLs, wrong
+  ## platform, stale) fails here, before any file is edited.
+  let (output, code) = runCaptured(exe, @["-hide_banner", "-filters"],
+                                   timeoutMs = BrandProbeTimeoutMs)
+  if code != 0:
+    return (BrandCaps(), "could not run " & exe & " -filters (exit " & $code & ")")
+  let listed = parseFilterList(output)
+  if listed.len == 0:
+    return (BrandCaps(), exe & " -filters listed no filters")
+  for n in BrandFilterNames:
+    if n in listed: result.caps.filters.add n
+
+proc defaultValidateCtx*(tmpl: BatchTemplate): ValidateCtx =
+  ## The real build: in-process caps, the bundled font and the brand ffmpeg.
+  ## The brand ffmpeg is run once, and only when `tmpl` has brand steps that
+  ## will use it.
   result = ValidateCtx(whisperFilter: avfilter_get_by_name("whisper") != nil,
               whisperModel: findWhisperModel(), caps: probeBrandCaps(),
               bundledFontErr: bundledFontPath().err,
               brandBin: bundledFfmpegBin(),
               brandOverride: getEnv("HONEYCLIP_BRAND_FFMPEG"))
-  # The in-process caps describe the ffmpeg-hc built from this tree. A
-  # user-named override may be any ffmpeg, so ask it once which filters it
-  # has (argv list, no shell, short timeout; T-30-16).
-  if result.brandOverride != "":
-    let (output, code) = runCaptured(result.brandOverride, @["-hide_banner", "-filters"],
-                                     timeoutMs = OverrideProbeTimeoutMs)
-    if code != 0:
-      result.brandOverrideErr = "could not run " & result.brandOverride &
-        " -filters (exit " & $code & ")"
-    else:
-      result.brandOverrideFilters = parseFilterList(output)
-      if result.brandOverrideFilters.len == 0:
-        result.brandOverrideErr = result.brandOverride & " -filters listed no filters"
+  if result.brandBin != "" and wantsBrandBin(tmpl):
+    result.brandProbed = true
+    let probe = probeBrandBin(result.brandBin)
+    result.brandBinCaps = probe.caps
+    result.brandBinErr = probe.err
+
+proc brandBinLabel(ctx: ValidateCtx): string =
+  if ctx.brandOverride != "": "HONEYCLIP_BRAND_FFMPEG (" & ctx.brandBin & ")"
+  else: "ffmpeg-hc (" & ctx.brandBin & ")"
+
+proc brandCaps*(ctx: ValidateCtx): BrandCaps =
+  ## What the brand passes can use: the probed brand ffmpeg's filters when it
+  ## was run, else the in-process build (the proxy for ffmpeg-hc, built from
+  ## the same tree).
+  result = ctx.caps
+  if ctx.brandProbed and ctx.brandBinErr == "":
+    result.filters = ctx.brandBinCaps.filters
 
 proc needsWhisper*(tmpl: BatchTemplate): bool =
   tmpl.brand.captionStyle.enabled or
@@ -204,10 +235,6 @@ proc isHexColor(s: string): bool =
     if c notin HexDigits: return false
   true
 
-proc hasBrandSteps(b: BrandConfig): bool =
-  b.watermark.enabled or b.introOutro.introPath != "" or
-    b.introOutro.outroPath != "" or b.captionStyle.enabled
-
 proc brandNeeds*(tmpl: BatchTemplate): seq[BrandNeed] =
   ## What the enabled brand steps need from the build (Research Q4), in step
   ## order: watermark, join, captions, then the encoders.
@@ -242,6 +269,17 @@ proc needMessage(n: BrandNeed): string =
                 " decoder (rebuild with nimble makeff)"
   else: "this build lacks the " & n.name & " encoder needed for " & n.ext &
         " output (rebuild with nimble makeff)"
+
+proc binNeedMessage(n: BrandNeed, ctx: ValidateCtx): string =
+  ## A need the probed brand ffmpeg lacks, naming that binary.
+  let fix = if ctx.brandOverride != "":
+              " (point HONEYCLIP_BRAND_FFMPEG at a fuller ffmpeg, or unset it)"
+            else: " (rebuild with nimble makeff, then nimble make)"
+  let who = brandBinLabel(ctx)
+  case n.kind
+  of "filter": who & " lacks the '" & n.name & "' filter" & fix
+  of "decoder": who & " cannot read " & n.ext & " logos: no " & n.name & " decoder" & fix
+  else: who & " lacks the " & n.name & " encoder needed for " & n.ext & " output" & fix
 
 proc neededFilters*(tmpl: BatchTemplate): seq[string] =
   ## The filter names brandNeeds asks for, deduplicated, in need order.
@@ -302,31 +340,25 @@ proc validateBrand(tmpl: BatchTemplate, ctx: ValidateCtx, r: var ValidationRepor
     if tmpl.noTranscript:
       r.warnings.add("noTranscript has no effect without engage")
 
-  # Refuse up front what the brand steps cannot do in this build, one problem
-  # per missing component, so no file is edited first and then fails (BRAND-07).
+  # Refuse up front what the brand steps cannot do, one problem per missing
+  # component, so no file is edited first and then fails (BRAND-07). The
+  # brand passes run through ffmpeg-hc (D-02), so when it was run, its own
+  # lists are the judge (WR-01); a binary that cannot run is one problem.
   if not isNleKind(tmpl.outputFormat):
+    let probedOk = ctx.brandProbed and ctx.brandBinErr == ""
+    let caps = brandCaps(ctx)
     var reported: seq[string]
     for n in brandNeeds(tmpl):
       let key = n.field & "|" & n.kind & "|" & n.name
-      if not ctx.caps.has(n.kind, n.name) and key notin reported:
+      if not caps.has(n.kind, n.name) and key notin reported:
         reported.add key
-        r.problems.add((n.field, needMessage(n)))
-    # The brand passes run through ffmpeg-hc (D-02): report a missing binary
-    # before any file is edited, not once per file.
+        let fromBin = probedOk and n.kind == "filter"
+        r.problems.add((n.field, if fromBin: binNeedMessage(n, ctx) else: needMessage(n)))
     if hasBrandSteps(b):
       if ctx.brandBin == "":
         r.problems.add(("brand", NoBrandFfmpegMsg))
-      elif ctx.brandOverride != "":
-        if ctx.brandOverrideErr != "":
-          r.problems.add(("brand", "HONEYCLIP_BRAND_FFMPEG: " & ctx.brandOverrideErr))
-        else:
-          var seen: seq[string]
-          for n in brandNeeds(tmpl):
-            if n.kind == "filter" and n.name notin seen:
-              seen.add n.name
-              if n.name notin ctx.brandOverrideFilters:
-                r.problems.add((n.field, "HONEYCLIP_BRAND_FFMPEG (" & ctx.brandOverride &
-                  ") lacks the '" & n.name & "' filter"))
+      elif ctx.brandProbed and ctx.brandBinErr != "":
+        r.problems.add(("brand", brandBinLabel(ctx) & ": " & ctx.brandBinErr))
   if c.enabled and c.fontPath == "" and ctx.bundledFontErr != "":
     r.problems.add(("brand.captionStyle.fontPath", ctx.bundledFontErr))
 
