@@ -893,7 +893,7 @@ position = "bottom"       # bottom | center | top
 - Brand paths (`imagePath`, `introPath`, `outroPath`, `fontPath`) are relative to the template file.
 - Each file runs edit, then captions, then watermark, then intro/outro. Intro and outro clips are re-encoded to match the video.
 - Captions need a whisper model in `~/.cache/whisper`. A clip with no audio or no speech is not a failure: captions are skipped for that file (its OK line says so) and the other brand steps still run.
-- Brand steps re-encode with H.264 (CRF 18) + AAC for mp4, mov, m4v, mkv, ts, avi and flv, and VP9 + Opus for webm. Any other container (for example `.wmv` kept from the input) is refused before processing when brand steps are on; set `outputFormat`.
+- Brand steps re-encode with H.264 (CRF 18) + AAC for mp4, mov, m4v, mkv, ts and avi, and VP9 + Opus for webm. Any other container (for example `.wmv` kept from the input) is refused before processing when brand steps are on; set `outputFormat`. .flv is not supported for brand steps (the bundled FFmpeg has no FLV muxer); set outputFormat to one of the containers above.
 - `engage` runs `honeyclip engage` first and writes `<file name>.engage.json` beside each input (for example `talk.mp4.engage.json`), so `talk.mp4` and `talk.mov` in one folder never share engagement data. The editor also reads an older `<stem>.engage.json`, but only when no other video in the folder has the same stem.
 - The old `cut()` / `nil()` forms of `whenSilent` / `whenNormal` are still accepted, with a notice.
 - `outputFormat` can be a video container or an NLE export: `premiere`, `resolve`, `final-cut-pro`, `shotcut`, `kdenlive`, `v1`, `v2`, `v3`. `clip-sequence` is not allowed. NLE exports get no brand steps.
