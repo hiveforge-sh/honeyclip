@@ -174,7 +174,7 @@ To confirm it works: `honeyclip reframe clip.mp4 --gpu cuda`. You should see `[g
 ### Models
 
 - **YuNet** (`face_detection_yunet_2026may.onnx`, 230 KB, MIT, from opencv_zoo) downloads automatically on first use and is checked against a pinned SHA-256.
-- **ArcFace** (`arcfaceresnet100-8`, 261 MB, Apache-2.0, from onnx/models) is not used by reframe yet: re-identification is not wired into tracking (`FaceTracker.updateTracks` has no production caller). `reframe --arcface auto|PATH` is still accepted, but it only prints a notice; the model is not downloaded or loaded, so it costs no download, time or GPU memory. A copy already in the model cache is left in place.
+- **ArcFace** (`arcfaceresnet100-8`, 261 MB, Apache-2.0, from onnx/models) powers `reframe --arcface auto|PATH`. It keeps each speaker on the same track across cuts and occlusions by re-identifying faces by appearance, and the crop follows that speaker by track id whatever `--strategy` is set to. The model is downloaded only with `--arcface auto` (opt-in: a size notice comes first, and the file is SHA-256 verified) and never without the flag; `PATH` uses a local file. Embedding runs only for new, unmatched, ambiguous and scene-cut faces. If the GPU fails, embedding continues on the CPU and a `[gpu-fallback]` line is written to stderr. If the model is missing, fails its checksum or cannot load, reframe prints one notice, tracks with IoU only and still exits 0. Every `--arcface` run ends with `Tracks: N found, M re-identifications (ArcFace on cpu)` (or `IoU only`; a cached run says `from cache`). Without `--arcface`, reframe follows the largest face as before and does not touch the model.
 - Models are cached in `%LOCALAPPDATA%\honeyclip\models` on Windows and `$XDG_DATA_HOME/honeyclip/models` (default `~/.local/share/honeyclip/models`) elsewhere.
 - Offline: download the file once and set `HONEYCLIP_FACE_MODEL` to it.
 
@@ -187,7 +187,7 @@ These are trusted configuration: they decide which native libraries and model fi
 | `HONEYCLIP_MODELS_DIR` | Model cache folder |
 | `HONEYCLIP_MODELS_URL` | Alternative download base (https, or http to localhost only) |
 | `HONEYCLIP_FACE_MODEL` | Use this YuNet file instead of the cache (no download) |
-| `HONEYCLIP_ARCFACE_MODEL` | Use this ArcFace file instead of the cache (ArcFace is not used by reframe yet) |
+| `HONEYCLIP_ARCFACE_MODEL` | Use this ArcFace file instead of the cache (for `reframe --arcface auto`) |
 | `HONEYCLIP_ORT_DIR` | Folder to load `onnxruntime` from (loaded by absolute path) |
 | `HONEYCLIP_CUDA_DIR` | Folder with the CUDA and cuDNN DLLs/libraries |
 | `HONEYCLIP_ORT_CPU=1` | Build time: `nimble fetchort` gets the CPU-only ONNX Runtime |

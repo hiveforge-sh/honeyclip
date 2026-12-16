@@ -132,6 +132,143 @@ class ReframeScaleTests(_ReframeBase):
     def test_4k_right(self):
         self.check_clip("face4kr_10s.mp4", 3840, 2160, 1680, 2160)
 
+class _ArcfaceBase(_ReframeBase):
+    """--arcface runs: empty model cache, dead loopback download URL."""
+
+    CLIP = "face720_10s.mp4"
+    REAL_MODEL = Path(os.environ.get("HONEYCLIP_ARCFACE_MODEL_REAL", "") or
+                      Path(os.environ.get("LOCALAPPDATA", "")) / "honeyclip" /
+                      "models" / "arcfaceresnet100-8.onnx")
+
+    def setUp(self):
+        super().setUp()
+        self.models = Path(self.tmp) / "models"
+        self.models.mkdir()
+        self.env["HONEYCLIP_MODELS_DIR"] = str(self.models)
+        self.env["HONEYCLIP_MODELS_URL"] = "http://127.0.0.1:9/"
+        self.env.pop("HONEYCLIP_ARCFACE_MODEL", None)
+        self.clip = Path(self.tmp) / self.CLIP
+        src = MEDIA / self.CLIP
+        if not src.exists():
+            self.skipTest(f"{self.CLIP} missing; run tests/ml/make_test_media.sh")
+        shutil.copy(src, self.clip)
+
+    def run_reframe(self, *extra, gpu="cpu"):
+        out = Path(self.tmp) / "out.mp4"
+        r = subprocess.run(
+            [self.bin, "reframe", str(self.clip), "-o", str(out), "--gpu", gpu,
+             "--strategy", "largest-face", *extra],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=900, env=self.env)
+        r.all = (r.stdout or "") + (r.stderr or "")
+        return r
+
+    @staticmethod
+    def tracks_line(r):
+        m = re.search(r"Tracks: (\d+) found, (\d+) re-identifications \(([^)]*)\)",
+                      r.stdout or "")
+        return m
+
+    def model_files(self):
+        return [p.name for p in self.models.iterdir()]
+
+
+class ArcfaceFallbackTests(_ArcfaceBase):
+    """TRACK-02 / success criterion 3: safe fallbacks, no unrequested network."""
+
+    def test_no_flag_no_model_activity(self):
+        r = self.run_reframe()
+        self.assertEqual(r.returncode, 0, r.all)
+        self.assertNotIn("Tracks:", r.all)
+        self.assertNotIn("ArcFace", r.all)
+        self.assertEqual(self.model_files(), [])
+
+    def test_missing_path_iou_only(self):
+        r = self.run_reframe("--arcface", str(Path(self.tmp) / "nope.onnx"))
+        self.assertEqual(r.returncode, 0, r.all)
+        lines = [l for l in r.all.splitlines() if "ArcFace model not found" in l]
+        self.assertEqual(len(lines), 1, r.all)
+        self.assertIn("tracking with IoU only", lines[0])
+        m = self.tracks_line(r)
+        self.assertIsNotNone(m, r.all)
+        self.assertEqual((m.group(1), m.group(2), m.group(3)), ("1", "0", "IoU only"))
+        self.assertEqual(self.model_files(), [])
+        self.assertNotIn("downloading", r.all)
+
+    def test_auto_download_fails_iou_only(self):
+        r = self.run_reframe("--arcface", "auto")
+        self.assertEqual(r.returncode, 0, r.all)
+        a = r.all.find("about 261 MB")
+        b = r.all.find("tracking with IoU only")
+        self.assertGreaterEqual(a, 0, r.all)
+        self.assertGreater(b, a, r.all)
+        m = self.tracks_line(r)
+        self.assertIsNotNone(m, r.all)
+        self.assertEqual(m.group(3), "IoU only")
+        self.assertEqual([n for n in self.model_files()
+                          if n.endswith(".onnx") or n.endswith(".part")], [])
+
+    def _junk(self):
+        junk = Path(self.tmp) / "junk.onnx"
+        junk.write_bytes(os.urandom(1024))
+        return junk
+
+    def _check_junk(self, gpu):
+        r = self.run_reframe("--arcface", str(self._junk()), gpu=gpu)
+        self.assertEqual(r.returncode, 0, r.all)
+        self.assertEqual(r.all.count("continuing with IoU-only tracking"), 1, r.all)
+        self.assertEqual((r.stderr or "").count("continuing with IoU-only tracking"), 1)
+        m = self.tracks_line(r)
+        self.assertIsNotNone(m, r.all)
+        self.assertEqual(m.group(3), "IoU only")
+
+    def test_bad_model_file_iou_only(self):
+        self._check_junk("cpu")
+
+    def test_bad_model_file_gpu_auto(self):
+        # an accelerator "session failed (...); embedding on CPU" notice may
+        # precede the CPU failure notice when CUDA is usable; not required
+        self._check_junk("auto")
+
+    def test_no_faces_ignores_arcface(self):
+        r = self.run_reframe("--no-faces", "--arcface", "auto")
+        self.assertEqual(r.returncode, 0, r.all)
+        self.assertIn("ignored with --no-faces", r.all)
+        self.assertEqual(self.model_files(), [])
+
+
+class TrackReportTests(_ArcfaceBase):
+    """TRACK-06 / success criterion 6: the Tracks report, also from cache."""
+
+    def test_iou_report_and_cache(self):
+        missing = str(Path(self.tmp) / "nope.onnx")
+        r1 = self.run_reframe("--arcface", missing)
+        r2 = self.run_reframe("--arcface", missing)
+        for r in (r1, r2):
+            self.assertEqual(r.returncode, 0, r.all)
+        m1, m2 = self.tracks_line(r1), self.tracks_line(r2)
+        self.assertIsNotNone(m1, r1.all)
+        self.assertIsNotNone(m2, r2.all)
+        self.assertEqual((m1.group(1), m1.group(2), m1.group(3)),
+                         ("1", "0", "IoU only"))
+        self.assertEqual((m2.group(1), m2.group(2), m2.group(3)),
+                         ("1", "0", "IoU only, from cache"))
+
+    def test_arcface_report_and_cache(self):
+        if not self.REAL_MODEL.is_file():
+            self.skipTest("real ArcFace model not cached on this machine")
+        r1 = self.run_reframe("--arcface", str(self.REAL_MODEL))
+        r2 = self.run_reframe("--arcface", str(self.REAL_MODEL))
+        for r in (r1, r2):
+            self.assertEqual(r.returncode, 0, r.all)
+        m1, m2 = self.tracks_line(r1), self.tracks_line(r2)
+        self.assertIsNotNone(m1, r1.all)
+        self.assertIsNotNone(m2, r2.all)
+        self.assertEqual((m1.group(1), m1.group(2), m1.group(3)),
+                         ("1", "0", "ArcFace on cpu"))
+        self.assertEqual((m2.group(1), m2.group(2), m2.group(3)),
+                         ("1", "0", "ArcFace, from cache"))
+
 
 if __name__ == "__main__":
     unittest.main()
