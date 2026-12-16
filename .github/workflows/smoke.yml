@@ -78,6 +78,47 @@ jobs:
           ffmpeg -hide_banner -version | head -1
       - name: Test
         run: nimble test
+      # Phase 30 (BRAND-06): run the brand checks even when "Test" failed for
+      # older reasons, so every OS still reports brand results. Every command
+      # runs, each prints one summary line, and the step fails if any failed.
+      - name: Phase 30 brand
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set +e
+          PY=python3
+          HC=ffmpeg-hc
+          SUMMARY=""; FAILS=0
+          step() {
+            local label="$1"; shift
+            local log; log="$(mktemp)"
+            echo "::group::$label"
+            "$@" > "$log" 2>&1
+            local rc=$?
+            cat "$log"
+            echo "::endgroup::"
+            # test_batch.py exits 0 when -k selects nothing: count that as a failure.
+            if [ "$rc" -eq 0 ] && grep -q "^Ran 0 tests" "$log"; then rc=99; fi
+            rm -f "$log"
+            [ "$rc" -ne 0 ] && FAILS=$((FAILS + 1))
+            SUMMARY+="PHASE30 rc=$rc $label"$'\n'
+          }
+          step "pip install av" $PY -m pip install av
+          step "$HC beside honeyclip" ./$HC -hide_banner -version
+          for t in tests/batch/t_brand_filters.nim tests/batch/t_brand_graphs.nim \
+                   tests/batch/t_brandsteps.nim tests/batch/t_validate.nim \
+                   tests/batch/t_bundledfont.nim tests/batch/t_batch_cli.nim \
+                   tests/batch/t_brandffmpeg.nim tests/batch/t_brand_render.nim \
+                   tests/ml/t_face_fps_gate.nim; do
+            [ -f "$t" ] && step "$t" bash tests/run_nim_test.sh "$t"
+          done
+          step "test_batch -k noffmpeg" $PY tests/test_batch.py -k noffmpeg
+          step "test_batch -k golden" $PY tests/test_batch.py -k golden
+          step "test_batch -k Font" $PY tests/test_batch.py -k Font
+          echo "---- Phase 30 brand summary ----"
+          printf '%s' "$SUMMARY"
+          echo "PHASE30 failed=$FAILS"
+          [ "$FAILS" -eq 0 ]
       - name: e2e Test
         run: python3 -m pip install av && python3 tests/test.py
       # tests/benchmark_results.json was recorded on a developer machine;
@@ -188,7 +229,48 @@ jobs:
           
           echo "Testing reframe command (should warn about ML unavailable)..."  
           ./honeyclip.exe --help | grep -i reframe || echo "No reframe subcommand found (expected)"
-      
+
+      # Phase 30 (BRAND-06): same as the main job's step, with python and
+      # ffmpeg-hc.exe (BrandFfmpegName on Windows).
+      - name: Phase 30 brand
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set +e
+          PY=python
+          HC=ffmpeg-hc.exe
+          SUMMARY=""; FAILS=0
+          step() {
+            local label="$1"; shift
+            local log; log="$(mktemp)"
+            echo "::group::$label"
+            "$@" > "$log" 2>&1
+            local rc=$?
+            cat "$log"
+            echo "::endgroup::"
+            # test_batch.py exits 0 when -k selects nothing: count that as a failure.
+            if [ "$rc" -eq 0 ] && grep -q "^Ran 0 tests" "$log"; then rc=99; fi
+            rm -f "$log"
+            [ "$rc" -ne 0 ] && FAILS=$((FAILS + 1))
+            SUMMARY+="PHASE30 rc=$rc $label"$'\n'
+          }
+          step "pip install av" $PY -m pip install av
+          step "$HC beside honeyclip" ./$HC -hide_banner -version
+          for t in tests/batch/t_brand_filters.nim tests/batch/t_brand_graphs.nim \
+                   tests/batch/t_brandsteps.nim tests/batch/t_validate.nim \
+                   tests/batch/t_bundledfont.nim tests/batch/t_batch_cli.nim \
+                   tests/batch/t_brandffmpeg.nim tests/batch/t_brand_render.nim \
+                   tests/ml/t_face_fps_gate.nim; do
+            [ -f "$t" ] && step "$t" bash tests/run_nim_test.sh "$t"
+          done
+          step "test_batch -k noffmpeg" $PY tests/test_batch.py -k noffmpeg
+          step "test_batch -k golden" $PY tests/test_batch.py -k golden
+          step "test_batch -k Font" $PY tests/test_batch.py -k Font
+          echo "---- Phase 30 brand summary ----"
+          printf '%s' "$SUMMARY"
+          echo "PHASE30 failed=$FAILS"
+          [ "$FAILS" -eq 0 ]
+
       - name: E2E Test
         shell: bash
         run: |
