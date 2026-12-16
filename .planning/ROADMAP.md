@@ -68,7 +68,7 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 **Milestone Goal:** Close every debt item carried from v2.0 and the outstanding hands-on UAT, with no new features.
 
 - [x] **Phase 27: Small Fixes** - broll face detection flags, ComfyUI URL validation with LAN opt-in, orphan module removal (completed 2026-12-15)
-- [ ] **Phase 28: Batch GPU Control** - choose, cap and safely fall back the GPU backend in batch runs
+- [x] **Phase 28: Batch GPU Control** - choose, cap and safely fall back the GPU backend in batch runs (completed 2026-12-16)
 - [ ] **Phase 29: ArcFace Re-ID Wiring** - speakers keep the same track ID across cuts and occlusions in reframe
 - [ ] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH
 - [ ] **Phase 31: Hands-On UAT** - run, record and close out every v2.0 UAT item, with a gap-closure slot
@@ -108,11 +108,11 @@ Plans:
 **Plans**: 5 plans
 
 Plans:
-- [ ] 28-01-PLAN.md — (wave 1) VRAM sampler + recorded before numbers, selectable ORT CUDA memory options, variant measurements, ship only with parity (GPU-07)
-- [ ] 28-02-PLAN.md — (wave 2) Pure src/batch/gpugate.nim + [gpu-failure]/[gpu-fallback] markers; Wave 0 t_gpugate.nim and E2E scaffold test_gpu.py (GPU-04..06)
-- [ ] 28-03-PLAN.md — (wave 3) batch --gpu / template gpu / HONEYCLIP_GPU precedence, --gpu-workers, exit-2 problems, --check GPU line, --gpu into engage argv (GPU-04, GPU-05)
-- [ ] 28-04-PLAN.md — (wave 4) CUDA slot gate + CPU overflow, one CPU retry on GPU failure, fallback counts and summary, faces.nim two-line marker diff (GPU-05, GPU-06)
-- [ ] 28-05-PLAN.md — (wave 5) README, real RTX 3090 Ti capped batch run, full suites, validation sign-off (GPU-04..07)
+- [x] 28-01-PLAN.md — (wave 1) VRAM sampler + recorded before numbers, selectable ORT CUDA memory options, variant measurements, ship only with parity (GPU-07)
+- [x] 28-02-PLAN.md — (wave 2) Pure src/batch/gpugate.nim + [gpu-failure]/[gpu-fallback] markers; Wave 0 t_gpugate.nim and E2E scaffold test_gpu.py (GPU-04..06)
+- [x] 28-03-PLAN.md — (wave 3) batch --gpu / template gpu / HONEYCLIP_GPU precedence, --gpu-workers, exit-2 problems, --check GPU line, --gpu into engage argv (GPU-04, GPU-05)
+- [x] 28-04-PLAN.md — (wave 4) CUDA slot gate + CPU overflow, one CPU retry on GPU failure, fallback counts and summary, faces.nim two-line marker diff (GPU-05, GPU-06)
+- [x] 28-05-PLAN.md — (wave 5) README, real RTX 3090 Ti capped batch run, full suites, validation sign-off (GPU-04..07)
 
 ### Phase 29: ArcFace Re-ID Wiring
 **Goal**: `reframe --arcface` keeps a speaker on the same track ID across cuts and occlusions, cheaply, with safe fallbacks, and crops land correctly on any source resolution
@@ -173,7 +173,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 27. Small Fixes | 3/3 | Complete    | 2026-12-15 |
-| 28. Batch GPU Control | 0/TBD | Not started | - |
+| 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 0/TBD | Not started | - |
 | 30. Brand Steps Off External ffmpeg | 0/TBD | Not started | - |
 | 31. Hands-On UAT | 0/TBD | Not started | - |

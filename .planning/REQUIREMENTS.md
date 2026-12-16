@@ -17,10 +17,10 @@ Milestone goal: close every debt item carried from v2.0 and the outstanding hand
 
 ### Batch GPU
 
-- [ ] **GPU-04**: User can choose the batch GPU backend with `batch --gpu`, a template `gpu` key, or `HONEYCLIP_GPU` (precedence flag > env > template > auto), and `batch --check` rejects invalid values
-- [ ] **GPU-05**: Batch caps how many workers use CUDA at once (default derived from free VRAM, overridable); workers over the cap run that file on CPU and log it
-- [ ] **GPU-06**: When a batch file fails on the GPU (including explicit `--gpu cuda`), batch retries it once on CPU with a visible notice, and the batch summary reports how many files fell back; standalone `engage --gpu cuda` stays fatal (D-04 relaxed for batch only)
-- [ ] **GPU-07**: ONNX Runtime CUDA memory options are measured before and after on the RTX 3090 Ti (per-session VRAM, with the noise band stated); they ship only if CPU/CUDA detection parity holds, and the real result is recorded even if it is "no measurable change"
+- [x] **GPU-04**: User can choose the batch GPU backend with `batch --gpu`, a template `gpu` key, or `HONEYCLIP_GPU` (precedence flag > env > template > auto), and `batch --check` rejects invalid values
+- [x] **GPU-05**: Batch caps how many workers use CUDA at once (default derived from free VRAM, overridable); workers over the cap run that file on CPU and log it
+- [x] **GPU-06**: When a batch file fails on the GPU (including explicit `--gpu cuda`), batch retries it once on CPU with a visible notice, and the batch summary reports how many files fell back; standalone `engage --gpu cuda` stays fatal (D-04 relaxed for batch only)
+- [x] **GPU-07**: ONNX Runtime CUDA memory options are measured before and after on the RTX 3090 Ti (per-session VRAM, with the noise band stated); they ship only if CPU/CUDA detection parity holds, and the real result is recorded even if it is "no measurable change"
 
 ### Speaker Tracking (ArcFace)
 
@@ -75,10 +75,10 @@ Deferred. Tracked but not in this roadmap.
 | FIX-03 | Phase 27 | Complete |
 | FIX-04 | Phase 27 | Complete |
 | FIX-05 | Phase 27 | Complete |
-| GPU-04 | Phase 28 | Pending |
-| GPU-05 | Phase 28 | Pending |
-| GPU-06 | Phase 28 | Pending |
-| GPU-07 | Phase 28 | Pending |
+| GPU-04 | Phase 28 | Complete |
+| GPU-05 | Phase 28 | Complete |
+| GPU-06 | Phase 28 | Complete |
+| GPU-07 | Phase 28 | Complete |
 | TRACK-01 | Phase 29 | Pending |
 | TRACK-02 | Phase 29 | Pending |
 | TRACK-03 | Phase 29 | Pending |
