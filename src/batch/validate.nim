@@ -99,6 +99,18 @@ proc parseFilterList*(output: string): seq[string] =
         if ch notin {'T', 'S', 'C', '.'}: flags = false
       if flags: result.add f[1]
 
+proc parseCodecList*(output: string): seq[string] =
+  ## Codec names from `ffmpeg -encoders` or `-decoders`: rows look like
+  ## " V....D libx264   libx264 H.264 ..." (a 6-char flag column). Legend
+  ## lines (" V..... = Video") and the "------" rule are skipped.
+  for line in output.splitLines():
+    let f = line.splitWhitespace()
+    if f.len >= 2 and f[0].len == 6 and f[1] != "=":
+      var flags = true
+      for ch in f[0]:
+        if ch notin {'V', 'A', 'S', 'D', 'T', 'F', 'X', 'B', '.'}: flags = false
+      if flags: result.add f[1]
+
 const BrandProbeTimeoutMs* = 15_000
 
 proc hasBrandSteps(b: BrandConfig): bool =
@@ -111,18 +123,26 @@ proc wantsBrandBin(tmpl: BatchTemplate): bool =
 
 proc probeBrandBin*(exe: string): tuple[caps: BrandCaps, err: string] =
   ## Runs the ffmpeg the brand steps will use (ffmpeg-hc or the override) and
-  ## keeps the brand filters it lists (WR-01). Argv list, no shell, short
-  ## timeout (T-30-16). A binary that cannot start (missing DLLs, wrong
-  ## platform, stale) fails here, before any file is edited.
-  let (output, code) = runCaptured(exe, @["-hide_banner", "-filters"],
-                                   timeoutMs = BrandProbeTimeoutMs)
-  if code != 0:
-    return (BrandCaps(), "could not run " & exe & " -filters (exit " & $code & ")")
-  let listed = parseFilterList(output)
-  if listed.len == 0:
-    return (BrandCaps(), exe & " -filters listed no filters")
-  for n in BrandFilterNames:
-    if n in listed: result.caps.filters.add n
+  ## keeps the brand filters, encoders and decoders it lists (WR-01, WR-03).
+  ## Argv list, no shell, short timeout per list (T-30-16). A binary that
+  ## cannot start (missing DLLs, wrong platform, stale) fails at the first
+  ## list, before any file is edited.
+  for (opt, names) in [("-filters", @BrandFilterNames),
+                       ("-encoders", @BrandEncoderNames),
+                       ("-decoders", @BrandDecoderNames)]:
+    let (output, code) = runCaptured(exe, @["-hide_banner", opt],
+                                     timeoutMs = BrandProbeTimeoutMs)
+    if code != 0:
+      return (BrandCaps(), "could not run " & exe & " " & opt & " (exit " & $code & ")")
+    let listed = if opt == "-filters": parseFilterList(output) else: parseCodecList(output)
+    if listed.len == 0:
+      return (BrandCaps(), exe & " " & opt & " listed nothing")
+    for n in names:
+      if n in listed:
+        case opt
+        of "-filters": result.caps.filters.add n
+        of "-encoders": result.caps.encoders.add n
+        else: result.caps.decoders.add n
 
 proc defaultValidateCtx*(tmpl: BatchTemplate): ValidateCtx =
   ## The real build: in-process caps, the bundled font and the brand ffmpeg.
@@ -144,12 +164,12 @@ proc brandBinLabel(ctx: ValidateCtx): string =
   else: "ffmpeg-hc (" & ctx.brandBin & ")"
 
 proc brandCaps*(ctx: ValidateCtx): BrandCaps =
-  ## What the brand passes can use: the probed brand ffmpeg's filters when it
-  ## was run, else the in-process build (the proxy for ffmpeg-hc, built from
+  ## What the brand passes can use: the probed brand ffmpeg's filters,
+  ## encoders and decoders when it was run (an override may be any ffmpeg,
+  ## WR-03), else the in-process build (the proxy for ffmpeg-hc, built from
   ## the same tree).
-  result = ctx.caps
-  if ctx.brandProbed and ctx.brandBinErr == "":
-    result.filters = ctx.brandBinCaps.filters
+  if ctx.brandProbed and ctx.brandBinErr == "": ctx.brandBinCaps
+  else: ctx.caps
 
 proc needsWhisper*(tmpl: BatchTemplate): bool =
   tmpl.brand.captionStyle.enabled or
@@ -352,8 +372,7 @@ proc validateBrand(tmpl: BatchTemplate, ctx: ValidateCtx, r: var ValidationRepor
       let key = n.field & "|" & n.kind & "|" & n.name
       if not caps.has(n.kind, n.name) and key notin reported:
         reported.add key
-        let fromBin = probedOk and n.kind == "filter"
-        r.problems.add((n.field, if fromBin: binNeedMessage(n, ctx) else: needMessage(n)))
+        r.problems.add((n.field, if probedOk: binNeedMessage(n, ctx) else: needMessage(n)))
     if hasBrandSteps(b):
       if ctx.brandBin == "":
         r.problems.add(("brand", NoBrandFfmpegMsg))

@@ -406,6 +406,35 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
     # One problem, naming the binary, even though the in-process build has it.
     check hits.len == 1
     check "ffmpeg-hc (C:/app/ffmpeg-hc.exe)" in hits[0] and "nimble make" in hits[0]
+  test "override judged on its own encoders and decoders (WR-03)":
+    var c = ctxOk
+    c.brandOverride = "C:/tools/lgpl-ffmpeg.exe"
+    c.brandBin = c.brandOverride
+    c.brandProbed = true
+    c.brandBinCaps = allBrandCaps().without("libx264").without("png")
+    # The in-process build has both; the override does not.
+    let r = validateAll(wm, c)
+    var enc, dec = ""
+    for p in r.problems:
+      if "libx264" in p.msg: enc = p.msg
+      if "png decoder" in p.msg: dec = p.msg
+    check "HONEYCLIP_BRAND_FFMPEG (C:/tools/lgpl-ffmpeg.exe)" in enc
+    check "HONEYCLIP_BRAND_FFMPEG" in dec and ".png" in dec
+    # .webm output needs VP9 and Opus from the override too.
+    var w = wm
+    w.outputFormat = "webm"
+    c.brandBinCaps = allBrandCaps().without("libvpx-vp9")
+    check "libvpx-vp9" in validateAll(w, c).msgOf("outputFormat")
+    check brandCaps(c).encoders == c.brandBinCaps.encoders
+    # Not probed: the in-process build is the judge.
+    c.brandProbed = false
+    check brandCaps(c).encoders == c.caps.encoders
+  test "parseCodecList reads ffmpeg -encoders / -decoders output":
+    let txt = "Encoders:\n V..... = Video\n A..... = Audio\n .F.... = Frame-level multithreading\n" &
+      " ------\n V....D libx264              libx264 H.264 (codec h264)\r\n" &
+      " A....D aac                  AAC (Advanced Audio Coding)\n" &
+      " VF...D png                  PNG image\n"
+    check parseCodecList(txt) == @["libx264", "aac", "png"]
   test "parseFilterList reads ffmpeg -filters output":
     let txt = "Filters:\n  T.. = Timeline support\n  .S. = Slice threading\n" &
       "  A = Audio input/output\n  | = Source or sink filter\n" &
@@ -444,6 +473,10 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
       check c.brandBinErr == ""
       for n in BrandFilterNames:
         check n in c.brandBinCaps.filters
+      for n in ["libx264", "aac", "libopus"]:
+        check n in c.brandBinCaps.encoders
+      for n in BrandDecoderNames:
+        check n in c.brandBinCaps.decoders
       check validateAll(wm, c).problems.len == 0
       # No brand steps: not run at all.
       check not defaultValidateCtx(BatchTemplate(edit: "audio")).brandProbed
