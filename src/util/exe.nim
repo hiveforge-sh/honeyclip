@@ -45,6 +45,9 @@ const NoBrandFfmpegMsg* = "brand steps need ffmpeg-hc beside honeyclip " &
   "(run nimble make) or HONEYCLIP_BRAND_FFMPEG"
   ## Brand steps and `caption burn` fail with this when bundledFfmpegBin() is "".
 
+const BrandFfmpegName* = when defined(windows): "ffmpeg-hc.exe" else: "ffmpeg-hc"
+  ## The curated brand ffmpeg's file name on this OS.
+
 proc bundledFfmpegBin*(): string =
   ## The ffmpeg for brand steps and `caption burn` only (Phase 30, D-02):
   ## HONEYCLIP_BRAND_FFMPEG, then the curated ffmpeg-hc beside the honeyclip
@@ -53,12 +56,14 @@ proc bundledFfmpegBin*(): string =
   ## brand output never depends on whatever ffmpeg happens to be installed,
   ## and HONEYCLIP_FFMPEG is deliberately not honoured: it stays the override
   ## for every other command. "" when no ffmpeg-hc can be found.
+  ## Only this OS's file name is accepted (WR-02): a cross-built
+  ## ffmpeg-hc.exe beside a Linux honeyclip, or an extensionless ffmpeg-hc
+  ## on Windows, is never picked.
   let envBin = getEnv("HONEYCLIP_BRAND_FFMPEG")
   if envBin != "": return envBin
   let appDir = getAppDir()
   for dir in [appDir, appDir / "build" / "bin"]:
-    for name in ["ffmpeg-hc.exe", "ffmpeg-hc"]:
-      if fileExists(dir / name): return dir / name
+    if fileExists(dir / BrandFfmpegName): return dir / BrandFfmpegName
   ""
 
 proc ffprobeBin*(): string =

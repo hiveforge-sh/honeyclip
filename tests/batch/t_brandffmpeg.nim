@@ -5,6 +5,7 @@ import std/[unittest, os, strutils]
 import util/exe
 
 const HcName = when defined(windows): "ffmpeg-hc.exe" else: "ffmpeg-hc"
+const OtherHcName = when defined(windows): "ffmpeg-hc" else: "ffmpeg-hc.exe"
 const FfName = when defined(windows): "ffmpeg.exe" else: "ffmpeg"
 
 let appDir = getAppDir()
@@ -16,7 +17,7 @@ let pathDir = getTempDir() / "honeyclip t_brandffmpeg path"
 var savedBrand, savedFf, savedPath: string
 
 proc removeFakes() =
-  for p in [besidePath, buildBinPath]:
+  for p in [besidePath, buildBinPath, appDir / OtherHcName, buildBinDir / OtherHcName]:
     if fileExists(p): removeFile(p)
   if dirExists(appDir / "build"): removeDir(appDir / "build")
 
@@ -54,6 +55,19 @@ suite "bundledFfmpegBin (D-02)":
   test "beside the binary wins over build/bin (DLLs live beside the exe)":
     createDir(buildBinDir)
     writeFile(buildBinPath, "x")
+    writeFile(besidePath, "x")
+    check bundledFfmpegBin() == besidePath
+
+  test "only this OS's file name (WR-02)":
+    check BrandFfmpegName == HcName
+    # The other OS's binary (a cross-built .exe on Linux, an extensionless
+    # file on Windows) is never returned, beside the binary or in build/bin.
+    writeFile(appDir / OtherHcName, "x")
+    createDir(buildBinDir)
+    writeFile(buildBinDir / OtherHcName, "x")
+    check bundledFfmpegBin() == ""
+    writeFile(buildBinPath, "x")
+    check bundledFfmpegBin() == buildBinPath
     writeFile(besidePath, "x")
     check bundledFfmpegBin() == besidePath
 
