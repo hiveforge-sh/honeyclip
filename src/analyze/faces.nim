@@ -15,6 +15,10 @@ import ../log
 import ../util/dict
 import ../util/bar
 import ../facecache
+import ../tracking/types as tracktypes
+import ../tracking/tracker
+import ../tracking/reid_embed
+import ../tracking/embeddings
 
 # Import VideoProcessor type from motion module
 type
@@ -25,6 +29,10 @@ type
     videoIndex*: cint
 
 type
+  TrackMode* = enum
+    ## Face tracking mode inside faces() (D-02): off keeps the pre-phase result
+    tmOff = "off", tmIou = "iou", tmArcface = "arcface"
+
   FaceDetection* = object
     ## Face detection result with frame context and stability
     x*, y*: int
@@ -33,6 +41,8 @@ type
     angle*: int
     frameIndex*: int64      # Which frame this detection came from
     stable*: bool           # Whether consensus considers this face stable
+    trackId*: int = -1      # Track ID from the tracker (-1 = untracked)
+    reid*: bool             # Re-identified by appearance (ArcFace stage)
 
   FrameFaces* = object
     ## Face detections grouped per frame
@@ -517,8 +527,42 @@ type
     sceneThreshold*: float  # Scene change threshold (default 0.4)
     maxQueueFrames*: int    # Max decoded frames in memory (default 30)
     gpu*: GpuChoice         # Backend request (default auto); NOT in the cache key
+    track*: TrackMode       # Tracking mode (default tmOff)
+    arcfacePath*: string    # ArcFace model path (tmArcface only)
+    arcfaceId*: string      # Model identity for the cache key (tmArcface only)
+    cutScoreThreshold*: float  # Hard-cut threshold on the running max scd score
 
-proc toCacheArgs(params: FaceAnalysisParams, detectorId: string): string =
+  TrackingReport* = object
+    ## What tracking did in the last faces() call (D-03, D-06)
+    mode*: TrackMode
+    backend*: string            ## "cuda" | "coreml" | "cpu" | "" (no embedder)
+    recovered*, disabled*, fromCache*: bool
+    reason*: string
+    notices*: seq[string]
+    stats*: TrackStats
+    found*, reids*: int         ## confirmed tracks (D-06) and re-identifications
+    modelOpenSeconds*: float
+
+const DefaultCutScore* = 10.0
+  ## Placeholder, replaced by the measured value (lavfi.scd.score scale)
+
+var lastReport: TrackingReport
+
+proc lastTrackingStats*(): TrackingReport =
+  ## Report of the most recent faces() call (mode tmOff when tracking was off)
+  lastReport
+
+proc foldCutScore*(running: var float, frameScore: float, sampled: bool): float =
+  ## Decode-thread helper: keep the running maximum scene score over every
+  ## filtered frame; on a sampled frame return it and reset, else return 0.
+  if frameScore > running: running = frameScore
+  if sampled:
+    result = running
+    running = 0.0
+  else:
+    result = 0.0
+
+proc toCacheArgs*(params: FaceAnalysisParams, detectorId: string): string =
   ## Convert params to cache key string for proper invalidation
   ## Include ALL parameters that affect output
   ## The detector identity is included (different detectors give different
@@ -527,7 +571,15 @@ proc toCacheArgs(params: FaceAnalysisParams, detectorId: string): string =
   fmt"{params.stream},{params.targetHeight},{params.minConfidence}," &
   fmt"{params.consensusWindow},{params.consensusThreshold},{params.minFaceRatio}," &
   fmt"{params.baseFps},{params.maxFps},{params.sceneThreshold}," &
-  fmt"{params.maxQueueFrames},{detectorId}"
+  fmt"{params.maxQueueFrames},{detectorId}" &
+  (case params.track
+   of tmOff: ""
+   of tmIou:
+     ",track=iou:" & reidConfigTag(defaultReidConfig()) &
+       ":cut" & $params.cutScoreThreshold
+   of tmArcface:
+     ",track=arcface:" & params.arcfaceId & ":" &
+       reidConfigTag(defaultReidConfig()) & ":cut" & $params.cutScoreThreshold)
 
 proc toCachedFace(face: FaceDetection): CachedFace =
   ## Convert runtime face to cache format
@@ -538,7 +590,9 @@ proc toCachedFace(face: FaceDetection): CachedFace =
     height: face.height.uint16,
     confidence: face.confidence.float32,
     angle: face.angle.int16,
-    stable: face.stable
+    stable: face.stable,
+    trackId: clamp(face.trackId, -1, int16.high.int).int16,
+    reid: face.reid
   )
 
 proc toFaceDetection(cached: CachedFace, frameIndex: int64): FaceDetection =
@@ -551,7 +605,9 @@ proc toFaceDetection(cached: CachedFace, frameIndex: int64): FaceDetection =
     confidence: cached.confidence.float,
     angle: cached.angle.int,
     frameIndex: frameIndex,
-    stable: cached.stable
+    stable: cached.stable,
+    trackId: cached.trackId.int,
+    reid: cached.reid
   )
 
 proc toCacheEntries(frames: seq[FrameFaces]): seq[FaceCacheEntry] =
@@ -583,7 +639,9 @@ proc defaultFaceParams*(): FaceAnalysisParams =
     stream: 0, targetHeight: 480, minConfidence: 0.3,
     consensusWindow: 3, consensusThreshold: 0.6, minFaceRatio: 0.05,
     baseFps: 1.0, maxFps: 5.0, sceneThreshold: 0.4,
-    maxQueueFrames: 30, gpu: gcAuto)
+    maxQueueFrames: 30, gpu: gcAuto,
+    track: tmOff, arcfacePath: "", arcfaceId: "",
+    cutScoreThreshold: DefaultCutScore)
 
 proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
             params: FaceAnalysisParams = defaultFaceParams()): seq[FrameFaces] =

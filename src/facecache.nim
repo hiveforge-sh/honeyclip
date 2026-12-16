@@ -16,6 +16,8 @@ type
     confidence*: float32
     angle*: int16
     stable*: bool
+    trackId*: int16     # -1 = untracked (face cache v2)
+    reid*: bool         # re-identified by appearance (face cache v2)
 
   FaceCacheEntry* = object
     ## Face detections for a single frame
@@ -24,9 +26,9 @@ type
     faces*: seq[CachedFace]
 
 const
-  FACE_CACHE_VERSION = 1'u16  # Increment when binary format changes
+  FACE_CACHE_VERSION* = 2'u16  # Increment when binary format changes
 
-proc faceProcTag(path: string, tb: AVRational, args: string): string =
+proc faceProcTag*(path: string, tb: AVRational, args: string): string =
   ## Generate cache key for face detection results
   ## Same pattern as cache.nim procTag but with "faces" kind built-in
   let modTime = getLastModificationTime(path).toUnix().int
@@ -34,13 +36,14 @@ proc faceProcTag(path: string, tb: AVRational, args: string): string =
   let key = fmt"{name}{ext}:{modTime:x}:{tb}:{args}"
   return ($secureHash(key))[0..<16].toLowerAscii() & "faces"
 
-proc saveFaceCache(filename: string, data: seq[FaceCacheEntry]) =
+proc saveFaceCache*(filename: string, data: seq[FaceCacheEntry]) =
   ## Write face cache in binary format
   ##
   ## Format:
   ## - Header: version (uint16), frameCount (uint32)
   ## - Per frame: frameIndex (uint32), timestamp (float32), faceCount (uint16)
-  ## - Per face: x, y, width, height (uint16), confidence (float32), angle (int16), stable (uint8)
+  ## - Per face: x, y, width, height (uint16), confidence (float32), angle (int16), stable (uint8),
+  ##   trackId (int16), reid (uint8)   [v2]
 
   let fs = newFileStream(filename, fmWrite)
   if fs == nil:
@@ -66,8 +69,10 @@ proc saveFaceCache(filename: string, data: seq[FaceCacheEntry]) =
       fs.write(face.confidence)
       fs.write(face.angle)
       fs.write(if face.stable: 1'u8 else: 0'u8)
+      fs.write(face.trackId)
+      fs.write(if face.reid: 1'u8 else: 0'u8)
 
-proc loadFaceCache(filename: string): seq[FaceCacheEntry] =
+proc loadFaceCache*(filename: string): seq[FaceCacheEntry] =
   ## Read face cache from binary format
   let fs = newFileStream(filename, fmRead)
   if fs == nil:
@@ -101,6 +106,8 @@ proc loadFaceCache(filename: string): seq[FaceCacheEntry] =
       result[i].faces[j].angle = fs.readInt16()
       let stableFlag = fs.readUint8()
       result[i].faces[j].stable = stableFlag != 0
+      result[i].faces[j].trackId = fs.readInt16()
+      result[i].faces[j].reid = fs.readUint8() != 0
 
 proc readFaceCache*(path: string, tb: AVRational, args: string): Option[seq[FaceCacheEntry]] =
   ## Read face detection cache if it exists and is valid
