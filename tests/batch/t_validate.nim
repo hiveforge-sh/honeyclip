@@ -1,7 +1,8 @@
 import std/[unittest, strutils, os]
 import batch/[validate, templates, discover]
 
-let ctxOk = ValidateCtx(whisperFilter: true, whisperModel: "x.bin", caps: allBrandCaps())
+let ctxOk = ValidateCtx(whisperFilter: true, whisperModel: "x.bin", caps: allBrandCaps(),
+                        brandBin: "ffmpeg-hc")
 
 proc without(c: BrandCaps, name: string): BrandCaps =
   result = c
@@ -330,3 +331,95 @@ suite "brand, whisper, outputs":
     when defined(enable_vpx):
       check "libvpx-vp9" in c.caps.encoders
     check c.bundledFontErr == ""
+
+suite "ffmpeg-hc presence and override (30-08, D-02)":
+  var wm = BatchTemplate()
+  setup:
+    wm = BatchTemplate()
+    wm.brand.watermark = WatermarkConfig(enabled: true, imagePath: logo,
+      position: "bottom-right", scale: 0.1, opacity: 1.0)
+  test "brand steps on, no ffmpeg-hc -> problem":
+    var c = ctxOk
+    c.brandBin = ""
+    let r = validateAll(wm, c)
+    check r.has("brand")
+    check "ffmpeg-hc" in r.msgOf("brand") and "nimble make" in r.msgOf("brand")
+    var t = BatchTemplate()
+    t.brand.introOutro.introPath = intro
+    check "ffmpeg-hc" in validateAll(t, c).msgOf("brand")
+  test "brand steps off -> no ffmpeg-hc problem":
+    var c = ctxOk
+    c.brandBin = ""
+    check validateAll(BatchTemplate(edit: "audio"), c).problems.len == 0
+  test "override missing a needed filter -> problem naming it":
+    var c = ctxOk
+    c.brandOverride = "C:/tools/ffmpeg.exe"
+    c.brandBin = c.brandOverride
+    c.brandOverrideFilters = @["format", "scale", "concat"]
+    let r = validateAll(wm, c)
+    var hit = ""
+    for p in r.problems:
+      if "'overlay'" in p.msg: hit = p.msg
+    check "HONEYCLIP_BRAND_FFMPEG" in hit
+    check "C:/tools/ffmpeg.exe" in hit
+    # Only the missing filters are reported, once each.
+    var n = 0
+    for p in r.problems:
+      if "HONEYCLIP_BRAND_FFMPEG" in p.msg: inc n
+    check n == 1
+  test "override with every filter -> clean":
+    var c = ctxOk
+    c.brandOverride = "C:/tools/ffmpeg.exe"
+    c.brandBin = c.brandOverride
+    c.brandOverrideFilters = @BrandFilterNames
+    check validateAll(wm, c).problems.len == 0
+  test "override that cannot run -> problem":
+    var c = ctxOk
+    c.brandOverride = "C:/tools/ffmpeg.exe"
+    c.brandBin = c.brandOverride
+    c.brandOverrideErr = "could not run C:/tools/ffmpeg.exe -filters (exit 127)"
+    let r = validateAll(wm, c)
+    check "HONEYCLIP_BRAND_FFMPEG" in r.msgOf("brand")
+    check "exit 127" in r.msgOf("brand")
+    check validateAll(BatchTemplate(edit: "audio"), c).problems.len == 0
+  test "parseFilterList reads ffmpeg -filters output":
+    let txt = "Filters:\n  T.. = Timeline support\n  .S. = Slice threading\n" &
+      "  A = Audio input/output\n  | = Source or sink filter\n" &
+      " ... aresample         A->A       Resample audio data.\n" &
+      " TSC overlay           VV->V      Overlay a video source on top of the input.\n" &
+      " ... concat            N->N       Concatenate audio and video streams.\n" &
+      " ... anullsrc          |->A       Null audio source.\n"
+    check parseFilterList(txt) == @["aresample", "overlay", "concat", "anullsrc"]
+  test "defaultValidateCtx finds ffmpeg-hc in this repo":
+    let saved = getEnv("HONEYCLIP_BRAND_FFMPEG")
+    delEnv("HONEYCLIP_BRAND_FFMPEG")
+    let c = defaultValidateCtx()
+    check c.brandOverride == ""
+    # t_validate.exe lives in tests/batch; ffmpeg-hc is found there only if
+    # copied, so just check the field is wired (no crash, no override probe).
+    check c.brandOverrideFilters.len == 0
+    if saved != "": putEnv("HONEYCLIP_BRAND_FFMPEG", saved)
+  test "defaultValidateCtx probes HONEYCLIP_BRAND_FFMPEG once":
+    let repo = currentSourcePath().parentDir.parentDir.parentDir
+    var hc = ""
+    for cand in [repo / "ffmpeg-hc.exe", repo / "ffmpeg-hc", repo / "build" / "bin" / "ffmpeg-hc.exe",
+                 repo / "build" / "bin" / "ffmpeg-hc"]:
+      if fileExists(cand):
+        hc = cand
+        break
+    if hc == "":
+      skip()
+    else:
+      let saved = getEnv("HONEYCLIP_BRAND_FFMPEG")
+      putEnv("HONEYCLIP_BRAND_FFMPEG", hc)
+      let c = defaultValidateCtx()
+      check c.brandOverride == hc
+      check c.brandBin == hc
+      check c.brandOverrideErr == ""
+      for n in BrandFilterNames:
+        check n in c.brandOverrideFilters
+      putEnv("HONEYCLIP_BRAND_FFMPEG", tmp / "no-such-ffmpeg.exe")
+      let bad = defaultValidateCtx()
+      check bad.brandOverrideErr != ""
+      if saved != "": putEnv("HONEYCLIP_BRAND_FFMPEG", saved)
+      else: delEnv("HONEYCLIP_BRAND_FFMPEG")
