@@ -277,7 +277,7 @@ proc brandNeeds*(tmpl: BatchTemplate): seq[BrandNeed] =
     for f in JoinFilters: result.add ("brand.introOutro", "filter", f, "")
   if b.captionStyle.enabled:
     result.add ("brand.captionStyle", "filter", "ass", "")
-  let fmt = tmpl.outputFormat.strip().toLowerAscii()
+  let fmt = normContainer(tmpl.outputFormat)   # ".webm" is "webm" (IN-01)
   if fmt == "webm":
     result.add ("outputFormat", "encoder", "libvpx-vp9", ".webm")
     result.add ("outputFormat", "encoder", "libopus", ".webm")
@@ -434,7 +434,7 @@ proc checkOutputs*(files: seq[string], tmpl: BatchTemplate,
           result.add(("outputFormat", "brand steps cannot write '" & ext & "' files (" & f &
             "); set outputFormat to " & brandContainerList()))
       elif ext == ".webm" and not webmReported and
-          tmpl.outputFormat.strip().toLowerAscii() != "webm":
+          normContainer(tmpl.outputFormat) != "webm":
         # Inputs kept as .webm (no outputFormat) need VP9 and Opus, reported
         # once; an explicit outputFormat = webm is covered by brandNeeds.
         webmReported = true

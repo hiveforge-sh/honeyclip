@@ -27,7 +27,8 @@ proc nleExt*(kind: string): string =
 proc isNleKind*(fmt: string): bool =
   nleExt(fmt) != ""
 
-proc normContainer(fmt: string): string =
+proc normContainer*(fmt: string): string =
+  ## Lowercased container name with any leading dots removed (".webm" -> "webm").
   fmt.strip().toLowerAscii().strip(chars = {'.'}, trailing = false)
 
 proc isVideoContainer*(fmt: string): bool =

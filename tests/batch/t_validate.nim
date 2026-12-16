@@ -429,6 +429,23 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
     # Not probed: the in-process build is the judge.
     c.brandProbed = false
     check brandCaps(c).encoders == c.caps.encoders
+  test "outputFormat with a leading dot (IN-01)":
+    var t = wm
+    for f in [".webm", " .WEBM ", "webm"]:
+      t.outputFormat = f
+      var encs: seq[string]
+      for n in brandNeeds(t):
+        if n.kind == "encoder":
+          encs.add n.name
+          check n.ext == ".webm"
+      check encs == @["libvpx-vp9", "libopus"]
+    t.outputFormat = ".mp4"
+    for n in brandNeeds(t):
+      if n.kind == "encoder": check n.ext == ".mp4"
+    # A missing VP9 encoder is reported once, by brandNeeds, not again per file.
+    t.outputFormat = ".webm"
+    let caps = allBrandCaps().without("libvpx-vp9")
+    check checkOutputs(@[tmp / "a.webm"], t, tmp, tmp / "out", caps).len == 0
   test "parseCodecList reads ffmpeg -encoders / -decoders output":
     let txt = "Encoders:\n V..... = Video\n A..... = Audio\n .F.... = Frame-level multithreading\n" &
       " ------\n V....D libx264              libx264 H.264 (codec h264)\r\n" &
