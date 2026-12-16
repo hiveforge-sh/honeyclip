@@ -153,3 +153,16 @@ def compare(ref, new, kind) -> dict:
     return {"kind": kind, "ssim": s, "psnr": p, "frames_ref": fr, "frames_new": fn,
             "dframes": dframes, "ddur_v": ddur_v, "ddur_a": ddur_a,
             "ref": sr, "new": sn, "failures": failures}
+
+
+def _fmt(v, spec):
+    return "NA" if v is None else format(v, spec)
+
+
+def golden_line(scenario, m) -> str:
+    """One `GOLDEN <scenario> ssim=.. psnr=.. dframes=.. ddur_v=.. ddur_a=..`
+    line for compare() result `m` (printed by test_brand_golden for the
+    BRAND-06 record in CI logs)."""
+    return (f"GOLDEN {scenario} ssim={_fmt(m['ssim'], '.5f')} "
+            f"psnr={_fmt(m['psnr'], '.2f')} dframes={m['dframes']} "
+            f"ddur_v={m['ddur_v']:.4f} ddur_a={_fmt(m['ddur_a'], '.4f')}")
