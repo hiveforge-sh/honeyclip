@@ -128,8 +128,35 @@ suite "gating":
 suite "parseVramLine (GPU-05)":
   test "basic":
     check parseVramLine("19011, 23028") == (19011, 23028, true)
-  test "first line only":
-    check parseVramLine("19011, 23028\r\n8000, 12000\n") == (19011, 23028, true)
+  test "several GPUs: the smallest free VRAM wins (WR-07)":
+    check parseVramLine("19011, 23028\r\n8000, 12000\n") == (8000, 12000, true)
+    check parseVramLine("0, 3000, 8192\n1, 20000, 24576\n") == (3000, 8192, true)
+    check parseVramLine("0, 20000, 24576\r\n1, 3000, 8192\r\n2, 9000, 12288\r\n") ==
+      (3000, 8192, true)
+  test "index column":
+    check parseVramLine("0, 19011, 23028") == (19011, 23028, true)
+  test "pick selects a listed index, else smallest":
+    let csv = "0, 20000, 24576\n1, 3000, 8192\n"
+    check parseVramLine(csv, 0) == (20000, 24576, true)
+    check parseVramLine(csv, 1) == (3000, 8192, true)
+    check parseVramLine(csv, 7) == (3000, 8192, true)
+    check parseVramLine("20000, 24576\n3000, 8192\n", 0) == (20000, 24576, true)
+  test "one bad GPU line spoils the probe":
+    check not parseVramLine("0, 20000, 24576\n1, [N/A], [N/A]\n").ok
+    check not parseVramLine("0, 20000, 24576\n1, 2, 3, 4\n").ok
+    check not parseVramLine("-1, 20000, 24576").ok
+  test "selectedGpuIndex":
+    check selectedGpuIndex("1", "PCI_BUS_ID") == 1
+    check selectedGpuIndex(" 2,0 ", "pci_bus_id") == 2
+    check selectedGpuIndex("1", "") == -1            # FASTEST_FIRST: unknown
+    check selectedGpuIndex("1", "FASTEST_FIRST") == -1
+    check selectedGpuIndex("", "PCI_BUS_ID") == -1
+    check selectedGpuIndex("GPU-8c2f0e1a-1234", "PCI_BUS_ID") == -1
+    check selectedGpuIndex("-1", "PCI_BUS_ID") == -1
+    check vramFromProbe("0, 20000, 24576\n1, 3000, 8192\n", "",
+                        selectedGpuIndex("0", "PCI_BUS_ID")).v == (20000, 24576, true)
+    check vramFromProbe("0, 20000, 24576\n1, 3000, 8192\n", "",
+                        selectedGpuIndex("0", "")).v == (3000, 8192, true)
   test "bad":
     check not parseVramLine("").ok
     check not parseVramLine("[N/A], [N/A]").ok

@@ -2,7 +2,7 @@
 ## and gate (GPU-05), GPU-failure classification (GPU-06). Pure + atomics;
 ## never opens ORT or CUDA, the VRAM probe is nvidia-smi only.
 
-import std/[strutils, strformat, atomics]
+import std/[os, strutils, strformat, atomics]
 import ../ml/backend
 import ../util/exe
 import ./exec
@@ -136,26 +136,57 @@ proc gpuNoEffectWarning*(src: GpuSource, hasEngage, noFaces: bool): string =
 proc gpuIsGated*(choice: GpuChoice): bool =
   choice == gcCuda or (choice == gcAuto and platformAccelerator() == gcCuda)
 
-proc parseVramLine*(csv: string): VramInfo =
+proc selectedGpuIndex*(visible, order: string): int =
+  ## The nvidia-smi index of the card ORT's CUDA device 0 is, or -1 when it
+  ## cannot be known. nvidia-smi numbers GPUs in PCI bus order; CUDA does so
+  ## only with CUDA_DEVICE_ORDER=PCI_BUS_ID (its default is FASTEST_FIRST),
+  ## so CUDA_VISIBLE_DEVICES is trusted only then, and only when its first
+  ## entry is a plain index (not a GPU-/MIG- UUID) (WR-07).
+  if order.strip.toUpperAscii != "PCI_BUS_ID": return -1
+  let first = visible.split(',')[0].strip
+  if first.len == 0: return -1
+  try:
+    let n = parseInt(first)
+    result = if n >= 0: n else: -1
+  except ValueError:
+    result = -1
+
+proc parseVramLine*(csv: string, pick = -1): VramInfo =
+  ## nvidia-smi CSV, one GPU per line: "index, free, total" (or "free, total",
+  ## where the line number is the index). With several GPUs the result is
+  ## conservative: the GPU with the least free VRAM, unless `pick` names an
+  ## index that is listed (WR-07). Any malformed line makes the whole probe
+  ## not ok, so the conservative default applies.
+  var best: VramInfo = (0, 0, false)
+  var picked = false
+  var n = 0
   for raw in csv.split('\n'):
     let line = raw.strip(chars = {' ', '\r', '\t'})
     if line.len == 0: continue
     let f = line.split(',')
-    if f.len != 2: return (0, 0, false)
+    if f.len notin 2 .. 3: return (0, 0, false)
+    var idx, a, b: int
     try:
-      let a = parseInt(f[0].strip)
-      let b = parseInt(f[1].strip)
-      if a < 0 or b < 0: return (0, 0, false)
-      return (a, b, true)
+      idx = if f.len == 3: parseInt(f[0].strip) else: n
+      a = parseInt(f[^2].strip)
+      b = parseInt(f[^1].strip)
     except ValueError:
       return (0, 0, false)
-  (0, 0, false)
+    if idx < 0 or a < 0 or b < 0: return (0, 0, false)
+    inc n
+    if picked: continue
+    if pick >= 0 and idx == pick:
+      best = (a, b, true)
+      picked = true
+    elif not best.ok or a < best.freeMiB:
+      best = (a, b, true)
+  best
 
-proc vramFromProbe*(output: string, err: string): tuple[v: VramInfo, why: string] =
+proc vramFromProbe*(output: string, err: string, pick = -1): tuple[v: VramInfo, why: string] =
   ## `err` is runProbe's reason ("" on exit code 0). Any failure gives a
   ## not-ok VramInfo and the reason for the plan line (WR-05).
   if err.len > 0: return ((0, 0, false), err)
-  let v = parseVramLine(output)
+  let v = parseVramLine(output, pick)
   if not v.ok: return (v, "nvidia-smi output not understood")
   (v, "")
 
@@ -166,14 +197,16 @@ proc probeVramWhy*(timeoutMs = ProbeTimeoutMs): tuple[v: VramInfo, why: string] 
   let exe = findExeOnPath("nvidia-smi")
   if exe.len == 0: return ((0, 0, false), "nvidia-smi not found")
   try:
-    let r = runProbe(exe, @["--query-gpu=memory.free,memory.total",
+    let r = runProbe(exe, @["--query-gpu=index,memory.free,memory.total",
                             "--format=csv,noheader,nounits"], timeoutMs)
-    result = vramFromProbe(r.output, r.err)
+    result = vramFromProbe(r.output, r.err, selectedGpuIndex(
+      getEnv("CUDA_VISIBLE_DEVICES"), getEnv("CUDA_DEVICE_ORDER")))
   except CatchableError as e:
     result = ((0, 0, false), "nvidia-smi failed: " & e.msg)
 
 proc probeVram*(): VramInfo {.gcsafe.} =
-  ## First GPU only: appendCuda hardcodes device_id 0.
+  ## appendCuda uses CUDA device 0; which card that is is known only in the
+  ## cases selectedGpuIndex covers, otherwise the smallest free VRAM counts.
   probeVramWhy().v
 
 proc cudaSlotsFrom*(workers: int, vram: VramInfo, s: GpuSettings,
