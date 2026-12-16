@@ -195,7 +195,8 @@ suite "re-ID tracker: gating and counters":
     let r = t.step(@[box(100, 100), box(600, 100)], cut = true)
     check r[0].trackId == 0 and r[1].trackId == 1
     check not r[0].reid
-    check trackStats(t).emptyEmbeds == 4
+    # 2 at birth + 1 late (WR-04) attempt per track + 2 on the cut
+    check trackStats(t).emptyEmbeds == 6
     check trackStats(t).reidCount == 0
 
   test "per-sample embed cap counts the skipped faces":
@@ -218,6 +219,31 @@ suite "re-ID tracker: gating and counters":
     discard t2.step(@[box(100, 100, 100, 100, 0.3)])
     check trackStats(t2).skippedSmall == 1
     check trackStats(t2).embedCalls == 0
+
+  test "a track born without an embedding gets one late embed (WR-04)":
+    var t = newReidTracker(defaultReidConfig(), tableEmbed)
+    discard t.step(@[box(100, 100, 120, 120, 0.3)])   # born: low confidence
+    check trackStats(t).embedCalls == 0
+    check trackStats(t).skippedSmall == 1
+    for i in 0 ..< 6: discard t.step(@[box(100, 100, 120, 120, 0.9)])
+    let s = trackStats(t)
+    check s.embedCalls == 1                 # exactly one late embed
+    check s.noAppearanceEmbeds == 1
+    check s.skippedSmall == 1               # the late path is never "skipped"
+    check t.state.tracks[0].appearance.len == 512
+    t.empties(12)
+    check t.lost.len == 1                   # so it can enter the lost gallery
+    embByX[600] = embByX[100]
+    let r = t.step(@[box(600, 100)])
+    check r[0].trackId == 0
+    check r[0].reid
+
+  test "late embeds stay one per track and below the cap (WR-04)":
+    var t = newReidTracker(defaultReidConfig(), tableEmbed)
+    discard t.step(@[box(100, 100, 30, 30)])          # small: never eligible
+    for i in 0 ..< 5: discard t.step(@[box(100, 100, 30, 30)])
+    check trackStats(t).embedCalls == 0
+    check trackStats(t).noAppearanceEmbeds == 0
 
   test "ambiguous detections are embedded":
     var t = newReidTracker(defaultReidConfig(), tableEmbed)
@@ -340,7 +366,7 @@ suite "re-ID tracker: pure helpers":
     check c.galleryCap == 16
     check c.maxEmbedsPerSample == 4
     check reidConfigTag(c) ==
-      "r2:0.40:0.05:10:16:h3:a0.10:i0.50:u0.70:x5:e40/4/0.50:m0.15:raw"
+      "r3:0.40:0.05:10:16:h3:a0.10:i0.50:u0.70:x5:e40/4/0.50:m0.15:raw"
 
   test "every id-affecting config field changes the tag (WR-02)":
     let base = defaultReidConfig()

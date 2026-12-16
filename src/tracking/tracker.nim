@@ -25,7 +25,7 @@ type
 
   EmbedReason* = enum
     erNone = "none", erUnmatched = "unmatched", erAmbiguous = "ambiguous",
-    erCut = "cut"
+    erCut = "cut", erNoAppearance = "no-appearance"
 
   TrackResult* = tuple[trackId: int, reid: bool]
 
@@ -53,7 +53,7 @@ proc defaultReidConfig*(): ReidConfig =
              galleryCap: 16, exemplars: 5, minEmbedHeight: 40,
              maxEmbedsPerSample: 4, minEmbedConfidence: 0.5)
 
-const ReidAlgoVersion* = "r2"
+const ReidAlgoVersion* = "r3"
   ## Bump whenever update()'s matching, gating or re-ID counting changes in a
   ## way that the ReidConfig fields below do not capture (cache invalidation).
 
@@ -206,13 +206,29 @@ proc update*(t: var FaceTracker, dets: seq[FaceRect], view: BgrView,
   var reasons = newSeq[EmbedReason](nD)
   if embedOn:
     reasons = classifyDetections(ious, stage1, cut, cfg)
+    # WR-04: a track born from a face that was not embedded (small, low
+    # confidence, over the cap) gets ONE late embed the first time an
+    # unambiguous IoU match on it passes the size and confidence gates, so it
+    # can enter the lost gallery when retired. Never counted as skipped.
+    for d in 0 ..< nD:
+      if reasons[d] == erNone and stage1[d] >= 0:
+        let tr = t.state.tracks[stage1[d]]
+        if tr.appearance.len == 0 and not tr.lateEmbedTried and
+           dets[d].height >= cfg.minEmbedHeight and
+           dets[d].confidence >= cfg.minEmbedConfidence:
+          reasons[d] = erNoAppearance
 
   # Embed gating
   if embedOn and view.data != nil:
     var order: seq[int]
     for d in 0 ..< nD:
       if reasons[d] != erNone: order.add d
-    order.sort(proc (a, b: int): int = cmp(areaOf(dets[b]), areaOf(dets[a])))
+    # Late (no-appearance) embeds go last: they only use spare cap.
+    order.sort(proc (a, b: int): int =
+      let la = reasons[a] == erNoAppearance
+      let lb = reasons[b] == erNoAppearance
+      if la != lb: cmp(la, lb)
+      else: cmp(areaOf(dets[b]), areaOf(dets[a])))
     var calls = 0
     for d in order:
       if dets[d].height < cfg.minEmbedHeight or
@@ -220,7 +236,7 @@ proc update*(t: var FaceTracker, dets: seq[FaceRect], view: BgrView,
         inc t.stats.skippedSmall
         continue
       if calls >= cfg.maxEmbedsPerSample:
-        inc t.stats.capSkipped
+        if reasons[d] != erNoAppearance: inc t.stats.capSkipped
         continue
       inc calls
       inc t.stats.embedCalls
@@ -228,6 +244,9 @@ proc update*(t: var FaceTracker, dets: seq[FaceRect], view: BgrView,
       of erUnmatched: inc t.stats.unmatchedEmbeds
       of erAmbiguous: inc t.stats.ambiguousEmbeds
       of erCut: inc t.stats.cutEmbeds
+      of erNoAppearance:
+        inc t.stats.noAppearanceEmbeds
+        t.state.tracks[stage1[d]].lateEmbedTried = true
       of erNone: discard
       let t0 = getMonoTime()
       emb[d] = t.embed(view, dets[d])
@@ -320,7 +339,8 @@ proc update*(t: var FaceTracker, dets: seq[FaceRect], view: BgrView,
     t.state.tracks[ti].lastSample = t.sample
     let stage1Confident = stage1[d] == ti and reasons[d] != erAmbiguous and
                           ious[ti][d] >= cfg.updateIou
-    if emb[d].len > 0 and (confident[d] or stage1Confident):
+    let lateFirst = stage1[d] == ti and reasons[d] == erNoAppearance
+    if emb[d].len > 0 and (confident[d] or stage1Confident or lateFirst):
       t.state.tracks[ti].addExemplar(emb[d], cfg.exemplars)
     confirm(t, t.state.tracks[ti])
     result[d] = (trackId: t.state.tracks[ti].id, reid: reidFlag[d])

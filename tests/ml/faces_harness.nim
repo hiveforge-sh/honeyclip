@@ -137,6 +137,7 @@ proc main(): int =
     "samples": st.samples, "cutSamples": st.cutSamples,
     "embedCalls": st.embedCalls, "unmatchedEmbeds": st.unmatchedEmbeds,
     "ambiguousEmbeds": st.ambiguousEmbeds, "cutEmbeds": st.cutEmbeds,
+    "noAppearanceEmbeds": st.noAppearanceEmbeds,
     "skippedSmall": st.skippedSmall, "capSkipped": st.capSkipped,
     "emptyEmbeds": st.emptyEmbeds, "embedSeconds": st.embedSeconds,
     "tracksCreated": st.tracksCreated, "tracksConfirmed": st.tracksConfirmed,

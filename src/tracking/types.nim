@@ -21,6 +21,7 @@ type
     hits*: int                  # Total detection matches
     lastSample*: int            # Sample index of the last match
     confirmed*: bool            # Reached minHits
+    lateEmbedTried*: bool       # Had its one late (no-appearance) embed attempt
 
   TrackedFace* = object
     ## Face detection with tracking context
@@ -53,6 +54,7 @@ type
     ## Counters reported by the re-ID tracker (D-06, TRACK-04, TRACK-06)
     samples*, cutSamples*: int
     embedCalls*, unmatchedEmbeds*, ambiguousEmbeds*, cutEmbeds*: int
+    noAppearanceEmbeds*: int    # late embeds for tracks born without one
     skippedSmall*, capSkipped*, emptyEmbeds*: int
     embedSeconds*: float
     tracksCreated*, tracksConfirmed*, reidCount*: int
