@@ -202,7 +202,11 @@ proc main*(cArgs: seq[string]) =
       targets = if args.postTo.len > 0: args.postTo.mapIt($it) else: tmpl.post.to
     echo formatPlan(files, tmpl, inputRoot, outputDir, targets)
     if tmpl.engage.strip() != "" and not tmpl.noFaces:
-      let workers = effectiveWorkers(args.jobs, files.len)
+      let isDone = proc (p: string): bool =
+        fileExists(plannedOutput(p, inputRoot, outputDir, tmpl.outputSuffix,
+                                 tmpl.outputFormat))
+      let workers = effectiveWorkers(args.jobs, plannedPendingCount(files,
+        args.inputPath, absolutePath(args.templatePath), args.resume, isDone))
       let cap = if gpuIsGated(gr.s.choice): computeCudaSlots(workers, gr.s)
                 else: (slots: 0, why: "")
       echo formatGpuPlan(gr.s, cap.slots, workers, cap.why)

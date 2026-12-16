@@ -319,6 +319,31 @@ suite "runBatch":
       check rep3.results.len == 0
       check not fileExists(root / "x_e_e.mp4")
 
+suite "--check worker sizing (IN-02)":
+  test "plannedPendingCount follows the checkpoint like runBatch":
+    let root = freshDir("hc pending count")
+    defer: removeDir(root)
+    let inD = root / "in"
+    createDir(inD)
+    let files = @[inD / "a.mp4", inD / "b.mp4", inD / "c.mp4"]
+    for f in files: writeFile(f, "x")
+    let tp = root / "t.toml"
+    let always = proc (p: string): bool = true
+    check plannedPendingCount(files, inD, tp, false, always) == 3
+    check plannedPendingCount(files, inD, tp, true, always) == 3  # no checkpoint
+    var st = newCheckpoint(tp, inD, files.len)
+    st.markCompleted(files[0])
+    st.markCompleted(files[1])
+    st.saveCheckpoint(checkpointPath(inD))
+    defer: removeFile(checkpointPath(inD))
+    check plannedPendingCount(files, inD, tp, true, always) == 1
+    check plannedPendingCount(files, inD, tp, false, always) == 3
+    # a completed file whose output is gone is processed again
+    let never = proc (p: string): bool = false
+    check plannedPendingCount(files, inD, tp, true, never) == 3
+    # a checkpoint for another template is ignored, as in runBatch
+    check plannedPendingCount(files, inD, root / "other.toml", true, always) == 3
+
 suite "gpu counters (WR-04)":
   test "tallyGpu keeps closed, overflow and failed retries apart":
     var rep = BatchReport(results: @[

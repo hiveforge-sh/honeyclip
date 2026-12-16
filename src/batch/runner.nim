@@ -67,6 +67,17 @@ proc effectiveWorkers*(jobs, pending: int): int =
   let w = if jobs <= 0: cpuinfo.countProcessors() else: jobs
   max(1, min(w, min(pending, ThreadPoolSize)))
 
+proc plannedPendingCount*(files: seq[string], inputPath, templatePath: string,
+                          resume: bool, isDone: proc(p: string): bool): int =
+  ## How many files runBatch would process: all of them, or with --resume and
+  ## a usable checkpoint the ones it still has to do. `--check` sizes its
+  ## worker count from this, like the real run (IN-02).
+  if not resume: return files.len
+  var st: CheckpointState
+  if not tryLoadCheckpoint(checkpointPath(inputPath), st): return files.len
+  if st.checkpointMismatch(templatePath, inputPath).len > 0: return files.len
+  st.pendingFiles(files, isDone).len
+
 proc engageOptionsMatch*(p: string, tmpl: BatchTemplate): bool =
   ## True when the JSON at `p` records (in "analysis") the same noFaces /
   ## noTranscript the template asks for. Files without that record (older
