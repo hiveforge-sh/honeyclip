@@ -175,6 +175,7 @@ proc openFaceDetectorWith*(req: GpuChoice, probes: Probes,
                          e.msg & "); using CPU"
       result.decision.backend = CPU
       result.decision.fellBack = true
+      result.decision.recovered = true
       result.decision.reason = accelLabel(backendUsed) & " session failed: " & e.msg
       try:
         result.yunet = newSession(m.path, CPU)
@@ -215,6 +216,7 @@ proc recoverFromFailure*(d: var FaceDetector, req: GpuChoice, why: string,
     d.decision.fellBack = true
     var reopened = false
     if was != CPU:
+      d.decision.recovered = true
       d.notices.add accelLabel(was) & " inference failed (" & why &
                     "); retrying on CPU"
       try:

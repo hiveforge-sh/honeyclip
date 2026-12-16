@@ -76,6 +76,7 @@ suite "backend resolution":
       check d.backend == CPU
       check d.useOnnx
       check d.fellBack
+      check not d.recovered  # never usable, not an in-process recovery (WR-01)
       check "cudnn64_9.dll missing" in d.reason
       check "[gpu] backend: cpu (CUDA unavailable: cudnn64_9.dll missing)" in decisionLogLine(d)
 
@@ -103,6 +104,7 @@ suite "backend resolution":
       let d = resolveBackend(gcAuto, mk("not found", "", "", co, cu, cm))
       check not d.useOnnx
       check d.fellBack
+      check not d.recovered
       check "not found" in d.reason
       check "ONNX Runtime unavailable: not found" in decisionLogLine(d)
 

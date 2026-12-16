@@ -50,6 +50,8 @@ else:
       check d.kind == dkYuNet
       check d.decision.backend == CPU
       check "CUDA unavailable: no cuDNN" in d.logLines[0]
+      check d.decision.fellBack
+      check not d.decision.recovered  # CUDA never usable is not a recovery (WR-01)
 
     test "auto and cpu give identical results (SC-2)":
       var a = openFaceDetectorWith(gcAuto, cudaFails("none"), ensureOk)
@@ -67,6 +69,7 @@ else:
         if "not found" in n and "libfacedetection" in n: found = true
       check found
       check d.detectorId == (if libfdKind == dkLibfd: "libfd-v3" else: "none")
+      check not d.decision.recovered
 
     test "model download failure falls back with the reason":
       let d = openFaceDetectorWith(gcCpu, okP(), ensureBad)
@@ -75,6 +78,7 @@ else:
       for n in d.notices:
         if "download failed" in n: found = true
       check found
+      check not d.decision.recovered
 
     test "explicit cuda with model failure raises":
       expect BackendUnavailable:
@@ -132,6 +136,7 @@ else:
         check d.kind == dkYuNet
         check d.decision.backend == CPU
         check d.decision.fellBack
+        check d.decision.recovered  # CUDA was tried in-process and failed (WR-01)
         check d.detectorId == "yunet-2026may-s0.6-n0.3"
         var found = false
         for n in d.notices:
@@ -217,10 +222,12 @@ else:
         var d = openFaceDetectorWith(gcAuto, okP(), ensureOk, fakeAccel)
         check d.kind == dkYuNet
         check d.decision.backend == CUDA
+        check not d.decision.recovered
         check recoverFromFailure(d, gcAuto, "CUDA out of memory", fakeAccel)
         check d.kind == dkYuNet
         check d.decision.backend == CPU
         check d.decision.fellBack
+        check d.decision.recovered
         check d.detectorId == "yunet-2026may-s0.6-n0.3"
         var found = false
         for n in d.notices:

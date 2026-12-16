@@ -174,14 +174,28 @@ class GpuRetryTests(_Base):
                       "face detection on CPU", o)
         self.assertTrue((self.out / "testsrc_e.mp4").exists(), self.msg(r))
 
-    def test_auto_fallback_counted(self):
+    def test_auto_without_cuda_not_counted(self):
+        # WR-01: CUDA that was never usable (here: no ONNX Runtime) is not an
+        # in-process recovery. No [gpu-fallback] marker, no "recovered" count.
         binary = self.nort_binary()
         copy_testsrc("testsrc.mp4", self.inp)
         r = self.batch_with(binary, self.tpl(ENGAGE_TPL), "--gpu", "auto",
                             "--gpu-workers", "1")
         self.ok(r)
-        self.assertIn("1 recovered in-process", r.stdout, self.msg(r))
-        self.assertNotIn("retrying on CPU", r.stdout)
+        o = self.both(r)
+        self.assertNotIn("[gpu-fallback]", o, self.msg(r))
+        self.assertNotIn("recovered in-process", o, self.msg(r))
+        self.assertNotIn("fell back to CPU", o, self.msg(r))
+        self.assertNotIn("retrying on CPU", o)
+        self.assertTrue((self.out / "testsrc_e.mp4").exists(), self.msg(r))
+
+    def test_standalone_auto_without_cuda_no_marker(self):
+        binary = self.nort_binary()
+        copy_testsrc("testsrc.mp4", self.inp)
+        r = self.run_bin(binary, "engage", self.inp / "testsrc.mp4",
+                         "--no-transcript", "-o", self.tmp / "x.json")
+        self.ok(r)
+        self.assertNotIn("[gpu-fallback]", self.both(r), self.msg(r))
 
     def test_non_gpu_failure_not_retried(self):
         binary = self.nort_binary()

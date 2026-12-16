@@ -41,6 +41,11 @@ type
     useOnnx*: bool
     reason*: string
     fellBack*: bool
+    recovered*: bool
+      ## True only when an accelerator (CUDA/CoreML) was actually tried in this
+      ## process and failed, and detection continued on CPU (D-06). "CUDA was
+      ## never usable" (no GPU, no ONNX Runtime, failing probe) is not a
+      ## recovery: fellBack is set then, recovered is not.
 
   BackendUnavailable* = object of CatchableError
 

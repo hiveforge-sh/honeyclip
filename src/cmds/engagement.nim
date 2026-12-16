@@ -313,9 +313,11 @@ Options:
                                   params, patterns, not noFaces, gpu = gpu)
   except Exception as e:
     error &"Failed to analyze engagement: {e.msg}"
-  if not noFaces and gpu != gcCpu and lastBackendDecision().fellBack:
+  if not noFaces and gpu != gcCpu and lastBackendDecision().recovered:
     # Direct stderr write: log.warning/info are hidden by -q, which batch
-    # always passes (D-06).
+    # always passes (D-06). Only a real in-process recovery (CUDA/CoreML was
+    # tried and failed) is marked; a machine where CUDA was never usable is
+    # not (WR-01).
     try:
       stderr.writeLine GpuFallbackMarker & " face detection fell back to CPU: " &
         lastBackendDecision().reason
