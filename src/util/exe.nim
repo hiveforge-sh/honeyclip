@@ -41,6 +41,22 @@ proc ffmpegBin*(): string =
   result = besideApp("ffmpeg")
   if result == "": result = findExeOnPath("ffmpeg")
 
+proc bundledFfmpegBin*(): string =
+  ## The ffmpeg for brand steps and `caption burn` only (Phase 30, D-02):
+  ## HONEYCLIP_BRAND_FFMPEG, then the curated ffmpeg-hc beside the honeyclip
+  ## binary, then under its build/bin. Beside the binary comes first because
+  ## the MinGW DLLs ffmpeg-hc needs live there. There is no PATH fallback, so
+  ## brand output never depends on whatever ffmpeg happens to be installed,
+  ## and HONEYCLIP_FFMPEG is deliberately not honoured: it stays the override
+  ## for every other command. "" when no ffmpeg-hc can be found.
+  let envBin = getEnv("HONEYCLIP_BRAND_FFMPEG")
+  if envBin != "": return envBin
+  let appDir = getAppDir()
+  for dir in [appDir, appDir / "build" / "bin"]:
+    for name in ["ffmpeg-hc.exe", "ffmpeg-hc"]:
+      if fileExists(dir / name): return dir / name
+  ""
+
 proc ffprobeBin*(): string =
   ## The ffprobe that belongs to ffmpegBin() when one sits beside it, then
   ## the same lookup order as ffmpegBin. "" when none can be found.
