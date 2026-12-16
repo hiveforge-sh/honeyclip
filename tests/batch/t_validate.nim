@@ -388,8 +388,9 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
       " ... aresample         A->A       Resample audio data.\n" &
       " TSC overlay           VV->V      Overlay a video source on top of the input.\n" &
       " ... concat            N->N       Concatenate audio and video streams.\n" &
-      " ... anullsrc          |->A       Null audio source.\n"
-    check parseFilterList(txt) == @["aresample", "overlay", "concat", "anullsrc"]
+      " ... anullsrc          |->A       Null audio source.\n" &
+      " TS fps                V->V       Force constant framerate.\r\n"
+    check parseFilterList(txt) == @["aresample", "overlay", "concat", "anullsrc", "fps"]
   test "defaultValidateCtx finds ffmpeg-hc in this repo":
     let saved = getEnv("HONEYCLIP_BRAND_FFMPEG")
     delEnv("HONEYCLIP_BRAND_FFMPEG")

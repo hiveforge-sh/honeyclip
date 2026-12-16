@@ -13,6 +13,8 @@ import ../brand/styles
 import ../render/fontname
 import ../render/bundledfont
 import ../util/videocodec
+import ../util/exe
+import ./exec
 import ./templates
 import ./discover
 
@@ -34,6 +36,10 @@ type
     whisperModel*: string
     caps*: BrandCaps         ## probeBrandCaps() (BRAND-07)
     bundledFontErr*: string  ## bundledFontPath().err; "" when the font is usable (D-04)
+    brandBin*: string        ## bundledFfmpegBin(); "" when no ffmpeg-hc is found (D-02)
+    brandOverride*: string   ## HONEYCLIP_BRAND_FFMPEG; "" when unset
+    brandOverrideFilters*: seq[string]  ## filters the override lists (`-filters`)
+    brandOverrideErr*: string  ## why the override could not be probed; "" when it ran
 
   ValidationReport* = object
     problems*: seq[Problem]
@@ -80,10 +86,39 @@ proc has(c: BrandCaps, kind, name: string): bool =
   of "decoder": name in c.decoders
   else: name in c.encoders
 
+proc parseFilterList*(output: string): seq[string] =
+  ## Filter names from `ffmpeg -filters`: rows look like
+  ## " TSC overlay   VV->V   description" (FFmpeg 8 prints two flag columns,
+  ## " TS overlay ..."). Legend lines have no "->".
+  for line in output.splitLines():
+    let f = line.splitWhitespace()
+    if f.len >= 3 and f[0].len in 2..3 and "->" in f[2]:
+      var flags = true
+      for ch in f[0]:
+        if ch notin {'T', 'S', 'C', '.'}: flags = false
+      if flags: result.add f[1]
+
+const OverrideProbeTimeoutMs = 15_000
+
 proc defaultValidateCtx*(): ValidateCtx =
-  ValidateCtx(whisperFilter: avfilter_get_by_name("whisper") != nil,
+  result = ValidateCtx(whisperFilter: avfilter_get_by_name("whisper") != nil,
               whisperModel: findWhisperModel(), caps: probeBrandCaps(),
-              bundledFontErr: bundledFontPath().err)
+              bundledFontErr: bundledFontPath().err,
+              brandBin: bundledFfmpegBin(),
+              brandOverride: getEnv("HONEYCLIP_BRAND_FFMPEG"))
+  # The in-process caps describe the ffmpeg-hc built from this tree. A
+  # user-named override may be any ffmpeg, so ask it once which filters it
+  # has (argv list, no shell, short timeout; T-30-16).
+  if result.brandOverride != "":
+    let (output, code) = runCaptured(result.brandOverride, @["-hide_banner", "-filters"],
+                                     timeoutMs = OverrideProbeTimeoutMs)
+    if code != 0:
+      result.brandOverrideErr = "could not run " & result.brandOverride &
+        " -filters (exit " & $code & ")"
+    else:
+      result.brandOverrideFilters = parseFilterList(output)
+      if result.brandOverrideFilters.len == 0:
+        result.brandOverrideErr = result.brandOverride & " -filters listed no filters"
 
 proc needsWhisper*(tmpl: BatchTemplate): bool =
   tmpl.brand.captionStyle.enabled or
@@ -276,6 +311,22 @@ proc validateBrand(tmpl: BatchTemplate, ctx: ValidateCtx, r: var ValidationRepor
       if not ctx.caps.has(n.kind, n.name) and key notin reported:
         reported.add key
         r.problems.add((n.field, needMessage(n)))
+    # The brand passes run through ffmpeg-hc (D-02): report a missing binary
+    # before any file is edited, not once per file.
+    if hasBrandSteps(b):
+      if ctx.brandBin == "":
+        r.problems.add(("brand", NoBrandFfmpegMsg))
+      elif ctx.brandOverride != "":
+        if ctx.brandOverrideErr != "":
+          r.problems.add(("brand", "HONEYCLIP_BRAND_FFMPEG: " & ctx.brandOverrideErr))
+        else:
+          var seen: seq[string]
+          for n in brandNeeds(tmpl):
+            if n.kind == "filter" and n.name notin seen:
+              seen.add n.name
+              if n.name notin ctx.brandOverrideFilters:
+                r.problems.add((n.field, "HONEYCLIP_BRAND_FFMPEG (" & ctx.brandOverride &
+                  ") lacks the '" & n.name & "' filter"))
   if c.enabled and c.fontPath == "" and ctx.bundledFontErr != "":
     r.problems.add(("brand.captionStyle.fontPath", ctx.bundledFontErr))
 
