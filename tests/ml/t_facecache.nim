@@ -1,5 +1,10 @@
-import std/[unittest, os, strutils, options]
+import std/[unittest, os, strutils, options, json]
 import ../../src/ffmpeg
+import ../../src/av
+import ../../src/ml/backend
+import ../../src/util/bar
+import ../../src/log
+import ../../src/tracking/types
 import ../../src/facecache
 import ../../src/analyze/faces
 import ../../src/tracking/tracker
@@ -119,3 +124,88 @@ suite "foldCutScore":
   test "a sampled frame's own score counts":
     var run = 0.0
     check foldCutScore(run, 7.0, true) == 7.0
+
+const media = "build/test-media/"
+
+proc runFaces(clip: string, track: TrackMode): seq[FrameFaces] =
+  ## faces() on a temp copy of a build/test-media clip (cache stays in the temp dir)
+  if getEnv("HONEYCLIP_ORT_DIR").len == 0:
+    putEnv("HONEYCLIP_ORT_DIR", absolutePath("build/lib/ort"))
+  var p = defaultFaceParams()
+  p.gpu = gcCpu
+  p.track = track
+  let dir = getTempDir() / ("hc-faces-int-" & $getCurrentProcessId())
+  createDir(dir)
+  let work = dir / extractFilename(clip)
+  if not fileExists(work): copyFile(clip, work)
+  var container = av.open(work)
+  defer: container.close()
+  var b = initBar(BarType.none)
+  faces(b, container, work, container.analysisRate(), p)
+
+suite "faces() tracking (needs build/test-media)":
+  let one = media & "face720_10s.mp4"
+  let two = media & "face2speakers_28s.mp4"
+  defer: removeDir(getTempDir() / ("hc-faces-int-" & $getCurrentProcessId()))
+
+  test "single face: one track, none from cache, no embeds":
+    if not fileExists(one):
+      echo "SKIP: " & one & " missing"
+    else:
+      let res = runFaces(one, tmIou)
+      let rep = lastTrackingStats()
+      check rep.mode == tmIou
+      check not rep.fromCache
+      check rep.found == 1
+      check rep.stats.embedCalls == 0
+      var ids: seq[int]
+      for f in res:
+        for d in f.faces:
+          check d.trackId >= 0
+          if d.trackId notin ids: ids.add d.trackId
+      check ids.len == 1
+      let again = runFaces(one, tmIou)
+      let rep2 = lastTrackingStats()
+      check rep2.fromCache
+      check rep2.found == 1
+      check again.len == res.len
+
+  test "two speakers: exactly the three hard cuts are flagged":
+    if not fileExists(two):
+      echo "SKIP: " & two & " missing"
+    else:
+      let truth = parseFile(media & "face2speakers_28s.json")
+      discard runFaces(two, tmIou)
+      let rep = lastTrackingStats()
+      check rep.stats.cutSamples == truth["cuts"].len
+      check rep.stats.cutSamples == 3
+
+  test "tracking off leaves every trackId at -1":
+    if not fileExists(two):
+      echo "SKIP: " & two & " missing"
+    else:
+      let res = runFaces(two, tmOff)
+      check lastTrackingStats().mode == tmOff
+      for f in res:
+        for d in f.faces:
+          check d.trackId == -1
+
+suite "native cut score":
+  proc solid(v: uint8, w = 128, h = 72): seq[uint8] =
+    result = newSeq[uint8](w * h * 3)
+    for i in 0 ..< result.len: result[i] = v
+
+  test "identical frames score 0, a hard cut scores high, a sustained step scores low":
+    var a, b, c: Thumb
+    var frameA = solid(30)
+    var frameB = solid(220)
+    sampleThumb(addr frameA[0], 128 * 3, 128, 72, a)
+    sampleThumb(addr frameB[0], 128 * 3, 128, 72, b)
+    sampleThumb(addr frameB[0], 128 * 3, 128, 72, c)
+    var prevM = 0.0
+    check cutFrameScore(a, a, false, prevM) == 0.0
+    check cutFrameScore(a, a, true, prevM) == 0.0
+    let cut = cutFrameScore(b, a, true, prevM)
+    check cut > 50.0
+    # the next frame is identical to the new shot: mafd drops back, score = 0
+    check cutFrameScore(c, b, true, prevM) == 0.0

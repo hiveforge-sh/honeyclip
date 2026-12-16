@@ -152,7 +152,9 @@ proc update*(t: var FaceTracker, dets: seq[FaceRect], view: BgrView,
   let nD = dets.len
   inc t.sample
   inc t.stats.samples
-  if cut: inc t.stats.cutSamples
+  # cutSamples counts every flagged cut sample, also IoU-only (where the cut
+  # does not change matching), so the cut signal itself stays measurable.
+  if isCut: inc t.stats.cutSamples
 
   while t.kalmanFilters.len < t.state.tracks.len:
     t.kalmanFilters.add(newKalmanFilter(t.state.tracks[t.kalmanFilters.len].bbox))

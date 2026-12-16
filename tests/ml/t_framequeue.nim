@@ -23,7 +23,7 @@ proc producer(a: ProdArgs) {.thread.} =
       return
     let p = cast[ptr UncheckedArray[uint8]](slotData(a.q, idx))
     p[0] = uint8(n and 0xFF)
-    setSlotMeta(a.q, idx, float64(n) * 0.5, float(n))
+    setSlotMeta(a.q, idx, float64(n) * 0.5, float(n), float(n) * 2.0)
     push(a.q, idx)
     inc n
     if a.progress != nil:
@@ -56,6 +56,7 @@ suite "FrameQueue":
       check cast[ptr UncheckedArray[uint8]](slotData(q, idx))[0] == uint8(got and 0xFF)
       check slotTimestamp(q, idx) == float64(got) * 0.5
       check slotSceneScore(q, idx) == float(got)
+      check slotCutScore(q, idx) == float(got) * 2.0
       inc got
       release(q, idx)
       sleep(1)
@@ -113,4 +114,13 @@ suite "FrameQueue":
     let line = memoryEstimateLine(q)
     check "queue bound 30 frames of 853x480" in line
     check "~35.1 MiB" in line
+    freeFrameQueue(q)
+
+  test "cut score defaults to 0 when setSlotMeta omits it":
+    let q = newFrameQueue(2, 8, 8, 3)
+    let idx = acquireBlocking(q)
+    setSlotMeta(q, idx, 1.0, 0.3)
+    check slotCutScore(q, idx) == 0.0
+    check slotSceneScore(q, idx) == 0.3
+    release(q, idx)
     freeFrameQueue(q)

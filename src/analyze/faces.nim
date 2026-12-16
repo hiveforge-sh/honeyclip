@@ -389,6 +389,51 @@ proc buildFacesGraph(processor: VideoProcessor, sampler: AdaptiveSampler,
   let filter = filterParts.join(",")
   createFilterGraph(processor.tb, pixFmtName, processor.codecCtx, filter)
 
+proc foldCutScore*(running: var float, frameScore: float, sampled: bool): float =
+  ## Decode-thread helper: keep the running maximum scene score over every
+  ## filtered frame; on a sampled frame return it and reset, else return 0.
+  if frameScore > running: running = frameScore
+  if sampled:
+    result = running
+    running = 0.0
+  else:
+    result = 0.0
+
+const
+  ThumbW* = 64
+  ThumbH* = 36
+
+type
+  Thumb* = array[ThumbW * ThumbH, uint8]
+
+proc sampleThumb*(data: ptr uint8, stride, w, h: int, outBuf: var Thumb) =
+  ## Point-sample a packed BGR24 frame onto a 64x36 luma grid (cheap: ~2300
+  ## reads per frame). Pure; used by the decode thread for the cut score.
+  let px = cast[ptr UncheckedArray[uint8]](data)
+  for ty in 0 ..< ThumbH:
+    let y = min(h - 1, (ty * h) div ThumbH + h div (2 * ThumbH))
+    for tx in 0 ..< ThumbW:
+      let x = min(w - 1, (tx * w) div ThumbW + w div (2 * ThumbW))
+      let o = y * stride + x * 3
+      outBuf[ty * ThumbW + tx] =
+        uint8((int(px[o]) + 2 * int(px[o + 1]) + int(px[o + 2])) shr 2)
+
+proc cutFrameScore*(cur, prev: Thumb, havePrev: bool, prevMafd: var float): float =
+  ## scdet-compatible 0..100 scene-change score computed natively: the mean
+  ## absolute frame difference (MAFD) as a percentage, and
+  ## score = min(mafd, |mafd - previous mafd|), so a sustained difference
+  ## (motion, a fade) scores low and a one-frame jump (a hard cut) scores high.
+  ## Needed because the shipped FFmpeg build has no scdet filter.
+  if not havePrev:
+    prevMafd = 0.0
+    return 0.0
+  var sum = 0
+  for i in 0 ..< cur.len:
+    sum += abs(int(cur[i]) - int(prev[i]))
+  let mafd = sum.float / cur.len.float * 100.0 / 255.0
+  result = min(mafd, abs(mafd - prevMafd))
+  prevMafd = mafd
+
 type
   DecodeCtx = object
     ## Plain values only: handed to the decode thread by pointer.
@@ -399,6 +444,10 @@ type
     sinkTb: AVRational
     sampler: AdaptiveSampler
     q: ptr FrameQueue
+    cutRun: float  # running max cut score since the previous sampled frame
+    thumb, prevThumb: Thumb
+    havePrev: bool
+    prevMafd: float
 
 proc pushFiltered(ctx: ptr DecodeCtx, filteredFrame: ptr AVFrame): bool =
   ## Sample + copy one filtered frame into a pool slot. false => stop decoding.
@@ -414,7 +463,19 @@ proc pushFiltered(ctx: ptr DecodeCtx, filteredFrame: ptr AVFrame): bool =
       except ValueError:
         sceneScore = 0.0
 
-  if ctx.sampler.shouldSampleFrame(timestamp):
+  # The cut score is computed natively (the shipped FFmpeg has no scdet). The
+  # running max covers EVERY filtered frame, so a cut between two samples
+  # lands in the next sample's score.
+  let sampled = ctx.sampler.shouldSampleFrame(timestamp)
+  var frameCut = 0.0
+  if filteredFrame.data[0] != nil and filteredFrame.width > 0 and filteredFrame.height > 0:
+    sampleThumb(cast[ptr uint8](filteredFrame.data[0]), filteredFrame.linesize[0].int,
+                filteredFrame.width.int, filteredFrame.height.int, ctx.thumb)
+    frameCut = cutFrameScore(ctx.thumb, ctx.prevThumb, ctx.havePrev, ctx.prevMafd)
+    ctx.prevThumb = ctx.thumb
+    ctx.havePrev = true
+  let cut = foldCutScore(ctx.cutRun, frameCut, sampled)
+  if sampled:
     let q = ctx.q
     let w = frameWidth(q)
     let h = frameHeight(q)
@@ -431,7 +492,7 @@ proc pushFiltered(ctx: ptr DecodeCtx, filteredFrame: ptr AVFrame): bool =
     let dstStride = slotStride(q)
     for row in 0 ..< h:
       copyMem(addr dst[row * dstStride], addr srcData[row * srcStride], w * 3)
-    setSlotMeta(q, idx, timestamp, sceneScore)
+    setSlotMeta(q, idx, timestamp, sceneScore, cut)
     push(q, idx)
   return true
 
@@ -543,24 +604,18 @@ type
     found*, reids*: int         ## confirmed tracks (D-06) and re-identifications
     modelOpenSeconds*: float
 
-const DefaultCutScore* = 10.0
-  ## Placeholder, replaced by the measured value (lavfi.scd.score scale)
+const DefaultCutScore* = 10.5
+  ## Hard-cut threshold on the running max cut score (scale 0..100, an
+  ## scdet-style min(mafd, |mafd - prev mafd|) computed natively in the decode
+  ## thread). Measured on face2speakers_28s.mp4: hard cuts 15.3 / 19.8 / 20.3,
+  ## largest non-cut (a face reappearing) 7.4, everything else <= 0.8; 10.5 is
+  ## the rounded geometric midpoint of 7.4 and 15.3.
 
 var lastReport: TrackingReport
 
 proc lastTrackingStats*(): TrackingReport =
   ## Report of the most recent faces() call (mode tmOff when tracking was off)
   lastReport
-
-proc foldCutScore*(running: var float, frameScore: float, sampled: bool): float =
-  ## Decode-thread helper: keep the running maximum scene score over every
-  ## filtered frame; on a sampled frame return it and reset, else return 0.
-  if frameScore > running: running = frameScore
-  if sampled:
-    result = running
-    running = 0.0
-  else:
-    result = 0.0
 
 proc toCacheArgs*(params: FaceAnalysisParams, detectorId: string): string =
   ## Convert params to cache key string for proper invalidation
@@ -681,7 +736,19 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   let cacheArgs = params.toCacheArgs(detectorId(det))
   let cacheData = readFaceCache(path, tb, cacheArgs)
   if cacheData.isSome:
-    return fromCacheEntries(cacheData.get())
+    let cached = fromCacheEntries(cacheData.get())
+    lastReport = TrackingReport(mode: params.track, fromCache: true)
+    if params.track != tmOff:
+      var perSample: seq[seq[TrackResult]]
+      for fr in cached:
+        var one: seq[TrackResult]
+        for d in fr.faces:
+          one.add (trackId: d.trackId, reid: d.reid)
+        perSample.add one
+      let c = countTracks(perSample, defaultReidConfig().minHits)
+      lastReport.found = c.found
+      lastReport.reids = c.reids
+    return cached
 
   # 2. Validate stream index
   if params.stream < 0 or params.stream >= container.video.len:
@@ -740,6 +807,21 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
     warning "faces: could not rewind the input; face results may be incomplete " &
             "and will not be cached"
 
+  # Tracking (D-02): the embedder opens only now, after the cache check, so a
+  # cache hit never loads the 261 MB session. `emb` outlives the tracker.
+  let tracking = params.track != tmOff
+  var tracker = newReidTracker(defaultReidConfig(), nil)
+  var emb: ReidEmbedder
+  var embOpened = false
+  if params.track == tmArcface and params.arcfacePath.len > 0:
+    let d = lastBackendDecision()
+    let be = if d.useOnnx: d.backend else: CPU
+    emb = openReidEmbedder(params.arcfacePath, be)
+    embOpened = true
+    if not emb.disabled:
+      tracker = newReidTracker(defaultReidConfig(), embedFnFor(addr emb))
+      info "[gpu] arcface: " & ($emb.backend).toLowerAscii()
+
   # 7. Decode on its own thread; detect on this one
   bar.start(inaccurateDur, "Detecting faces")
   var mixedDetectors = false  # a mid-run fallback changed the detector kind
@@ -789,8 +871,8 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
           info backendLogLine(det)
           if det.kind != kindBefore:
             mixedDetectors = true
-      release(q, idx)
       if fatalMsg.len > 0:
+        release(q, idx)
         break
 
       # Filter by size
@@ -800,7 +882,27 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
       consensus.addFrame(filteredFaces)
 
       # Get stable faces for this frame
-      let stableFaces = consensus.getStableFaces()
+      var stableFaces = consensus.getStableFaces()
+
+      # Tracking runs on the pooled slot BEFORE it is released, so embed crops
+      # come from the same pixels as the boxes. The slot is released exactly
+      # once, also when update raises.
+      try:
+        if tracking:
+          var rects = newSeq[FaceRect](stableFaces.len)
+          for i, f in stableFaces:
+            rects[i] = FaceRect(x: f.x, y: f.y, width: f.width, height: f.height,
+                                confidence: f.confidence, angle: f.angle)
+          let res = tracker.update(
+            rects,
+            BgrView(data: slotData(q, idx), stride: slotStride(q),
+                    width: scaledW, height: scaledH),
+            slotCutScore(q, idx) >= params.cutScoreThreshold)
+          for i in 0 ..< stableFaces.len:
+            stableFaces[i].trackId = res[i].trackId
+            stableFaces[i].reid = res[i].reid
+      finally:
+        release(q, idx)
 
       result.add(FrameFaces(
         frameIndex: frameIndex,
@@ -832,6 +934,21 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
     error decodeMsg
 
   bar.`end`()
+
+  # Tracking report (also for a failed-over embedder); callers print notices.
+  lastReport = TrackingReport(mode: params.track)
+  if tracking:
+    lastReport.stats = trackStats(tracker)
+    lastReport.found = lastReport.stats.tracksConfirmed
+    lastReport.reids = lastReport.stats.reidCount
+    if embOpened:
+      lastReport.backend =
+        if emb.disabled: "" else: ($emb.backend).toLowerAscii()
+      lastReport.recovered = emb.recovered
+      lastReport.disabled = emb.disabled
+      lastReport.reason = emb.reason
+      lastReport.notices = emb.notices
+      lastReport.modelOpenSeconds = emb.openSeconds
 
   info "Face detection: peak memory " & formatMiB(peakMemoryBytes()) &
     " (queue bound " & $queueCap & " frames, " & formatMiB(poolBytes) &

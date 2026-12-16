@@ -16,6 +16,7 @@ type
     data: ptr UncheckedArray[uint8]
     ts: float64
     sceneScore: float
+    cutScore: float   # running max scene score since the previous sampled frame
 
   FrameQueue* = object
     lock: Lock
@@ -134,12 +135,15 @@ proc slotData*(q: ptr FrameQueue, idx: int): ptr uint8 =
 
 proc slotStride*(q: ptr FrameQueue): int = q.stride
 
-proc setSlotMeta*(q: ptr FrameQueue, idx: int, timestamp: float64, sceneScore: float) =
+proc setSlotMeta*(q: ptr FrameQueue, idx: int, timestamp: float64, sceneScore: float,
+                  cutScore: float = 0.0) =
   q.slots[idx].ts = timestamp
   q.slots[idx].sceneScore = sceneScore
+  q.slots[idx].cutScore = cutScore
 
 proc slotTimestamp*(q: ptr FrameQueue, idx: int): float64 = q.slots[idx].ts
 proc slotSceneScore*(q: ptr FrameQueue, idx: int): float = q.slots[idx].sceneScore
+proc slotCutScore*(q: ptr FrameQueue, idx: int): float = q.slots[idx].cutScore
 proc capacity*(q: ptr FrameQueue): int = q.n
 proc frameWidth*(q: ptr FrameQueue): int = q.w
 proc frameHeight*(q: ptr FrameQueue): int = q.h
