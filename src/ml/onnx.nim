@@ -342,9 +342,9 @@ else:
                   ("cudnn_conv_algo_search", "HEURISTIC")]
     pairs.add cudaMemKeyValues(mem)  # `pairs` keeps the strings alive below
     var keys, vals: seq[cstring]
-    for (k, v) in pairs:
-      keys.add k.cstring
-      vals.add v.cstring
+    for i in 0 ..< pairs.len:  # index `pairs` itself: no loop-variable copies (IN-01)
+      keys.add pairs[i][0].cstring
+      vals.add pairs[i][1].cstring
     msg = takeMsg(api, api.UpdateCUDAProviderOptions(
       cuda, addr keys[0], addr vals[0], keys.len.csize_t))
     if msg.len > 0: return msg
