@@ -140,11 +140,21 @@ jobs:
       - name: Rename binary
         run: |
           mv honeyclip ${{ matrix.binary_name }}
+          # D-02: brand steps need ffmpeg-hc beside honeyclip. Every job
+          # uploads into one release, so the asset carries the OS/arch suffix
+          # (ffmpeg-hc-linux-x86_64 etc.); users save it as ffmpeg-hc.
+          BIN="${{ matrix.binary_name }}"
+          test -x ffmpeg-hc || { echo "::error::ffmpeg-hc missing after nimble make"; exit 1; }
+          ./ffmpeg-hc -hide_banner -version | head -1
+          mv ffmpeg-hc "ffmpeg-hc-${BIN#honeyclip-}"
+          echo "FFMPEG_HC_ASSET=ffmpeg-hc-${BIN#honeyclip-}" >> "$GITHUB_ENV"
       - name: Upload to Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v3
         with:
-          files: ${{ matrix.binary_name }}
+          files: |
+            ${{ matrix.binary_name }}
+            ${{ env.FFMPEG_HC_ASSET }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # D-04: the bundled caption font and its OFL license go beside the
@@ -195,13 +205,58 @@ jobs:
         run: nimble makeffwin
       - name: Compile
         run: nimble windows
+      # D-02: ffmpeg-hc.exe is cross-built against the MinGW runtime
+      # (libgcc_s_seh-1, libstdc++-6, libwinpthread-1, maybe libgomp-1).
+      # honeyclip.exe links -static, ffmpeg-hc.exe does not, so ship every
+      # non-system DLL it imports (recursively) from the mingw-w64 sysroot.
+      # An import that is neither found there nor a Windows system DLL fails.
+      - name: Collect ffmpeg-hc runtime DLLs
+        run: |
+          set -euo pipefail
+          test -f ffmpeg-hc.exe || { echo "::error::ffmpeg-hc.exe missing after nimble windows"; exit 1; }
+          SEARCH="$(dirname "$(x86_64-w64-mingw32-gcc-posix -print-libgcc-file-name)") $(ls -d /usr/lib/gcc/x86_64-w64-mingw32/*-posix 2>/dev/null | tr '\n' ' ') /usr/x86_64-w64-mingw32/lib /usr/x86_64-w64-mingw32/bin"
+          SYSTEM_RE='^(kernel32|user32|gdi32|advapi32|shell32|ole32|oleaut32|psapi|bcrypt|msvcrt|ucrtbase|ws2_32|secur32|shlwapi|crypt32|ntdll|winmm|comdlg32|comctl32|version|mfplat|mfuuid|setupapi|iphlpapi|dbghelp|api-ms-win-.*)\.dll$'
+          mkdir -p hc-dlls
+          queue="ffmpeg-hc.exe"
+          seen=" "
+          while [ -n "$queue" ]; do
+            f="${queue%% *}"
+            if [ "$queue" = "$f" ]; then queue=""; else queue="${queue#* }"; fi
+            echo "== $f"
+            for dll in $(x86_64-w64-mingw32-objdump -p "$f" | awk '/DLL Name:/ {print $3}'); do
+              lc=$(echo "$dll" | tr 'A-Z' 'a-z')
+              case "$seen" in *" $lc "*) continue;; esac
+              seen="$seen$lc "
+              found=""
+              for d in $SEARCH; do
+                if [ -f "$d/$dll" ]; then found="$d/$dll"; break; fi
+              done
+              if [ -n "$found" ]; then
+                echo "  $dll <- $found"
+                cp "$found" hc-dlls/
+                queue="$queue${queue:+ }hc-dlls/$dll"
+              elif echo "$lc" | grep -Eq "$SYSTEM_RE"; then
+                echo "  $dll (Windows system)"
+              else
+                echo "::error::ffmpeg-hc.exe imports $dll, which is neither in the mingw-w64 sysroot nor a known Windows system DLL"
+                exit 1
+              fi
+            done
+          done
+          ls -la hc-dlls
       - name: Rename binary
         run: |
           mv honeyclip.exe honeyclip-windows-amd64.exe
+          mv ffmpeg-hc.exe ffmpeg-hc-windows-amd64.exe
       - name: Upload to Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v3
         with:
-          files: honeyclip-windows-amd64.exe
+          # The runtime DLLs keep their names: they must sit beside
+          # ffmpeg-hc.exe as-is. Only the Windows job ships them.
+          files: |
+            honeyclip-windows-amd64.exe
+            ffmpeg-hc-windows-amd64.exe
+            hc-dlls/*.dll
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

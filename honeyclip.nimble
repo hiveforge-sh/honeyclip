@@ -278,6 +278,51 @@ proc copyCaptionFont() =
   cpFile(license, "LICENSE-LiberationFonts-OFL.txt")
   echo "Copied LiberationSans-Bold.ttf and its OFL license next to honeyclip"
 
+const MingwRuntimeDlls = ["libgcc_s_seh-1.dll", "libgomp-1.dll", "libstdc++-6.dll",
+                          "libwinpthread-1.dll", "libdl.dll"]
+  ## MinGW runtime DLLs ffmpeg-hc.exe needs on a native Windows build
+  ## (libdl.dll is pulled in by libgomp-1.dll). Without them it exits 127.
+
+proc copyIfChanged(src, dst: string) =
+  ## Skip an identical copy: a running process may hold dst open.
+  if fileExists(dst) and readFile(dst) == readFile(src):
+    return
+  cpFile(src, dst)
+
+proc copyBrandFfmpeg(windowsTarget: bool) =
+  ## D-02: brand steps and `caption burn` run through the curated ffmpeg-hc
+  ## built by makeff/makeffwin (--progs-suffix=-hc). Put it beside the
+  ## honeyclip binary, where bundledFfmpegBin() looks first. A build made
+  ## before Phase 30 has no ffmpeg-hc: warn, never fail, so `nimble make`
+  ## still works (brand steps then report the missing binary at run time).
+  let name = if windowsTarget: "ffmpeg-hc.exe" else: "ffmpeg-hc"
+  let src = "build/bin" / name
+  if not fileExists(src):
+    echo &"WARNING: {src} not found; brand steps and caption burn need it."
+    echo "  Rebuild FFmpeg (nimble makeff, or makeffwin for the cross build) and rerun this task."
+    return
+  copyIfChanged(src, name)
+  when defined(linux):
+    if not windowsTarget:
+      exec &"strip -s {name}"
+  # macOS: not stripped. FFmpeg's install already strips the program, and
+  # `strip -ur` on an already-stripped Mach-O executable gains nothing.
+  when defined(windows):
+    # Native MinGW build: ffmpeg-hc.exe links the GCC runtime dynamically.
+    # Copy those DLLs from the same toolchain that built it.
+    let gccDir = findWindowsGcc().parentDir
+    var missing: seq[string] = @[]
+    for n in MingwRuntimeDlls:
+      if fileExists(gccDir / n):
+        copyIfChanged(gccDir / n, n)
+      elif not fileExists(n):
+        missing.add n
+    if missing.len > 0:
+      let names = missing.join(", ")
+      echo &"WARNING: MinGW runtime DLLs not found in {gccDir}: {names}"
+      echo "  ffmpeg-hc.exe will not start without them beside it."
+  echo &"Copied {name} next to honeyclip"
+
 task make, "Export the project":
   # LTO disabled on Windows due to GCC 11.1.0 internal compiler error (ICE in choose_baseaddr)
   when defined(windows):
@@ -298,6 +343,7 @@ task make, "Export the project":
   when not defined(windows):
     copyOrtDlls()
   copyCaptionFont()
+  copyBrandFfmpeg(windowsTarget = defined(windows))
 
 task cleanff, "Remove":
   rmDir("ffmpeg_sources")
@@ -1284,6 +1330,10 @@ filters.add "scale,pad,format,gblur,aformat,abuffer,abuffersink,aresample,atempo
 filters.add "overlay,colorchannelmixer,concat,fps,setsar,ass".split(",")
 
 proc setupCommonFlags(packages: seq[Package]): string =
+  # D-02: the only CLI built is ffmpeg-hc (--progs-suffix=-hc), the brand-only
+  # binary copied beside honeyclip by copyBrandFfmpeg. Never ship a plain
+  # `ffmpeg`: it would shadow the user's full ffmpeg for every other command
+  # (Pitfall 7). ffplay and ffprobe stay disabled.
   var commonFlags = &"""
     --enable-version3 \
     --enable-static \
@@ -1975,6 +2025,9 @@ task windows, "Cross-compile to Windows (requires mingw-w64)":
     # Strip the Windows binary
     exec "x86_64-w64-mingw32-strip -s honeyclip.exe"
     copyCaptionFont()
+    # ffmpeg-hc.exe is installed stripped (STRIP=x86_64-w64-mingw32-strip).
+    # Its MinGW runtime DLLs are collected by build.yml's Windows job.
+    copyBrandFfmpeg(windowsTarget = true)
 
 task zshcomplete, "Generate zsh completions":
   echo "#compdef honeyclip"

@@ -92,3 +92,6 @@ tests/ml/*.exe
 # Bundled caption font copied beside the binary by nimble make (D-04)
 /LiberationSans-Bold.ttf
 /LICENSE-LiberationFonts-OFL.txt
+# Brand-only ffmpeg-hc copied beside the binary by nimble make (D-02)
+/ffmpeg-hc
+/ffmpeg-hc.exe
