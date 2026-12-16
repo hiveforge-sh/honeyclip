@@ -65,4 +65,8 @@ suite "bundled caption font":
     check "sha256" in err
     check d / BundledFontName in err
 
+  test "honeyclip.nimble pins the same sha256":
+    let nimble = readFile(repo / "honeyclip.nimble")
+    check "CaptionFontSha256 = \"" & BundledFontSha256 & "\"" in nimble
+
 removeDir(tmp)

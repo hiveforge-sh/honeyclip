@@ -89,3 +89,6 @@ tests/ml/*.exe
 !tests/fixtures/yunet/*.onnx
 !tests/fixtures/yunet/*.bgr
 !tests/fixtures/yunet/*.md
+# Bundled caption font copied beside the binary by nimble make (D-04)
+/LiberationSans-Bold.ttf
+/LICENSE-LiberationFonts-OFL.txt

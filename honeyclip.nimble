@@ -258,6 +258,26 @@ task coverage, "Run tests with coverage (Linux only)":
     echo "Coverage task requires Linux (lcov). Use CI for coverage reports."
     echo "On macOS/Windows: Run 'nimble test' for tests without coverage."
 
+proc getFileHash(filename: string): string  # defined below (makeff helpers)
+
+const CaptionFontSha256 = "788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173"
+  ## Must equal BundledFontSha256 in src/render/bundledfont.nim (t_bundledfont checks).
+
+proc copyCaptionFont() =
+  ## D-04: copy the pinned Liberation Sans Bold (SIL OFL 1.1) and its license
+  ## beside the honeyclip binary. A hash mismatch fails the build.
+  let font = "assets/fonts/LiberationSans-Bold.ttf"
+  let license = "assets/fonts/LICENSE-LiberationFonts-OFL.txt"
+  let got = getFileHash(font)
+  if got != CaptionFontSha256:
+    echo &"ERROR: {font} does not match its pinned sha256"
+    echo &"  expected: {CaptionFontSha256}"
+    echo &"  got:      {got}"
+    quit(1)
+  cpFile(font, "LiberationSans-Bold.ttf")
+  cpFile(license, "LICENSE-LiberationFonts-OFL.txt")
+  echo "Copied LiberationSans-Bold.ttf and its OFL license next to honeyclip"
+
 task make, "Export the project":
   # LTO disabled on Windows due to GCC 11.1.0 internal compiler error (ICE in choose_baseaddr)
   when defined(windows):
@@ -277,6 +297,7 @@ task make, "Export the project":
     exec "strip -s honeyclip"
   when not defined(windows):
     copyOrtDlls()
+  copyCaptionFont()
 
 task cleanff, "Remove":
   rmDir("ffmpeg_sources")
@@ -1953,6 +1974,7 @@ task windows, "Cross-compile to Windows (requires mingw-w64)":
 
     # Strip the Windows binary
     exec "x86_64-w64-mingw32-strip -s honeyclip.exe"
+    copyCaptionFont()
 
 task zshcomplete, "Generate zsh completions":
   echo "#compdef honeyclip"

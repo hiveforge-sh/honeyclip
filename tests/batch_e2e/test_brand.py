@@ -2,6 +2,8 @@
 real batch run and the output media (pixels, streams, duration) carries the brand."""
 
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 from .harness import (BatchTestBase, RES, frame_rgb, make_color_clip, make_logo,
@@ -407,3 +409,56 @@ class CaptionFontTests(_BrandBase):
                         "-o", self.out / "x.mp4", "--font", bad)
         self.assertNotEqual(r.returncode, 0, self.msg(r))
         self.assertIn("font name", r.stdout + r.stderr, self.msg(r))
+
+
+class BundledFontTests(_BrandBase):
+    """D-04: with no --font, `caption burn` renders with the bundled Liberation
+    Sans Bold (beside the binary or in the dev tree's assets/fonts); a missing
+    bundled font is a clear error, never a silent blank burn."""
+
+    def setUp(self):
+        super().setUp()
+        self.clip = make_color_clip(self.inp / "blue.mp4", "blue", "640x360", 25, 2.0, "mono44")
+        self.tr = self.tmp / "t.json"
+        words = [{"text": w, "start_ms": s, "end_ms": s + 600, "confidence": 0.9,
+                  "speaker": 0}
+                 for w, s in (("Hamburgefonstiv", 0), ("quick", 600), ("WAVY", 1200))]
+        import json
+        self.tr.write_text(json.dumps({"language": "en", "duration_ms": 2000,
+                                       "words": words}), encoding="utf-8")
+        self.out.mkdir(parents=True, exist_ok=True)
+
+    def burn(self, name, *extra):
+        out = self.out / name
+        r = self.run_hc("caption", "burn", "-i", self.clip, "-t", self.tr, "-o", out,
+                        "--position", "center", *extra)
+        self.ok(r)
+        return out
+
+    def test_default_font_is_bundled(self):
+        from .harness import ROOT
+        default = self.burn("default.mp4")
+        explicit = self.burn("explicit.mp4", "--font",
+                             ROOT / "assets" / "fonts" / "LiberationSans-Bold.ttf")
+        times = [0.3, 0.9]
+        drawn = self.caption_diff(self.clip, default, times, "centre")
+        self.assertGreater(drawn, 8, f"no caption drawn with the default font (diff {drawn})")
+        same = self.caption_diff(default, explicit, times, "centre")
+        self.assertLess(same, 3, f"default font is not the bundled font (diff {same})")
+
+    def test_missing_bundled_font_is_clear_error(self):
+        from .harness import copy_app
+        app = Path(tempfile.mkdtemp(prefix="hc nofont app "))
+        self.addCleanup(shutil.rmtree, app, True)
+        exe = copy_app(app / "app dir")
+        font = exe.parent / "LiberationSans-Bold.ttf"
+        if font.exists():
+            font.unlink()
+        out = self.out / "x.mp4"
+        r = subprocess.run([str(exe), "caption", "burn", "-i", str(self.clip),
+                            "-t", str(self.tr), "-o", str(out), "--position", "center"],
+                           env=self.env, stdin=subprocess.DEVNULL, capture_output=True,
+                           encoding="utf-8", errors="replace", timeout=300)
+        self.assertNotEqual(r.returncode, 0, self.msg(r))
+        self.assertIn("LiberationSans-Bold.ttf", r.stdout + r.stderr, self.msg(r))
+        self.assertFalse(out.exists(), "an output file was left behind")

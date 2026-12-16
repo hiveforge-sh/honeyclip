@@ -10,6 +10,7 @@ import std/[strformat, strutils, os, random, osproc, math]
 import ../transcript/grouping
 import ../util/exe
 import ./fontname
+import ./bundledfont
 import ../batch/exec
 import ../util/videocodec
 
@@ -456,6 +457,14 @@ proc prepareCaptionFilter*(captions: seq[Caption], config: CaptionBurnConfig): t
   # Generate and write ASS content
   var style = config.style
   style.highlightEnabled = config.useHighlight
+  # D-04: with no font from the user, always stage the bundled Liberation Sans
+  # Bold through fontsdir (libass without fontconfig finds no system family
+  # on Linux). A missing or altered bundled font is a clear error.
+  if style.fontFile.len == 0:
+    let (bundled, err) = bundledFontPath()
+    if err.len > 0:
+      raise newException(ValueError, err)
+    style.fontFile = bundled
   var fontsDir = ""
   if style.fontFile.len > 0:
     fontsDir = fontsDirFor(tempFile)

@@ -671,6 +671,8 @@ test "caption-prepareCaptionFilter":
   # Filter should be non-empty
   check filter.len > 0
   check filter.startsWith("ass=filename=")
+  # D-04: no font given -> the bundled font is staged through fontsdir.
+  check ":fontsdir='" in filter
 
   # Temp file should exist and end with .ass
   check tempFile.endsWith(".ass")
@@ -731,11 +733,20 @@ test "caption-prepareCaptionFilter loads the --font file (CR-03)":
     check "Arial Bold" notin content
     cleanupCaptionTemp(tempFile)
     check not dirExists(dir)
-    # Without --font: no fontsdir, the preset's system font name.
+    # Without --font (D-04): the bundled Liberation Sans Bold is staged alone
+    # through fontsdir and named in the Style line.
     let (f2, t2) = prepareCaptionFilter(captions,
       CaptionBurnConfig(style: getPreset("traditional"), width: 640, height: 360))
-    check "fontsdir" notin f2
+    check "fontsdir" in f2
+    let dir2 = fontsDirFor(t2)
+    var staged: seq[string]
+    for k, f in walkDir(dir2): staged.add extractFilename(f)
+    check staged == @["LiberationSans-Bold.ttf"]
+    let c2 = readFile(t2)
+    check "Style: Default,Liberation Sans," in c2
+    check "Arial Bold" notin c2
     cleanupCaptionTemp(t2)
+    check not dirExists(dir2)
     # An unreadable font is refused, and nothing is left behind.
     let bad = getTempDir() / "hc bad font.ttf"
     writeFile(bad, "nope")
