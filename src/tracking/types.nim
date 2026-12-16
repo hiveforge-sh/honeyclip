@@ -16,6 +16,11 @@ type
     hitStreak*: int             # Consecutive detection matches
     age*: int                   # Total frames track has existed
     speakerId*: int             # Speaker diarization ID (-1 if unassigned)
+    gallery*: seq[seq[float32]] # Appearance exemplars (FIFO, capped)
+    appearance*: seq[float32]   # Re-normalized mean of gallery (@[] = none)
+    hits*: int                  # Total detection matches
+    lastSample*: int            # Sample index of the last match
+    confirmed*: bool            # Reached minHits
 
   TrackedFace* = object
     ## Face detection with tracking context
@@ -35,6 +40,22 @@ type
     nextId*: int                # Next track ID to assign
     maxAge*: int                # Frames before track deletion (default 90 = 3s @ 30fps)
     minHits*: int               # Minimum hits before track confirmed (default 3)
+
+  BgrView* = object
+    ## Non-owning view of a packed BGR24 frame (nil data = no pixels)
+    data*: ptr uint8
+    stride*, width*, height*: int
+
+  EmbedFn* = proc (view: BgrView, box: FaceRect): seq[float32] {.closure.}
+    ## @[] = no embedding (disabled, failed or skipped); never raises
+
+  TrackStats* = object
+    ## Counters reported by the re-ID tracker (D-06, TRACK-04, TRACK-06)
+    samples*, cutSamples*: int
+    embedCalls*, unmatchedEmbeds*, ambiguousEmbeds*, cutEmbeds*: int
+    skippedSmall*, capSkipped*, emptyEmbeds*: int
+    embedSeconds*: float
+    tracksCreated*, tracksConfirmed*, reidCount*: int
 
   EasingPreset* = enum
     ## Speed presets for reframing transitions
