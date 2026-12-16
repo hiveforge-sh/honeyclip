@@ -19,6 +19,16 @@ for d in walkDirs(getHomeDir() / ".choosenim" / "toolchains" / "nim-*"):
 let hcExe = getCurrentDir() / "honeyclip.exe"
 let haveExe = fileExists(hcExe) and ffmpegBin() != ""
 
+# processOneFile runs in this test binary, not in honeyclip.exe, so its
+# bundledFfmpegBin() looks beside tests/batch and finds no ffmpeg-hc (D-02).
+# Point it at the ffmpeg-hc that belongs to the honeyclip under test.
+if getEnv("HONEYCLIP_BRAND_FFMPEG") == "":
+  for p in [getCurrentDir() / addFileExt("ffmpeg-hc", ExeExt),
+            getCurrentDir() / "build" / "bin" / addFileExt("ffmpeg-hc", ExeExt)]:
+    if fileExists(p):
+      putEnv("HONEYCLIP_BRAND_FFMPEG", p)
+      break
+
 var gLines: seq[string]
 var gLock: Lock
 initLock(gLock)
