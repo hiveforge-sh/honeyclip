@@ -597,11 +597,48 @@ holds the honeyclip binary, nor under its `build/bin`.
 - From a release: download the `ffmpeg-hc-<os>-<arch>` asset for your platform
   and save it as `ffmpeg-hc` (`ffmpeg-hc.exe` on Windows) beside honeyclip. On
   Linux and macOS run `chmod +x ffmpeg-hc`. On Windows also save the MinGW
-  runtime DLLs from the release beside it; without them `ffmpeg-hc.exe` exits
-  127 at start-up.
+  runtime DLLs from the release beside it; without them `ffmpeg-hc.exe` cannot
+  start (see the next problem).
 - To use another build for brand steps only, set `HONEYCLIP_BRAND_FFMPEG` to
-  its path. It must have every filter brand steps use; `batch --check` names
-  any it lacks.
+  its path. It must have every filter, encoder and decoder brand steps use;
+  `batch --check` names any it lacks.
+
+#### Problem: "ffmpeg-hc (<path>): could not run -filters"
+
+**Symptoms:** `batch` (or `batch --check`) exits 2 with, for example
+```
+brand: ffmpeg-hc (C:\tools\honeyclip\ffmpeg-hc.exe): could not run -filters: exited with exit code 0xC0000135 and no output; a DLL it needs is missing (for ffmpeg-hc.exe, the MinGW runtime DLLs must sit beside it)
+brand: ffmpeg-hc (/opt/honeyclip/ffmpeg-hc): could not run -filters: ffmpeg-hc: error while loading shared libraries: libcudart.so.12: cannot open shared object file: No such file or directory; a shared library it needs is missing
+brand: ffmpeg-hc (<path>): -filters timed out after 15s and was stopped
+```
+With `HONEYCLIP_BRAND_FFMPEG` set, the line starts with
+`HONEYCLIP_BRAND_FFMPEG (<path>)` instead. `caption burn` shows the same cause
+when the burn fails.
+
+**Cause:** before it edits any file, `batch` runs the brand binary it will use
+(`-filters`, `-encoders`, `-decoders`) and it did not start or did not answer:
+- **Windows, missing DLLs (0xC0000135):** `ffmpeg-hc.exe` needs the MinGW
+  runtime DLLs in its own folder. `nimble make` and the release put them beside
+  honeyclip. The copy under `build\bin` has no DLLs beside it, so it starts
+  only when the MinGW `bin` folder is on `PATH`.
+- **Linux, CUDA libraries missing:** the release `ffmpeg-hc` is built from the
+  same configure as honeyclip, which includes the whisper filter and, on the
+  Linux CI builds, links the CUDA 12 runtime (`libcudart`, `libcublas`,
+  `libcublasLt`) and `libgomp`. Brand steps never use them, but the loader
+  needs them to start the program. This is a known limit; splitting the build
+  so `ffmpeg-hc` has no whisper would need a second FFmpeg configure.
+- **Wrong platform or stale file:** a Windows `ffmpeg-hc.exe` copied beside a
+  Linux honeyclip, or a file left from an older build.
+
+**Solution:**
+- Windows: run `nimble make` (it copies the DLLs beside honeyclip), or save the
+  release DLLs beside `ffmpeg-hc.exe`.
+- Linux: install the CUDA 12 runtime libraries (`cuda-cudart-12-x`,
+  `libcublas-12-x`) and `libgomp1`, or build from source without
+  `ENABLE_CUDA=1`, or set `HONEYCLIP_BRAND_FFMPEG` to an FFmpeg 8 build that
+  has the brand filters (overlay, colorchannelmixer, concat, fps, setsar, ass).
+- Any OS: replace a stale or wrong-platform `ffmpeg-hc` with the one from
+  your build or release.
 
 #### Problem: "this build lacks the 'X' filter (rebuild with nimble makeff)"
 
@@ -618,9 +655,11 @@ colorchannelmixer, concat, fps, setsar, ass) or the PNG decoder, for example a
 nimble makeff
 nimble make
 ```
-With `HONEYCLIP_BRAND_FFMPEG` set, the message instead reads
+When `batch` ran the brand binary, the message names it instead:
+`ffmpeg-hc (<path>) lacks the 'X' filter (rebuild with nimble makeff, then nimble make)`,
+or with `HONEYCLIP_BRAND_FFMPEG` set,
 `HONEYCLIP_BRAND_FFMPEG (<path>) lacks the 'X' filter`: point it at a build that
-has the filter, or unset it.
+has the filter (or encoder, or decoder), or unset it.
 
 #### Problem: caption font not found or does not match its pinned sha256
 

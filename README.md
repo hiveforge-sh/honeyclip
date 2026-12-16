@@ -136,8 +136,9 @@ gyan.dev builds on Windows) for these commands.
 `HONEYCLIP_BRAND_FFMPEG` when set, then `ffmpeg-hc` (`ffmpeg-hc.exe`) beside the
 honeyclip binary, then under its `build/bin/`. They never fall back to `PATH`
 or `HONEYCLIP_FFMPEG`. `HONEYCLIP_BRAND_FFMPEG` overrides the brand binary; it
-must have every filter the brand steps use, and `batch --check` names any it
-lacks. `ffmpeg-hc` is a curated FFmpeg 8.0.1 build with only the codecs and
+must have every filter, encoder and decoder the brand steps use. `batch` runs
+whichever brand binary it found once before editing any file, so a binary
+that cannot start, or lacks a component, is reported up front. `ffmpeg-hc` is a curated FFmpeg 8.0.1 build with only the codecs and
 filters honeyclip needs; it is not a general-purpose `ffmpeg`.
 
 **Release files to place beside the honeyclip binary:**
@@ -147,6 +148,16 @@ filters honeyclip needs; it is not a general-purpose `ffmpeg`.
   runtime DLLs from the release (`libgcc_s_seh-1.dll`, `libstdc++-6.dll`,
   `libwinpthread-1.dll` and, when present, `libgomp-1.dll` and `libdl.dll`)
   under their own names.
+  Known limit: `ffmpeg-hc` is built from the same FFmpeg configure as
+  honeyclip, so it includes the whisper filter. The Linux release builds use
+  CUDA, so the Linux `ffmpeg-hc` needs the CUDA 12 runtime libraries
+  (`libcudart`, `libcublas`, `libcublasLt`) and `libgomp` to start, although
+  brand steps never use whisper or the GPU. On a Linux machine without them it
+  exits with "error while loading shared libraries". `batch` runs `ffmpeg-hc`
+  before it edits any file and reports this as one problem; `caption burn`
+  fails with the same loader message. Install the CUDA 12 runtime, or build
+  from source without `ENABLE_CUDA`, or point `HONEYCLIP_BRAND_FFMPEG` at an
+  FFmpeg 8 build with the brand filters.
 - `LiberationSans-Bold.ttf` and its license `LICENSE-LiberationFonts-OFL.txt`:
   the default caption font (Liberation Sans Bold, same character widths as
   Arial). Brand captions and `caption burn` use it whenever no font is given
