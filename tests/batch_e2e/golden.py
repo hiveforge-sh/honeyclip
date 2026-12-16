@@ -22,12 +22,24 @@ try:
 except ImportError:  # imported as a top-level module (calibrate_goldens.py)
     from batch_e2e import harness
 
-# Start values (research A8). Task 3 of plan 30-01 replaces them with values
-# calibrated from measured cross-build runs.
+# Calibrated 2026-12-16 (plan 30-01 Task 3, Windows 11) with
+# calibrate_goldens.py --repeat 2: reference = gyan.dev ffmpeg 9.0 full,
+# candidate = in-tree ffmpeg-hc 8.0.1 (x264 32c3b80, libass 0.17.5, FreeType
+# 2.15.0, HarfBuzz 15.2.0, FriBidi 1.0.18, --disable-inline-asm), main clip
+# resources/testsrc.mp4 (640x360@30, AAC 44.1k).
+#   ref-vs-new SSIM / PSNR:  watermark (opacity 0.8) 0.99912 / 51.51 dB
+#                            join (intro/outro)      0.99994 / 69.55 dB
+#                            caption --font arial    1.00000 / inf
+#                            caption default font    1.00000 / inf (informational)
+#   ref-vs-ref (2 repeats):  1.00000 / inf everywhere (encode is deterministic)
+#   frames: delta 0 everywhere. Join durations: video 4.0333 vs 4.0000 s
+#   (= 1/fps), audio 4.0230 vs 4.0000 s (one AAC frame, < 1024/44100): both
+#   at the rule limit, so the rules stay but have no margin left.
+# ssim = minimum measured ref-vs-new SSIM - 0.01 (floor 0.95, cap 0.995).
 THRESHOLDS = {
-    "watermark": {"ssim": 0.98, "dframes": 0},
-    "join": {"ssim": 0.98, "dframes": 1},
-    "caption": {"ssim": 0.97, "dframes": 0},
+    "watermark": {"ssim": 0.9891, "dframes": 0},
+    "join": {"ssim": 0.9899, "dframes": 1},
+    "caption": {"ssim": 0.99, "dframes": 0},
 }
 
 
