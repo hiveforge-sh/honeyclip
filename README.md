@@ -151,7 +151,13 @@ filters honeyclip needs; it is not a general-purpose `ffmpeg`.
   the default caption font (Liberation Sans Bold, same character widths as
   Arial). Brand captions and `caption burn` use it whenever no font is given
   (`--font` or `fontPath`). A missing or altered font file is an error, never a
-  silent blank burn.
+  silent blank burn. The font covers Latin, Greek, Cyrillic and Hebrew only.
+  For captions in other scripts (Chinese, Japanese, Korean, Arabic, Thai,
+  Hindi, emoji and so on) pass a font that covers them with `--font` or
+  `fontPath`. Without one, on Linux `caption burn` and brand captions stop with
+  an error naming the characters, because `ffmpeg-hc` has no system font
+  fallback there; on Windows and macOS they print a warning and the system
+  font draws those characters.
 - `THIRD_PARTY_NOTICES.md`: licenses of the bundled components. The in-tree
   FFmpeg links the GPL x264/x265 encoders and is configured with
   `--enable-gpl`; the notices file says where the corresponding source is.

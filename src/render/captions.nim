@@ -7,12 +7,14 @@
 ## - ASS subtitle file generation with word-level timing (karaoke tags)
 
 import std/[strformat, strutils, os, random, osproc, math]
+from std/unicode import Rune, runes, isWhiteSpace
 import ../transcript/grouping
 import ../util/exe
 import ./fontname
 import ./bundledfont
 import ../batch/exec
 import ../util/videocodec
+import ../log
 
 type
   CaptionPosition* = enum
@@ -434,6 +436,46 @@ proc buildDrawtextFilter*(text: string, style: CaptionStyle, startMs, endMs: int
 
 # Caption Burning Integration
 
+const BundledFontHasNoFallback* = not (defined(windows) or defined(macosx))
+  ## ffmpeg-hc's libass has no system font provider on Linux (no fontconfig,
+  ## see assArgs in honeyclip.nimble), so a character the bundled font lacks
+  ## burns blank there. Windows (DirectWrite) and macOS (Core Text) fall back
+  ## to a system font for it.
+
+proc isInvisible(cp: int): bool =
+  ## Characters that draw nothing, so a font need not have a glyph for them:
+  ## controls, whitespace, zero-width and BOM/joiner marks.
+  cp < 0x20 or (cp >= 0x7F and cp < 0xA0) or cp in [0x200B, 0x200C, 0x200D,
+    0x200E, 0x200F, 0x2060, 0xFEFF] or isWhiteSpace(Rune(int32(cp)))
+
+proc missingGlyphs*(captions: seq[Caption], fontFile: string): seq[int] =
+  ## The distinct visible code points in the caption text (the line text and
+  ## every word, as the burn may use either) that `fontFile` has no glyph
+  ## for, in first-seen order (WR-04).
+  let cmap = readFontCmap(fontFile)
+  var seen: seq[int]
+  proc scan(text: string, cmap: FontCmap, seen, acc: var seq[int]) =
+    for r in text.runes:
+      let cp = int(r)
+      if cp in seen: continue
+      seen.add cp
+      if not isInvisible(cp) and not cmap.hasGlyph(cp): acc.add cp
+  for c in captions:
+    scan(c.text, cmap, seen, result)
+    for w in c.words: scan(w.text, cmap, seen, result)
+
+proc missingGlyphsMsg*(missing: seq[int]): string =
+  ## Names up to 8 of the code points as U+XXXX (plain ASCII, so it survives
+  ## any console code page).
+  var shown: seq[string]
+  for cp in missing[0 ..< min(missing.len, 8)]:
+    shown.add "U+" & toHex(cp, if cp > 0xFFFF: 6 else: 4)
+  let more = if missing.len > 8: ", ..." else: ""
+  "the bundled caption font (Liberation Sans Bold) has no glyph for " &
+    $missing.len & " character(s) in these captions (" & shown.join(", ") & more &
+    "), so they would burn blank; pass --font <file> (batch: " &
+    "brand.captionStyle.fontPath) with a font that covers them"
+
 type
   CaptionBurnConfig* = object
     ## Configuration for burning captions into video
@@ -465,6 +507,16 @@ proc prepareCaptionFilter*(captions: seq[Caption], config: CaptionBurnConfig): t
     if err.len > 0:
       raise newException(ValueError, err)
     style.fontFile = bundled
+    # WR-04: Liberation Sans covers Latin, Greek and Cyrillic only. Never
+    # burn blank glyphs silently (D-04): an error where libass has no
+    # fallback, a loud warning where the system font fills them in.
+    let missing = missingGlyphs(captions, bundled)
+    if missing.len > 0:
+      when BundledFontHasNoFallback:
+        raise newException(ValueError, missingGlyphsMsg(missing))
+      else:
+        warning(missingGlyphsMsg(missing).replace("so they would burn blank",
+          "so a system font is used for them"))
   var fontsDir = ""
   if style.fontFile.len > 0:
     fontsDir = fontsDirFor(tempFile)

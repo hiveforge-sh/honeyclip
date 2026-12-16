@@ -65,6 +65,27 @@ suite "bundled caption font":
     check "sha256" in err
     check d / BundledFontName in err
 
+  test "cmap: Latin, Greek, Cyrillic, Hebrew covered; CJK, Arabic, Thai, emoji not (WR-04)":
+    let c = readFontCmap(asset)
+    # e-acute, quote, ellipsis, euro, Omega, zhe, alef (Liberation 2 has Hebrew)
+    for cp in [ord('A'), ord('z'), ord('0'), 0xE9, 0x2019, 0x2026, 0x20AC,
+               0x03A9, 0x0436, 0x05D0]:
+      check c.hasGlyph(cp)
+    # Han, hiragana, hangul, Arabic alef, Thai ko kai, Devanagari, emoji
+    for cp in [0x65E5, 0x3042, 0xD55C, 0x0627, 0x0E01, 0x0905, 0x1F600]:
+      checkpoint "U+" & toHex(cp, 5)
+      check not c.hasGlyph(cp)
+    # A format 12 cmap (beyond the BMP), when a system emoji font is present.
+    for emoji in ["C:/Windows/Fonts/seguiemj.ttf",
+                  "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"]:
+      if fileExists(emoji):
+        check readFontCmap(emoji).hasGlyph(0x1F600)
+        check not readFontCmap(emoji).hasGlyph(0x65E5)
+    # Not a font, or no file: nothing is covered, nothing crashes.
+    writeFile(tmp / "junk.ttf", "junk")
+    check not readFontCmap(tmp / "junk.ttf").hasGlyph(ord('A'))
+    check not readFontCmap(tmp / "no such.ttf").hasGlyph(ord('A'))
+
   test "honeyclip.nimble pins the same sha256":
     let nimble = readFile(repo / "honeyclip.nimble")
     check "CaptionFontSha256 = \"" & BundledFontSha256 & "\"" in nimble

@@ -15,6 +15,7 @@ import ../src/cmds/caption as captionCmd
 import ../src/cmds/engagement as engagementCmd
 import ../src/render/captions
 import ../src/render/fontname
+import ../src/render/bundledfont
 import ../src/analyze/engagement_types
 import ../src/analyze/hooks
 import ../src/analyze/clips
@@ -755,6 +756,36 @@ test "caption-prepareCaptionFilter loads the --font file (CR-03)":
     expect ValueError:
       discard prepareCaptionFilter(captions, CaptionBurnConfig(style: bs, width: 640, height: 360))
     removeFile(bad)
+
+test "caption burn refuses glyphs the bundled font lacks (WR-04)":
+  let (font, err) = bundledFontPath()
+  check err == ""
+  var tr = newTranscript()
+  tr.addWord(newWord("Hello", 0, 500, 0.9))
+  tr.addWord(newWord("caf\u00E9", 500, 900, 0.9))
+  let latin = groupIntoCaptions(tr)
+  check missingGlyphs(latin, font).len == 0
+  var cjk = newTranscript()
+  cjk.addWord(newWord("\u65E5\u672C\u8A9E", 0, 500, 0.9))
+  cjk.addWord(newWord("ok \u65E5", 500, 900, 0.9))
+  let jp = groupIntoCaptions(cjk)
+  # Distinct code points, first-seen order, spaces ignored.
+  check missingGlyphs(jp, font) == @[0x65E5, 0x672C, 0x8A9E]
+  let msg = missingGlyphsMsg(@[0x65E5, 0x1F600])
+  check "U+65E5" in msg and "U+01F600" in msg and "--font" in msg
+  check "fontPath" in msg
+  let cfg = CaptionBurnConfig(style: getPreset("traditional"), width: 640, height: 360)
+  when BundledFontHasNoFallback:
+    expect ValueError:
+      discard prepareCaptionFilter(jp, cfg)
+  else:
+    let (_, t) = prepareCaptionFilter(jp, cfg)   # warns, system font fallback
+    cleanupCaptionTemp(t)
+  # A font the user chose (--font) is their call: no check.
+  var own = getPreset("traditional")
+  own.fontFile = font
+  let (_, t2) = prepareCaptionFilter(jp, CaptionBurnConfig(style: own, width: 640, height: 360))
+  cleanupCaptionTemp(t2)
 
 # NLE Caption Export Tests
 

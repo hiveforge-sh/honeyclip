@@ -84,3 +84,89 @@ proc fontFamilyName*(path: string): string =
     result = best
   except CatchableError:
     result = ""
+
+type FontCmap* = object
+  ## One Unicode `cmap` subtable of a font file (format 4 or 12), for
+  ## checking which characters the font can draw (WR-04).
+  data: string
+  off: int      # absolute offset of the subtable; -1 when none was found
+  format: int
+
+proc readFontCmap*(path: string): FontCmap =
+  ## The best Unicode cmap subtable of the font: format 12 (full Unicode)
+  ## before format 4 (BMP). A file that cannot be read gives an empty cmap
+  ## (glyphIndex is always 0).
+  result = FontCmap(off: -1)
+  try:
+    if not fileExists(path): return
+    let s = readFile(path)
+    var base = 0
+    if s.len >= 12 and s[0 ..< 4] == "ttcf":
+      base = u32(s, 12)
+    let numTables = u16(s, base + 4)
+    var cmapOff = -1
+    for i in 0 ..< numTables:
+      let rec = base + 12 + i * 16
+      if rec + 16 > s.len: break
+      if s[rec ..< rec + 4] == "cmap":
+        cmapOff = u32(s, rec + 8)
+        break
+    if cmapOff < 0: return
+    var bestRank = high(int)
+    for i in 0 ..< u16(s, cmapOff + 2):
+      let rec = cmapOff + 4 + i * 8
+      let platform = u16(s, rec)
+      let encoding = u16(s, rec + 2)
+      let sub = cmapOff + u32(s, rec + 4)
+      let fmt = u16(s, sub)
+      let unicode = platform == 0 or (platform == 3 and encoding in [1, 10])
+      if not unicode: continue
+      let rank = case fmt
+        of 12: 0
+        of 4: 1
+        else: continue
+      if rank < bestRank:
+        bestRank = rank
+        result = FontCmap(data: s, off: sub, format: fmt)
+  except CatchableError:
+    result = FontCmap(off: -1)
+
+proc glyphIndex*(c: FontCmap, cp: int): int =
+  ## The glyph id the font maps code point `cp` to; 0 (.notdef) when the
+  ## font has no glyph for it.
+  if c.off < 0: return 0
+  let s = c.data
+  let t = c.off
+  try:
+    case c.format
+    of 4:
+      if cp > 0xFFFF: return 0
+      let segX2 = u16(s, t + 6)
+      let endBase = t + 14
+      let startBase = endBase + segX2 + 2
+      let deltaBase = startBase + segX2
+      let rangeBase = deltaBase + segX2
+      for i in 0 ..< segX2 div 2:
+        if cp > u16(s, endBase + 2 * i): continue
+        let start = u16(s, startBase + 2 * i)
+        if cp < start: return 0
+        let delta = u16(s, deltaBase + 2 * i)
+        let rangeOff = u16(s, rangeBase + 2 * i)
+        if rangeOff == 0: return (cp + delta) and 0xFFFF
+        let g = u16(s, rangeBase + 2 * i + rangeOff + 2 * (cp - start))
+        if g == 0: return 0
+        return (g + delta) and 0xFFFF
+      0
+    of 12:
+      for i in 0 ..< u32(s, t + 12):
+        let g = t + 16 + 12 * i
+        let first = u32(s, g)
+        if cp >= first and cp <= u32(s, g + 4):
+          return u32(s, g + 8) + (cp - first)
+      0
+    else: 0
+  except CatchableError:
+    0
+
+proc hasGlyph*(c: FontCmap, cp: int): bool =
+  glyphIndex(c, cp) != 0

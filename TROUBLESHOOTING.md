@@ -640,6 +640,28 @@ burns captions with a silently substituted font.
 into the folder that holds honeyclip. Do not edit or replace the file. To use a
 different font, pass `--font <file>` (or set `fontPath` in the batch template).
 
+#### Problem: "the bundled caption font (Liberation Sans Bold) has no glyph for N character(s)"
+
+**Symptoms:** `caption burn`, or the caption step of a branded batch, stops with
+```
+the bundled caption font (Liberation Sans Bold) has no glyph for 3 character(s) in these captions (U+65E5, U+672C, U+8A9E), so they would burn blank; pass --font <file> (batch: brand.captionStyle.fontPath) with a font that covers them
+```
+On Windows and macOS the same text is printed as a warning and the burn goes
+on.
+
+**Cause:** with no font given, captions use the bundled Liberation Sans Bold,
+which covers Latin, Greek, Cyrillic and Hebrew only. The transcript has
+characters outside that, for example Chinese, Japanese, Korean, Arabic, Thai,
+Hindi or emoji. On Linux `ffmpeg-hc` has no system font fallback (it is built
+without fontconfig), so those characters would burn as blanks; honeyclip
+refuses instead. On Windows (DirectWrite) and macOS (Core Text) a system font
+draws them, in a different typeface.
+
+**Solution:** pass a font that covers the script: `--font <file>` for
+`caption burn`, or `fontPath` under `[brand.captionStyle]` in the batch
+template. For example Noto Sans CJK for Chinese, Japanese and Korean, or Noto
+Sans Arabic for Arabic.
+
 ---
 
 ### Memory Issues
