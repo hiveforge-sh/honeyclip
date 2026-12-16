@@ -7,11 +7,12 @@ import ./templates, ./exec
 import ../brand/[watermark, concat]
 import ../media
 import ../util/videocodec
+import ../util/exe
 import ../transcript/types as ttypes
 
 type
   BrandCtx* = object
-    exePath*, ffmpeg*, whisperModel*: string
+    exePath*, ffmpeg*, whisperModel*: string  ## ffmpeg: bundledFfmpegBin() (D-02)
     timeoutMs*: int     ## per subprocess; 0 = none (WR-14)
   StepResult* = tuple[ok: bool, step: string, err: string, notice: string]
     ## `notice` (on success) names steps that were skipped, e.g. captions on
@@ -175,6 +176,8 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
 
   # (2) watermark (main clip only, D-03)
   if brand.watermark.enabled:
+    if ctx.ffmpeg == "":
+      return fail("watermark", NoBrandFfmpegMsg)
     let tmp = brandTempPath(outputPath, 2)
     try:
       let w = brand.watermark
@@ -199,6 +202,8 @@ proc runBrandSteps*(outputPath: string, brand: BrandConfig,
   # (3) intro/outro join (D-04)
   let io = brand.introOutro
   if io.introPath.len > 0 or io.outroPath.len > 0:
+    if ctx.ffmpeg == "":
+      return fail("intro/outro", NoBrandFfmpegMsg)
     let tmp = brandTempPath(outputPath, 3)
     try:
       var paths: seq[string]

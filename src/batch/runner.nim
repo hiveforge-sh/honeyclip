@@ -215,7 +215,7 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
 
     if branded:
       let r = runBrandSteps(work, tmpl.brand,
-        BrandCtx(exePath: exePath, ffmpeg: ffmpegBin(), whisperModel: whisperModel,
+        BrandCtx(exePath: exePath, ffmpeg: bundledFfmpegBin(), whisperModel: whisperModel,
                  timeoutMs: timeoutMs))
       if not r.ok:
         cleanTmp(work)

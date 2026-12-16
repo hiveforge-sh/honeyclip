@@ -41,6 +41,10 @@ proc ffmpegBin*(): string =
   result = besideApp("ffmpeg")
   if result == "": result = findExeOnPath("ffmpeg")
 
+const NoBrandFfmpegMsg* = "brand steps need ffmpeg-hc beside honeyclip " &
+  "(run nimble make) or HONEYCLIP_BRAND_FFMPEG"
+  ## Brand steps and `caption burn` fail with this when bundledFfmpegBin() is "".
+
 proc bundledFfmpegBin*(): string =
   ## The ffmpeg for brand steps and `caption burn` only (Phase 30, D-02):
   ## HONEYCLIP_BRAND_FFMPEG, then the curated ffmpeg-hc beside the honeyclip

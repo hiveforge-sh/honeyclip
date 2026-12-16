@@ -6,6 +6,7 @@ import ../log
 import ../media
 import ../util/fun
 import ../batch/exec
+import ../util/exe
 
 const helpText = """usage: honeyclip caption <subcommand> [options]
 
@@ -256,11 +257,14 @@ proc runCaptionBurn(args: seq[string]) =
     tempDir: ""
   )
 
-  # Burn captions
+  # Burn captions with the curated ffmpeg-hc only (Phase 30, D-02).
+  let brandFfmpeg = bundledFfmpegBin()
+  if brandFfmpeg == "":
+    error NoBrandFfmpegMsg
   conwrite(&"Burning captions into {outputPath}...")
   var burned: tuple[code: int, output: string]
   try:
-    burned = burnCaptionsCaptured(inputPath, outputPath, captions, config)
+    burned = burnCaptionsCaptured(inputPath, outputPath, captions, config, brandFfmpeg)
   except ValueError as e:
     error e.msg
 
