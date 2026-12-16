@@ -350,43 +350,56 @@ proc createFilterGraph(timeBase: AVRational, pixFmtName: cstring,
 
   return (filterGraph, bufferSrc, bufferSink)
 
-proc buildFacesGraph(processor: VideoProcessor, sampler: AdaptiveSampler,
-                     targetHeight: int): (ptr AVFilterGraph, ptr AVFilterContext,
-                     ptr AVFilterContext) =
-  ## Build the sampling filter graph (main thread only; may call `error`).
-  ##
-  ## Filter chain (adaptive based on available FFmpeg filters):
-  ## - fps: Frame rate limiting (if available, otherwise handled by sampler)
-  ## - scale: Resize for faster face detection (required)
+const FaceFpsPrefilter* = false
+  ## Phase 30 D-03: the `fps` prefilter in the face sampling chain stays off.
+  ## Before Phase 30 the bundled FFmpeg had no fps filter, so the chain never
+  ## had one; the brand join now needs fps, and probing for it would silently
+  ## change face sampling. Phase 28/29 sampling and metrics were measured
+  ## without it. Turning this on is a deliberate behaviour change that needs
+  ## re-validation, and it must never depend on whether the filter exists.
+
+proc faceFilterChain*(maxFps: float, targetHeight: int, hasScdet: bool,
+                      sceneThreshold: float, useFps = FaceFpsPrefilter): string =
+  ## The face sampling filter chain (pure, unit-tested in t_face_fps_gate):
+  ## - fps: frame rate limit, only when `useFps` (off by default, D-03); the
+  ##   sampler limits the rate itself
+  ## - scale: resize for faster face detection (required)
   ## - format: BGR24 required by the face detector (required)
-  ## - scdet: Scene change detection for adaptive sampling (if available)
-  let pixelFormat = processor.codecCtx.pix_fmt
-  let pixFmtName = av_get_pix_fmt_name(pixelFormat)
-  if pixFmtName == nil:
-    error &"Could not get pixel format name for format: {ord(pixelFormat)}"
-
-  let hasFpsFilter = avfilter_get_by_name("fps") != nil
-  let hasScdetFilter = avfilter_get_by_name("scdet") != nil
-
+  ## - scdet: scene change detection for adaptive sampling (if available)
   var filterParts: seq[string] = @[]
 
-  if hasFpsFilter:
-    let fpsStr = if sampler.maxFps == float(int(sampler.maxFps)):
-                   $int(sampler.maxFps)
+  if useFps:
+    let fpsStr = if maxFps == float(int(maxFps)):
+                   $int(maxFps)
                  else:
-                   let num = int(sampler.maxFps * 1000)
+                   let num = int(maxFps * 1000)
                    &"{num}/1000"
     filterParts.add(&"fps={fpsStr}")
 
   filterParts.add(&"scale=-1:{targetHeight}")
   filterParts.add("format=bgr24")
 
-  if hasScdetFilter:
-    let scdetStr = formatFloat(sampler.sceneThreshold, ffDecimal, 1)
+  if hasScdet:
+    let scdetStr = formatFloat(sceneThreshold, ffDecimal, 1)
     # No s=1 (sc_pass): that would pass ONLY scene-change frames downstream.
     filterParts.add(&"scdet=t={scdetStr}")
 
-  let filter = filterParts.join(",")
+  filterParts.join(",")
+
+proc buildFacesGraph(processor: VideoProcessor, sampler: AdaptiveSampler,
+                     targetHeight: int): (ptr AVFilterGraph, ptr AVFilterContext,
+                     ptr AVFilterContext) =
+  ## Build the sampling filter graph (main thread only; may call `error`).
+  ## The chain comes from faceFilterChain; the fps prefilter is gated by the
+  ## FaceFpsPrefilter constant, never by filter availability (D-03).
+  let pixelFormat = processor.codecCtx.pix_fmt
+  let pixFmtName = av_get_pix_fmt_name(pixelFormat)
+  if pixFmtName == nil:
+    error &"Could not get pixel format name for format: {ord(pixelFormat)}"
+
+  let filter = faceFilterChain(sampler.maxFps, targetHeight,
+                               avfilter_get_by_name("scdet") != nil,
+                               sampler.sceneThreshold)
   createFilterGraph(processor.tb, pixFmtName, processor.codecCtx, filter)
 
 proc foldCutScore*(running: var float, frameScore: float, sampled: bool): float =
