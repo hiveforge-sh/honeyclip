@@ -173,7 +173,7 @@ proc main*(cArgs: seq[string]) =
   if files.len == 0:
     echo &"Error! No video files found at: {args.inputPath}"
     quit 2
-  for p in checkOutputs(files, tmpl, inputRoot, outputDir):
+  for p in checkOutputs(files, tmpl, inputRoot, outputDir, ctx.caps):
     report.problems.add p
 
   for n in report.notices:
@@ -210,6 +210,10 @@ proc main*(cArgs: seq[string]) =
       let cap = if gpuIsGated(gr.s.choice): computeCudaSlots(workers, gr.s)
                 else: (slots: 0, why: "")
       echo formatGpuPlan(gr.s, cap.slots, workers, cap.why)
+    # Validation already refused any missing component (BRAND-07).
+    let brandFilters = neededFilters(tmpl)
+    if brandFilters.len > 0:
+      echo "[batch] Brand: filters OK (" & brandFilters.join(", ") & ")"
     echo "[batch] Template OK"
     quit 0
 
