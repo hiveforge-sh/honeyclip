@@ -308,9 +308,9 @@ suite "re-ID tracker: pure helpers":
   test "config defaults and tag":
     let c = defaultReidConfig()
     check c.iouThreshold == 0.5
-    check c.reidThreshold == 0.5
+    check c.reidThreshold == 0.40
     check c.reidMargin == 0.05
     check c.maxAgeSamples == 10
     check c.galleryCap == 16
     check c.maxEmbedsPerSample == 4
-    check reidConfigTag(c) == "r1:0.50:0.05:10:16"
+    check reidConfigTag(c) == "r1:0.40:0.05:10:16"

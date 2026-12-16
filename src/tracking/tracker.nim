@@ -48,7 +48,7 @@ type
     ## Exception raised when tracker operations fail
 
 proc defaultReidConfig*(): ReidConfig =
-  ReidConfig(iouThreshold: 0.5, ambigFloor: 0.1, reidThreshold: 0.5,
+  ReidConfig(iouThreshold: 0.5, ambigFloor: 0.1, reidThreshold: 0.40,
              reidMargin: 0.05, updateIou: 0.7, maxAgeSamples: 10, minHits: 3,
              galleryCap: 16, exemplars: 5, minEmbedHeight: 40,
              maxEmbedsPerSample: 4, minEmbedConfidence: 0.5)
