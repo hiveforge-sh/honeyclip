@@ -549,10 +549,13 @@ proc cleanupCaptionTemp*(tempFile: string) =
     discard
 
 proc burnCaptionsCaptured*(inputPath, outputPath: string, captions: seq[Caption],
-    config: CaptionBurnConfig, ffmpegPath: string = ffmpegBin()): tuple[code: int, output: string] =
+    config: CaptionBurnConfig, ffmpegPath: string): tuple[code: int, output: string] =
   ## Burn captions into video using FFmpeg, quietly (errors only), returning
   ## the exit code and ffmpeg's error output so callers can show the real
   ## reason, such as a bad font or an unsupported container (WR-11).
+  ## `ffmpegPath` has no default (IN-04): `caption burn` and brand captions
+  ## must pass bundledFfmpegBin() (D-02), and a default of ffmpegBin() would
+  ## let a new caller burn with the PATH ffmpeg without noticing.
 
   # Generate ASS file and filter string
   let (filterString, tempFile) = prepareCaptionFilter(captions, config)
@@ -569,7 +572,7 @@ proc burnCaptionsCaptured*(inputPath, outputPath: string, captions: seq[Caption]
     # Clean up temp file
     cleanupCaptionTemp(tempFile)
 
-proc burnCaptions*(inputPath, outputPath: string, captions: seq[Caption], config: CaptionBurnConfig, ffmpegPath: string = ffmpegBin()): int =
+proc burnCaptions*(inputPath, outputPath: string, captions: seq[Caption], config: CaptionBurnConfig, ffmpegPath: string): int =
   ## Burn captions into video using FFmpeg
   ## Returns FFmpeg exit code (0 = success)
   burnCaptionsCaptured(inputPath, outputPath, captions, config, ffmpegPath).code

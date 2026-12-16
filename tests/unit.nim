@@ -16,6 +16,7 @@ import ../src/cmds/engagement as engagementCmd
 import ../src/render/captions
 import ../src/render/fontname
 import ../src/render/bundledfont
+import ../src/util/exe
 import ../src/analyze/engagement_types
 import ../src/analyze/hooks
 import ../src/analyze/clips
@@ -5040,7 +5041,8 @@ test "burnCaptionsCaptured returns ffmpeg's real error (WR-11)":
   let captions = groupIntoCaptions(transcript)
   let missing = getTempDir() / "hc no such input wr11.mp4"
   let (code, output) = burnCaptionsCaptured(missing, getTempDir() / "hc wr11 out.mp4",
-    captions, CaptionBurnConfig(style: getPreset("traditional"), width: 640, height: 360))
+    captions, CaptionBurnConfig(style: getPreset("traditional"), width: 640, height: 360),
+    ffmpegBin())
   check code != 0
   # Quiet run: no banner, but the reason is there.
   check "ffmpeg version" notin output
