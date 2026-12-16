@@ -532,15 +532,15 @@ Derived from the graph strings and argv in the code. Status comes from `config_c
 
 ## Open Questions
 
-1. **A vs B (the locked decision point after the spike).**
+1. **RESOLVED (D-01: chosen at the 30-01 spike checkpoint):** **A vs B (the locked decision point after the spike).**
    - What we know: B is about 1 plan, keeps the argv, and gives near-certain parity. A is 3-4 plans and the riskiest code (PTS, flush, leaks, parity). A matches the original "libav*, not external ffmpeg" wish.
    - Recommendation: present spike evidence (build success per OS, CLI size, license note) and let the user pick. Research leans toward **B with `--progs-suffix=-hc`**, given the hardening-milestone scope and the BRAND-06 cross-OS proof burden.
-2. **License of a shipped `ffmpeg-hc` (Path B), and of honeyclip.exe today.** `patches/ffmpeg.patch` relabels x264/x265 as version3, so `-L` claims LGPLv3 for a binary that contains GPLv2+ code. The user should decide one of: accept and document a GPL notice plus source offer; remove the relabel and pass `--enable-gpl` (honest banner, same obligations); or build the CLI without x264/x265. The last option is impossible here, because brand passes use libx264.
-3. **"FFMPEG-F1 falls out for free" and `besideApp("ffmpeg")`.** Both are false as written (Pitfall 7). Recommendation: confirm that the bundled binary is named `ffmpeg-hc` and used only for brand steps and caption burn, so FFMPEG-F1 stays deferred.
-4. **The `fps` side effect in face analysis (`faces.nim:368`).** Keep current behaviour (recommended for this phase: gate it off), or accept the new prefilter and re-validate Phase 28/29 metrics?
-5. **Cross-OS CI.** May the executor push a branch and open a PR to run `smoke.yml`? The last run is already red, and 95 commits are unpushed. Without it, BRAND-06 on Linux/macOS stays unverified.
-6. **Default caption font on Linux.** Stage `getDefaultFontPath()` when no `--font` is given (DejaVu Sans Bold, which differs visually from Arial Bold), or ship an OFL font in the repo?
-7. **Path A only:** keep the test-only external switch after the goldens pass, or delete it?
+2. **RESOLVED (D-01: decided at the 30-01 spike checkpoint):** **License of a shipped `ffmpeg-hc` (Path B), and of honeyclip.exe today.** `patches/ffmpeg.patch` relabels x264/x265 as version3, so `-L` claims LGPLv3 for a binary that contains GPLv2+ code. The user should decide one of: accept and document a GPL notice plus source offer; remove the relabel and pass `--enable-gpl` (honest banner, same obligations); or build the CLI without x264/x265. The last option is impossible here, because brand passes use libx264.
+3. **RESOLVED (D-02: ffmpeg-hc, brand only):** **"FFMPEG-F1 falls out for free" and `besideApp("ffmpeg")`.** Both are false as written (Pitfall 7). Recommendation: confirm that the bundled binary is named `ffmpeg-hc` and used only for brand steps and caption burn, so FFMPEG-F1 stays deferred.
+4. **RESOLVED (D-03: gate it):** **The `fps` side effect in face analysis (`faces.nim:368`).** Keep current behaviour (recommended for this phase: gate it off), or accept the new prefilter and re-validate Phase 28/29 metrics?
+5. **RESOLVED (D-05: push a branch + PR at phase end, after asking):** **Cross-OS CI.** May the executor push a branch and open a PR to run `smoke.yml`? The last run is already red, and 95 commits are unpushed. Without it, BRAND-06 on Linux/macOS stays unverified.
+6. **RESOLVED (D-04: bundle Liberation Sans Bold):** **Default caption font on Linux.** Stage `getDefaultFontPath()` when no `--font` is given (DejaVu Sans Bold, which differs visually from Arial Bold), or ship an OFL font in the repo?
+7. **RESOLVED (D-01: decided at the spike checkpoint, Path A only):** **Path A only:** keep the test-only external switch after the goldens pass, or delete it?
 
 ## Environment Availability
 
