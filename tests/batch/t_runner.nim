@@ -319,6 +319,54 @@ suite "runBatch":
       check rep3.results.len == 0
       check not fileExists(root / "x_e_e.mp4")
 
+suite "gpu counters (WR-04)":
+  test "tallyGpu keeps closed, overflow and failed retries apart":
+    var rep = BatchReport(results: @[
+      BatchResult(path: "ok-retry", success: true, gpuRetried: true),
+      BatchResult(path: "bad-retry", success: false, gpuRetryFailed: true),
+      BatchResult(path: "recovered", success: true, gpuRecovered: true),
+      BatchResult(path: "overflow", success: true, gpuOverflow: true),
+      BatchResult(path: "closed1", success: true, gpuClosed: true),
+      BatchResult(path: "closed2", success: false, gpuClosed: true),
+      BatchResult(path: "plain", success: true),
+      # retry worked, edit failed later: still a successful CPU fallback
+      BatchResult(path: "edit-failed", success: false, gpuRetried: true)])
+    tallyGpu(rep)
+    check rep.gpuRetried == 2
+    check rep.gpuRetryFailed == 1
+    check rep.gpuRecovered == 1
+    check rep.gpuOverflow == 1
+    check rep.gpuClosed == 2
+    check formatGpuSummary(rep.gpuRetried, rep.gpuRecovered, rep.gpuOverflow,
+                           rep.gpuClosed, rep.gpuRetryFailed) ==
+      "[batch] GPU: 3 file(s) fell back to CPU (2 retried on CPU after a GPU failure, 1 recovered in-process); 1 failed on GPU and again on CPU; 1 ran on CPU (no free CUDA slot); 2 ran on CPU (CUDA unavailable earlier in this run)"
+
+  test "closed gate: file runs on CPU, counted as closed, not overflow":
+    if not haveExe:
+      echo "SKIPPED: no honeyclip.exe/ffmpeg"
+      skip()
+    elif not gpuIsGated(gcAuto):
+      skip()
+    else:
+      let root = freshDir("hc gpu closed")
+      defer: removeDir(root)
+      let inD = root / "in"
+      createDir(inD)
+      mkClip(inD / "a.mp4")
+      var g: GpuGate
+      initGpuGate(g, 4)
+      check g.close()
+      gLines = @[]
+      let tm = BatchTemplate(edit: "none", engage: "40", noTranscript: true,
+                             outputSuffix: "_e")
+      let r = processOneFile(inD / "a.mp4", tm, inD, root / "out", hcExe, "", 0,
+                             gcCuda, addr g, nil)
+      check r.success
+      check r.gpuClosed
+      check not r.gpuOverflow
+      check NoticeClosed in r.notice
+      check NoticeOverflow notin r.notice
+
 suite "gpu gate (GPU-05)":
   test "no engage: no GPU line, flags false":
     var g: GpuGate

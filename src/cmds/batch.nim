@@ -241,7 +241,8 @@ proc main*(cArgs: seq[string]) =
   let ok = batchReport.total - batchReport.failedCount
   echo &"[batch] Done: {ok} succeeded, {batchReport.failedCount} failed of {batchReport.total}"
   let gsum = formatGpuSummary(batchReport.gpuRetried, batchReport.gpuRecovered,
-                              batchReport.gpuOverflow)
+                              batchReport.gpuOverflow, batchReport.gpuClosed,
+                              batchReport.gpuRetryFailed)
   if gsum.len > 0: echo gsum
   if batchReport.failedCount > 0:
     echo formatFailureSummary(batchReport.failed.mapIt((path: it.path, err: it.error)))

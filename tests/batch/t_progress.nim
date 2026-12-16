@@ -20,6 +20,10 @@ suite "formatters":
     # A skipped step on a successful file is named in its result line (WR-12).
     check formatResultLine("a.mp4", true, 1.0, "", "captions skipped: no speech found") ==
       "[batch] OK   a.mp4 (1.0s) [captions skipped: no speech found]"
+    # GPU notices also show on failed files (WR-04).
+    check formatResultLine("x.mp4", false, 1.0, "engage: boom",
+                           "face detection retried on CPU after a GPU failure") ==
+      "[batch] FAIL x.mp4 (1.0s): engage: boom [face detection retried on CPU after a GPU failure]"
   test "formatFailureSummary":
     let s = formatFailureSummary(@[("in/x.mp4", "Error! boom")])
     check "1 file(s) failed" in s

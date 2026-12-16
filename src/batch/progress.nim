@@ -34,11 +34,13 @@ proc formatBatchStatus*(done, total, failed: int, elapsed: float): string =
 proc formatResultLine*(name: string, ok: bool, secs: float, err: string,
                        notice = ""): string =
   ## `notice` tells the user about a step that was skipped on a successful
-  ## file, e.g. captions on a clip without speech (WR-12).
+  ## file, e.g. captions on a clip without speech (WR-12), or how face
+  ## detection ran (GPU notices, also on failed files: WR-04).
   if ok:
     result = &"[batch] OK   {name} ({secs:.1f}s)"
-    if notice.len > 0: result.add &" [{notice}]"
-  else: result = &"[batch] FAIL {name} ({secs:.1f}s): {err}"
+  else:
+    result = &"[batch] FAIL {name} ({secs:.1f}s): {err}"
+  if notice.len > 0: result.add &" [{notice}]"
 
 proc formatFailureSummary*(failed: seq[tuple[path, err: string]]): string =
   if failed.len == 0: return ""

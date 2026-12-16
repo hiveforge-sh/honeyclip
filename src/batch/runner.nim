@@ -40,6 +40,9 @@ type
     startedAt*, endedAt*: float
     notice*: string             ## skipped-step note on success (WR-12)
     gpuRetried*, gpuRecovered*, gpuOverflow*: bool
+      ## gpuRetried: the CPU retry after a GPU failure succeeded (WR-04)
+    gpuClosed*: bool            ## CPU because the CUDA gate had closed
+    gpuRetryFailed*: bool       ## GPU failure, and the CPU retry failed too
 
   BatchReport* = object
     results*: seq[BatchResult]    ## this run's results, in input order
@@ -47,6 +50,7 @@ type
     failed*: seq[BatchResult]
     failedCount*, total*: int
     gpuRetried*, gpuRecovered*, gpuOverflow*: int
+    gpuClosed*, gpuRetryFailed*: int
     cudaSlots*: int               ## -1 when engage is not CUDA-gated
 
 proc engageArgs*(input: string, tmpl: BatchTemplate, gpu = ""): seq[string] =
@@ -120,7 +124,7 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
                      prog: ptr BatchProgress = nil): BatchResult =
   let started = epochTime()
   var output = ""
-  var gpuRetried, gpuRecovered, gpuOverflow = false
+  var gpuRetried, gpuRecovered, gpuOverflow, gpuClosed, gpuRetryFailed = false
   var gpuNotes: seq[string]
   proc finish(ok: bool, err: string): BatchResult =
     let ended = epochTime()
@@ -128,7 +132,8 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
                 durationMs: max(1'i64, int64((ended - started) * 1000)),
                 startedAt: started, endedAt: ended,
                 gpuRetried: gpuRetried, gpuRecovered: gpuRecovered,
-                gpuOverflow: gpuOverflow, notice: gpuNotes.join("; "))
+                gpuOverflow: gpuOverflow, gpuClosed: gpuClosed,
+                gpuRetryFailed: gpuRetryFailed, notice: gpuNotes.join("; "))
   # With brand steps, the edit and every brand pass work on `<name>.brand0<ext>`
   # (a brand temp name, never rediscovered as an input) and the result is moved
   # to the output name only when every step succeeded. On failure the temp is
@@ -157,8 +162,8 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
           progressNote(prog, overflowLine(name, gate[].cap))
         of srClosed:
           attempt = gcCpu
-          gpuOverflow = true
-          gpuNotes.add NoticeOverflow
+          gpuClosed = true
+          gpuNotes.add NoticeClosed
           progressNote(prog, closedLine(name))
       var eo: string
       var ec: int
@@ -177,13 +182,14 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
         if cudaUnavailable(eo) and gate != nil and gate[].close():
           progressNote(prog, GateClosedNotice)
         progressNote(prog, retryLine(name, reason))
-        gpuRetried = true
         gpuNotes.add NoticeRetried
         let (eo2, ec2) = runCaptured(exePath, engageArgs(input, tmpl, "cpu"),
                                      timeoutMs = timeoutMs)
         if ec2 != 0:
+          gpuRetryFailed = true
           return finish(false, "engage: " & failureText(eo2, ec2) &
             " (after GPU failure: " & reason & ")")
+        gpuRetried = true
       else:
         return finish(false, "engage: " & failureText(eo, ec))
 
@@ -262,6 +268,23 @@ proc workerLoop(ctx: ptr SharedCtx) {.gcsafe.} =
       release(ctx.progress.lock)
     fileDone(addr ctx.progress, extractFilename(r.path), r.success,
              r.durationMs.float / 1000.0, r.error, r.notice)
+
+proc tallyGpu*(rep: var BatchReport) =
+  ## GPU counters for the summary, from this run's results (WR-04). A file is
+  ## in at most one of retried / retryFailed / overflow / closed.
+  rep.gpuRetried = 0
+  rep.gpuRecovered = 0
+  rep.gpuOverflow = 0
+  rep.gpuClosed = 0
+  rep.gpuRetryFailed = 0
+  for r in rep.results:
+    # By flag, not by r.success: a file whose CPU retry worked but whose edit
+    # step failed later still fell back to CPU successfully.
+    if r.gpuRetried: inc rep.gpuRetried
+    if r.gpuRetryFailed: inc rep.gpuRetryFailed
+    if r.gpuRecovered: inc rep.gpuRecovered
+    if r.gpuOverflow: inc rep.gpuOverflow
+    if r.gpuClosed: inc rep.gpuClosed
 
 proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
   ## Runs the batch; returns this run's results plus every completed input.
@@ -368,9 +391,7 @@ proc runBatch*(config: BatchConfig): BatchReport {.discardable.} =
     result.cudaSlots = cudaSlots
     for r in result.results:
       if not r.success: result.failed.add r
-      if r.gpuRetried: inc result.gpuRetried
-      if r.gpuRecovered: inc result.gpuRecovered
-      if r.gpuOverflow: inc result.gpuOverflow
+    tallyGpu(result)
     result.failedCount = result.failed.len
 
   # Report completed inputs under this run's spelling of their path, so an

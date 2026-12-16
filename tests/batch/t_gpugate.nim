@@ -289,6 +289,14 @@ suite "formatters":
     check formatGpuSummary(1, 0, 0) ==
       "[batch] GPU: 1 file(s) fell back to CPU (1 retried on CPU after a GPU failure, 0 recovered in-process)"
     check formatGpuSummary(0, 0, 2) == "[batch] GPU: 2 ran on CPU (no free CUDA slot)"
+  test "summary: gate-closed and failed retries are separate (WR-04)":
+    check formatGpuSummary(1, 0, 0, 99) ==
+      "[batch] GPU: 1 file(s) fell back to CPU (1 retried on CPU after a GPU failure, 0 recovered in-process); 99 ran on CPU (CUDA unavailable earlier in this run)"
+    check formatGpuSummary(0, 0, 0, 0, 1) ==
+      "[batch] GPU: 1 failed on GPU and again on CPU"
+    check formatGpuSummary(2, 1, 3, 4, 5) ==
+      "[batch] GPU: 3 file(s) fell back to CPU (2 retried on CPU after a GPU failure, 1 recovered in-process); 5 failed on GPU and again on CPU; 3 ran on CPU (no free CUDA slot); 4 ran on CPU (CUDA unavailable earlier in this run)"
+    check "no free CUDA slot" notin formatGpuSummary(0, 0, 0, 7)
   test "real nvidia-smi probe returns both columns":
     # Regression: outputStream.readAll returned only "15872" of "15872, 23028".
     if findExeOnPath("nvidia-smi").len == 0:

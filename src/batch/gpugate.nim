@@ -21,6 +21,7 @@ const
   GateClosedNotice* = "[batch] CUDA is unavailable; the remaining files run face detection on CPU"
   NoticeRetried* = "face detection retried on CPU after a GPU failure"
   NoticeOverflow* = "face detection on CPU, no free CUDA slot"
+  NoticeClosed* = "face detection on CPU, CUDA unavailable earlier in this run"
   NoticeRecovered* = "face detection fell back to CPU in-process"
 
 type
@@ -284,11 +285,20 @@ proc closedLine*(name: string): string =
 proc retryLine*(name, reason: string): string =
   &"[batch] {name}: GPU face detection failed ({reason}); retrying on CPU"
 
-proc formatGpuSummary*(retried, recovered, overflow: int): string =
-  if retried + recovered + overflow == 0: return ""
+proc formatGpuSummary*(retried, recovered, overflow: int, closed = 0,
+                       retryFailed = 0): string =
+  ## `retried` counts only CPU retries that succeeded; a file that failed on
+  ## the GPU and again on CPU is `retryFailed` (it is in the failed list).
+  ## `closed` files ran on CPU because CUDA was found unavailable earlier in
+  ## the run, not because the slot cap was reached (WR-04).
+  if retried + recovered + overflow + closed + retryFailed == 0: return ""
   var parts: seq[string]
   if retried + recovered > 0:
     parts.add &"{retried + recovered} file(s) fell back to CPU ({retried} retried on CPU after a GPU failure, {recovered} recovered in-process)"
+  if retryFailed > 0:
+    parts.add &"{retryFailed} failed on GPU and again on CPU"
   if overflow > 0:
     parts.add &"{overflow} ran on CPU (no free CUDA slot)"
+  if closed > 0:
+    parts.add &"{closed} ran on CPU (CUDA unavailable earlier in this run)"
   "[batch] GPU: " & parts.join("; ")
