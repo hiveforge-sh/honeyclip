@@ -284,3 +284,128 @@ class BatchTestBase(unittest.TestCase):
             return (g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000,
                     g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000)
         return None
+
+
+# -- Phase 30: no-ffmpeg app copy and the external-ffmpeg reference ---------
+
+# Beside honeyclip.exe but irrelevant to brand steps (~352 MB): not copied.
+_SKIP_COPY = {"onnxruntime_providers_cuda.dll"}
+
+
+def _find_pcre64():
+    """pcre64.dll from the Nim toolchain (honeyclip.exe imports it on Windows)."""
+    tc = Path.home() / ".choosenim" / "toolchains"
+    for p in sorted(tc.glob("nim-*/bin/pcre64.dll")) if tc.exists() else []:
+        return p
+    nim = shutil.which("nim")
+    if nim:
+        p = Path(nim).resolve().parent / "pcre64.dll"
+        if p.exists():
+            return p
+    return None
+
+
+def _copy_wanted(name: str) -> bool:
+    low = name.lower()
+    if name in _SKIP_COPY:
+        return False
+    stem = low.split(".", 1)[0]
+    if stem in ("ffmpeg", "ffprobe"):
+        return False  # never a plain ffmpeg/ffprobe; only the -hc build
+    if low.startswith("ffmpeg-hc"):
+        return True
+    if low.endswith((".dll", ".dylib", ".ttf")) or ".so" in low:
+        return True
+    if low == "cacert.pem" or "ofl" in low and low.endswith(".txt"):
+        return True
+    return False
+
+
+def copy_app(dst) -> Path:
+    """Copy the honeyclip binary and the runtime files that sit beside it into
+    `dst` (shared libraries, cacert.pem, bundled fonts and their OFL license,
+    any ffmpeg-hc build). Generic on purpose: works for either brand path and
+    for the 30-05 bundled font. Returns the copied binary's path."""
+    src = Path(find_binary())
+    dst = Path(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst / src.name)
+    for p in src.parent.iterdir():
+        if p.is_file() and p.name != src.name and _copy_wanted(p.name):
+            shutil.copy2(p, dst / p.name)
+    if os.name == "nt" and not (dst / "pcre64.dll").exists():
+        pcre = _find_pcre64()
+        if pcre is None:
+            raise FileNotFoundError(
+                "pcre64.dll not found (looked in ~/.choosenim/toolchains/nim-*/bin "
+                "and beside `nim` on PATH); honeyclip.exe cannot start without it")
+        shutil.copy2(pcre, dst / "pcre64.dll")
+    return dst / src.name
+
+
+def make_tripwire(dir):
+    """Write `ffmpeg` and `ffprobe` stand-ins into `dir` that append their argv
+    to a marker file and exit 1. Returns (bin_dir, marker). Any call to an
+    external ffmpeg/ffprobe from a run whose PATH holds only this dir (plus the
+    Windows system dirs) leaves the marker behind."""
+    d = Path(dir)
+    d.mkdir(parents=True, exist_ok=True)
+    marker = d / "tripwire-called.txt"
+    for tool in ("ffmpeg", "ffprobe"):
+        if os.name == "nt":
+            # .cmd is in Nim's ExeExts, so findExeOnPath finds it.
+            p = d / f"{tool}.cmd"
+            p.write_text(f'@echo off\r\necho {tool} called>>"{marker}"\r\n'
+                         f'echo {tool} %*>>"{marker}"\r\nexit /b 1\r\n',
+                         encoding="utf-8")
+        else:
+            p = d / tool
+            p.write_text(f'#!/bin/sh\necho "{tool} $*" >> "{marker}"\nexit 1\n',
+                         encoding="utf-8")
+            p.chmod(0o755)
+    return d, marker
+
+
+def noffmpeg_env(base_env, tripwire_bin) -> dict:
+    """base_env without the ffmpeg overrides and with PATH reduced to the
+    tripwire (plus %WINDIR%\\System32 and %WINDIR% on Windows). No Nim bin:
+    pcre64.dll travels with copy_app()."""
+    e = dict(base_env)
+    for k in ("HONEYCLIP_FFMPEG", "HONEYCLIP_BRAND_FFMPEG"):
+        e.pop(k, None)
+    if os.name == "nt":
+        windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows"
+        e["PATH"] = os.pathsep.join([str(tripwire_bin), str(Path(windir) / "System32"),
+                                     windir])
+        e.setdefault("SystemRoot", windir)
+    else:
+        e["PATH"] = str(tripwire_bin)
+    return e
+
+
+def reference_env(base_env) -> dict:
+    """base_env with the old external brand path selected: HONEYCLIP_BRAND_FFMPEG
+    (the 30-04 env contract) and HONEYCLIP_FFMPEG (what today's ffmpegBin()
+    honours) both set to the absolute full ffmpeg."""
+    e = dict(base_env)
+    ff = str(Path(find_ffmpeg()).absolute())
+    e["HONEYCLIP_BRAND_FFMPEG"] = ff
+    e["HONEYCLIP_FFMPEG"] = ff
+    return e
+
+
+_FILTERS = None
+
+
+def full_ffmpeg_has_filter(name) -> bool:
+    """True when the external test ffmpeg lists filter `name` (parsed once)."""
+    global _FILTERS
+    if _FILTERS is None:
+        r = _run([find_ffmpeg(), "-hide_banner", "-filters"], timeout=60)
+        names = set()
+        for line in r.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and "->" in parts[2]:
+                names.add(parts[1])
+        _FILTERS = names
+    return name in _FILTERS
