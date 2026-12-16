@@ -208,6 +208,23 @@ class ArcfaceFallbackTests(_ArcfaceBase):
         self.assertEqual([n for n in self.model_files()
                           if n.endswith(".onnx") or n.endswith(".part")], [])
 
+    def test_auto_corrupt_same_size_cache_notices(self):
+        # WR-03: a cached copy with the right size but wrong bytes is not a
+        # cache hit; the size notice comes (on stderr) before the re-download.
+        bad = self.models / "arcfaceresnet100-8.onnx"
+        with open(bad, "wb") as f:
+            f.truncate(261036388)
+        r = self.run_reframe("--arcface", "auto")
+        self.assertEqual(r.returncode, 0, r.all)
+        a = (r.stderr or "").find("about 261 MB")
+        b = r.all.find("tracking with IoU only")
+        self.assertGreaterEqual(a, 0, r.all)
+        self.assertGreaterEqual(b, 0, r.all)
+        self.assertFalse(bad.exists())
+        m = self.tracks_line(r)
+        self.assertIsNotNone(m, r.all)
+        self.assertEqual(m.group(3), "IoU only")
+
     def _junk(self):
         junk = Path(self.tmp) / "junk.onnx"
         junk.write_bytes(os.urandom(1024))

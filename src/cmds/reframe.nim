@@ -230,14 +230,25 @@ Examples:
     var arcfaceId = ""
     if arcfacePath != "":
       track = tmArcface
+      var res: tuple[path: string, err: string, downloaded: bool]
       if arcfacePath == "auto" and getEnv(ArcFaceSpec.envOverride) == "":
-        let cached = modelsDir() / ArcFaceSpec.name
-        let have = try: fileExists(cached) and getFileSize(cached) == ArcFaceSpec.size
-                   except CatchableError: false
-        if not have:
-          info "ArcFace: downloading the pinned ArcFace model (about 261 MB, " &
-               "one time) to " & cached
-      let res = resolveArcfaceModel(arcfacePath)
+        # The model cache's own verdict (size + SHA-256; a corrupt copy is
+        # removed) decides whether a download is coming. This is the same
+        # single hash every "auto" run already paid inside ensureModel, not an
+        # extra one: a verified copy is used directly below.
+        let cached = ensureModel(ArcFaceSpec, allowDownload = false)
+        if cached.ok:
+          res = (cached.path, "", false)
+        else:
+          # D-04: size notice before the download, straight to stderr so -q
+          # cannot hide it.
+          try:
+            stderr.writeLine "ArcFace: downloading the pinned ArcFace model " &
+              "(about 261 MB, one time) to " & (modelsDir() / ArcFaceSpec.name)
+          except IOError: discard
+          res = resolveArcfaceModel(arcfacePath)
+      else:
+        res = resolveArcfaceModel(arcfacePath)
       if res.err != "":
         warning "ArcFace: " & res.err & "; tracking with IoU only"
         track = tmIou
