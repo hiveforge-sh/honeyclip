@@ -615,7 +615,7 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   try:
     det = openFaceDetector(params.gpu)
   except BackendUnavailable as e:
-    error gpuFailureMessage(e.msg)
+    error fatalBackendMessage(e)
   for line in logLines(det):
     info line
 

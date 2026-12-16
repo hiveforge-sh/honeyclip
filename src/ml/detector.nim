@@ -12,7 +12,8 @@ import ./yunet
 import ./yunet_decode
 import ./facedetect
 
-export backend.GpuChoice, backend.BackendUnavailable, backend.BackendDecision,
+export backend.GpuChoice, backend.BackendUnavailable, backend.FaceModelUnavailable,
+       backend.BackendDecision,
        backend.Probes, backend.ProbeFn
 
 type
@@ -146,7 +147,7 @@ proc openFaceDetectorWith*(req: GpuChoice, probes: Probes,
   let m = ensure()
   if not m.ok:
     if explicit:
-      raise newException(BackendUnavailable,
+      raise newException(FaceModelUnavailable,
         "--gpu " & $req & " requested but the face model is unavailable: " & m.err)
     result.fallback(m.err)
     result.decision.fellBack = true

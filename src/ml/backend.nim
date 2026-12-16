@@ -17,6 +17,9 @@ const
 
 proc gpuFailureMessage*(msg: string): string = GpuFailureMarker & " " & msg
 
+const CudaUnavailableText* = "CUDA is unavailable"
+  ## The only failure text that closes the batch CUDA gate for the run.
+
 type
   GpuChoice* = enum
     gcAuto = "auto"
@@ -48,6 +51,15 @@ type
       ## recovery: fellBack is set then, recovered is not.
 
   BackendUnavailable* = object of CatchableError
+  FaceModelUnavailable* = object of BackendUnavailable
+    ## The YuNet model could not be fetched or found. Not a GPU problem: it
+    ## carries no GpuFailureMarker, so batch neither retries it on CPU nor
+    ## closes the CUDA gate (WR-03).
+
+proc fatalBackendMessage*(e: ref BackendUnavailable): string =
+  ## The fatal error text for a BackendUnavailable: GPU causes carry the
+  ## [gpu-failure] marker, a missing face model does not (WR-03).
+  if e of FaceModelUnavailable: e.msg else: gpuFailureMessage(e.msg)
 
 proc parseGpuChoice*(s: string): GpuChoice =
   case s.toLowerAscii
@@ -76,7 +88,7 @@ proc accelName(c: GpuChoice): string =
 proc unavailable(req: GpuChoice, reason: string): ref BackendUnavailable =
   newException(BackendUnavailable,
     "--gpu " & $req & " requested but " & accelName(req) &
-    " is unavailable: " & reason)
+    " is unavailable: " & reason)  # CUDA: contains CudaUnavailableText
 
 proc platformCheck*(req: GpuChoice): string =
   ## "" when `req` can work on this platform, else the reason text.

@@ -251,6 +251,18 @@ suite "classifier (GPU-06)":
   test "unavailable and fallback":
     check cudaUnavailable(marked)
     check not cudaUnavailable("[gpu-failure] --gpu cuda face detection failed mid-run: out of memory")
+    check not cudaUnavailable("[gpu-failure] --gpu cuda requested but the face model is unavailable: x")
+    check not cudaUnavailable("Error! --gpu cuda requested but the face model is unavailable: x")
+    check not cudaUnavailable("CUDA is unavailable: x")  # no marker
+  test "missing face model is not a GPU failure (WR-03)":
+    let model = "Error! --gpu cuda requested but the face model is unavailable: download failed"
+    check not isGpuFailure(model, 1, gcCuda)
+    let e = newException(FaceModelUnavailable, "--gpu cuda requested but the face model is unavailable: x")
+    check fatalBackendMessage(e) == e.msg
+    check GpuFailureMarker notin fatalBackendMessage(e)
+    let c = newException(BackendUnavailable, "--gpu cuda requested but CUDA is unavailable: x")
+    check fatalBackendMessage(c) == GpuFailureMarker & " " & c.msg
+    check cudaUnavailable("Error! " & fatalBackendMessage(c))
     check hasGpuFallback("[gpu-fallback] face detection fell back to CPU: CUDA unavailable: x")
     check not hasGpuFallback("nothing here")
   test "reason":

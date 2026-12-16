@@ -87,6 +87,8 @@ else:
         discard openFaceDetectorWith(gcCuda, okP(), ensureBad)
       except BackendUnavailable as e:
         check "download failed" in e.msg
+        check e of FaceModelUnavailable  # no [gpu-failure], not retried (WR-03)
+        check GpuFailureMarker notin fatalBackendMessage(e)
 
     test "explicit cuda with failing probe raises":
       expect BackendUnavailable:

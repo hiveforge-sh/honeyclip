@@ -252,8 +252,11 @@ proc isGpuFailure*(output: string, code: int, attempt: GpuChoice,
   markerLines(output, GpuFailureMarker).len > 0 or isNativeCrash(code, windows)
 
 proc cudaUnavailable*(output: string): bool =
+  ## Only "--gpu cuda requested but CUDA is unavailable: ..." closes the gate;
+  ## a session failure or mid-run error may be transient (OOM), and a missing
+  ## face model is not a CUDA problem at all (WR-03).
   for l in markerLines(output, GpuFailureMarker):
-    if "is unavailable" in l: return true
+    if CudaUnavailableText in l: return true
 
 proc hasGpuFallback*(output: string): bool =
   markerLines(output, GpuFallbackMarker).len > 0
