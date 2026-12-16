@@ -265,8 +265,10 @@ proc runCaptionBurn(args: seq[string]) =
   var burned: tuple[code: int, output: string]
   try:
     burned = burnCaptionsCaptured(inputPath, outputPath, captions, config, brandFfmpeg)
-  except ValueError as e:
-    error e.msg
+  except ValueError, OSError, IOError:
+    # Staging the caption font and writing the ASS temp can fail on a full
+    # or locked temp dir: one Error! line, never a traceback (WR-05).
+    error getCurrentExceptionMsg()
 
   if burned.code == 0:
     conwrite("")
