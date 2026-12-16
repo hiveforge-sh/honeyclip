@@ -150,3 +150,40 @@ proc hungarianAssignment*(costMatrix: seq[seq[float]],
       trackAssigned[minTrack] = true
       detectionAssigned[minDet] = true
       result.add((trackIdx: minTrack, detIdx: minDet))
+
+proc appearanceAssign*(sims: seq[seq[float]], threshold, margin: float
+                      ): seq[tuple[candIdx, detIdx: int]] =
+  ## Appearance-only assignment for the re-ID stage (no IoU gate).
+  ##
+  ## sims[c][d] is the cosine similarity of candidate c and detection d.
+  ## Greedy by descending similarity, one-to-one. A pair is accepted only if
+  ## sims[c][d] >= threshold and it beats the best other candidate for the same
+  ## detection by at least `margin` (rejects ambiguous look-alikes).
+  result = @[]
+  if sims.len == 0 or sims[0].len == 0:
+    return
+  let nC = sims.len
+  let nD = sims[0].len
+  var candUsed = newSeq[bool](nC)
+  var detUsed = newSeq[bool](nD)
+  for _ in 0 ..< min(nC, nD):
+    var best = -2.0
+    var bc = -1
+    var bd = -1
+    for c in 0 ..< nC:
+      if candUsed[c]: continue
+      for d in 0 ..< nD:
+        if detUsed[d]: continue
+        if sims[c][d] > best:
+          best = sims[c][d]; bc = c; bd = d
+    if bc < 0 or best < threshold:
+      break
+    candUsed[bc] = true
+    detUsed[bd] = true
+    var other = 0.0
+    var haveOther = false
+    for c in 0 ..< nC:
+      if c != bc and (not haveOther or sims[c][bd] > other):
+        other = sims[c][bd]; haveOther = true
+    if not haveOther or best - other >= margin:
+      result.add((candIdx: bc, detIdx: bd))
