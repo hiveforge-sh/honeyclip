@@ -490,6 +490,8 @@ suite "ffmpeg-hc presence and override (30-08, D-02)":
       when not defined(windows):
         setFilePermissions(junk, {fpUserRead, fpUserWrite, fpUserExec})
       putEnv("HONEYCLIP_BRAND_FFMPEG", junk)
-      check defaultValidateCtx(wm).brandBinErr != ""
+      let junkErr = defaultValidateCtx(wm).brandBinErr
+      check "could not run -filters: " in junkErr
+      check "exit 124" notin junkErr
       if saved != "": putEnv("HONEYCLIP_BRAND_FFMPEG", saved)
       else: delEnv("HONEYCLIP_BRAND_FFMPEG")

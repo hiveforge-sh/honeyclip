@@ -132,8 +132,12 @@ proc probeBrandBin*(exe: string): tuple[caps: BrandCaps, err: string] =
                        ("-decoders", @BrandDecoderNames)]:
     let (output, code) = runCaptured(exe, @["-hide_banner", opt],
                                      timeoutMs = BrandProbeTimeoutMs)
+    if code == TimedOutCode and output.endsWith(" and was stopped"):
+      # IN-02: say it timed out, not "exit 124".
+      return (BrandCaps(), opt & " timed out after " &
+        timeoutText(BrandProbeTimeoutMs) & " and was stopped")
     if code != 0:
-      return (BrandCaps(), "could not run " & exe & " " & opt & " (exit " & $code & ")")
+      return (BrandCaps(), "could not run " & opt & ": " & failureText(output, code))
     let listed = if opt == "-filters": parseFilterList(output) else: parseCodecList(output)
     if listed.len == 0:
       return (BrandCaps(), exe & " " & opt & " listed nothing")

@@ -108,9 +108,31 @@ proc runProbe*(exe: string, args: seq[string],
   else:
     (o, 0, "")
 
+proc startFailureHint*(code: int, output: string): string =
+  ## Why a program most likely could not start, from its Windows NTSTATUS
+  ## exit code or the POSIX loader's message; "" when nothing points to a
+  ## start-up failure.
+  case uint32(cast[uint](code) and 0xFFFF_FFFF'u)
+  of 0xC0000135'u32:
+    "a DLL it needs is missing (for ffmpeg-hc.exe, the MinGW runtime DLLs " &
+      "must sit beside it)"
+  of 0xC0000139'u32: "a DLL it loaded is the wrong version (entry point not found)"
+  of 0xC000007B'u32: "it, or a DLL it loads, is built for another platform"
+  else:
+    if "error while loading shared libraries" in output:
+      "a shared library it needs is missing"
+    elif "Exec format error" in output or "exec format error" in output:
+      "it is built for another OS or CPU"
+    else: ""
+
 proc failureText*(output: string, code: int): string =
   ## errorTail(output), or "exited with <exit code>" when the child printed
-  ## nothing useful (a crash or a missing DLL), so a failure is never blank (WR-11).
+  ## nothing useful (a crash or a missing DLL), so a failure is never blank
+  ## (WR-11). A likely start-up cause (missing DLL, missing shared library)
+  ## is named after it.
   result = errorTail(output)
   if result.len == 0:
     result = "exited with " & exitCodeText(code) & " and no output"
+  let hint = startFailureHint(code, output)
+  if hint.len > 0:
+    result.add "; " & hint

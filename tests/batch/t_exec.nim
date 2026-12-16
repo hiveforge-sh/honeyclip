@@ -50,6 +50,14 @@ suite "failureText (WR-11)":
       "exited with exit code 0xC0000005 and no output"
   test "prefers the real error":
     check failureText("Error! bad\n", 1) == "Error! bad"
+  test "start-up failures name the likely cause":
+    let dll = failureText("", int(cast[int32](0xC0000135'u32)))
+    check "0xC0000135" in dll and "DLL it needs is missing" in dll
+    let so = failureText("ffmpeg-hc: error while loading shared libraries: " &
+      "libcudart.so.12: cannot open shared object file", 127)
+    check "libcudart.so.12" in so and "shared library it needs is missing" in so
+    check startFailureHint(1, "Error! bad") == ""
+    check startFailureHint(int(cast[int32](0xC0000005'u32)), "") == ""
 
 suite "runCaptured timeout (WR-14)":
   test "a hung child is stopped and reported":
