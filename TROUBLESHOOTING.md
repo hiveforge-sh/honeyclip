@@ -14,6 +14,7 @@ This guide helps you diagnose and fix common issues when building, testing, or u
   - [Cross-Compilation Issues](#cross-compilation-issues)
 - [Runtime Issues](#runtime-issues)
   - [Missing Codec Errors](#missing-codec-errors)
+  - [Brand Steps and Captions](#brand-steps-and-captions)
   - [Memory Issues](#memory-issues)
   - [File Format Errors](#file-format-errors)
   - [Performance Problems](#performance-problems)
@@ -568,6 +569,76 @@ nimble cleanff
 nimble makeff
 nimble make
 ```
+
+---
+
+### Brand Steps and Captions
+
+Branded batches (watermark, intro/outro, burned captions) and `caption burn` run
+through `ffmpeg-hc`, a curated FFmpeg program built with honeyclip. They never
+use the `ffmpeg` on your `PATH` or `HONEYCLIP_FFMPEG`. The other commands that
+still need a full external `ffmpeg` are listed in the README section "Which
+commands need an external ffmpeg".
+
+#### Problem: "brand steps need ffmpeg-hc beside honeyclip"
+
+**Symptoms:** `batch` (or `batch --check`) exits 2 with
+```
+brand: brand steps need ffmpeg-hc beside honeyclip (run nimble make) or HONEYCLIP_BRAND_FFMPEG
+```
+or `caption burn` fails with the same message.
+
+**Cause:** `ffmpeg-hc` (`ffmpeg-hc.exe` on Windows) is not in the folder that
+holds the honeyclip binary, nor under its `build/bin`.
+
+**Solution:**
+- From source: run `nimble makeff` once, then `nimble make`; it copies
+  `ffmpeg-hc` beside honeyclip (on Windows also the MinGW runtime DLLs it needs).
+- From a release: download the `ffmpeg-hc-<os>-<arch>` asset for your platform
+  and save it as `ffmpeg-hc` (`ffmpeg-hc.exe` on Windows) beside honeyclip. On
+  Linux and macOS run `chmod +x ffmpeg-hc`. On Windows also save the MinGW
+  runtime DLLs from the release beside it; without them `ffmpeg-hc.exe` exits
+  127 at start-up.
+- To use another build for brand steps only, set `HONEYCLIP_BRAND_FFMPEG` to
+  its path. It must have every filter brand steps use; `batch --check` names
+  any it lacks.
+
+#### Problem: "this build lacks the 'X' filter (rebuild with nimble makeff)"
+
+**Symptoms:** `batch --check` lists a problem such as
+`brand.watermark: this build lacks the 'overlay' filter (rebuild with nimble makeff)`,
+or the same for a decoder or encoder.
+
+**Cause:** the in-tree FFmpeg predates the brand filters (overlay,
+colorchannelmixer, concat, fps, setsar, ass) or the PNG decoder, for example a
+`build/` made before Phase 30.
+
+**Solution:** rebuild FFmpeg and honeyclip:
+```bash
+nimble makeff
+nimble make
+```
+With `HONEYCLIP_BRAND_FFMPEG` set, the message instead reads
+`HONEYCLIP_BRAND_FFMPEG (<path>) lacks the 'X' filter`: point it at a build that
+has the filter, or unset it.
+
+#### Problem: caption font not found or does not match its pinned sha256
+
+**Symptoms:**
+```
+caption font LiberationSans-Bold.ttf not found beside honeyclip (looked in ...)
+caption font <path> does not match its pinned sha256 (replaced or corrupt)
+```
+
+**Cause:** brand captions and `caption burn` use the bundled Liberation Sans
+Bold when no font is given. The file must sit beside honeyclip (or in the
+repository's `assets/fonts`) and match the pinned checksum. honeyclip never
+burns captions with a silently substituted font.
+
+**Solution:** run `nimble make` (it copies the font), or download
+`LiberationSans-Bold.ttf` and `LICENSE-LiberationFonts-OFL.txt` from the release
+into the folder that holds honeyclip. Do not edit or replace the file. To use a
+different font, pass `--font <file>` (or set `fontPath` in the batch template).
 
 ---
 

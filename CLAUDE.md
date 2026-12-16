@@ -37,6 +37,20 @@ nimble windows
 nimble cleanff
 ```
 
+### Brand build (Phase 30)
+
+`nimble makeff` also builds zlib, FreeType, FriBidi, HarfBuzz and libass (no
+fontconfig) for FFmpeg's `ass` filter and PNG decoder, and enables the brand
+filters (overlay, colorchannelmixer, concat, fps, setsar, ass). FFmpeg is
+configured with `--enable-gpl --enable-version3` (license option L2: x264/x265
+are GPL). Set `HONEYCLIP_FF_DEPS_ONLY=1` to build only the dependency packages
+and stop before configuring FFmpeg. The only FFmpeg program built is
+`build/bin/ffmpeg-hc(.exe)` (`--progs-suffix=-hc`): brand steps and
+`caption burn` run it, every other external-ffmpeg command uses the user's full
+`ffmpeg`. `nimble make` copies `ffmpeg-hc` beside honeyclip (on native Windows
+also its five MinGW runtime DLLs) and the bundled caption font
+`assets/fonts/LiberationSans-Bold.ttf`. License notices: `THIRD_PARTY_NOTICES.md`.
+
 ## Build Feature Flags
 
 Set as environment variables before `nimble makeff`:

@@ -107,6 +107,58 @@ For better transcription accuracy, use a larger model: `ggml-small.en.bin` (~466
 
 **Note:** Face detection and GPU options are described in [Face detection and GPU](#face-detection-and-gpu).
 
+## Which commands need an external ffmpeg
+
+honeyclip reads and writes media through its own in-tree FFmpeg libraries, but
+some steps run an `ffmpeg` command-line program.
+
+| Command | Needs an external ffmpeg? |
+|---------|---------------------------|
+| `batch` brand steps (burned captions, watermark, intro/outro) | No. They run the bundled `ffmpeg-hc` beside honeyclip |
+| `caption burn` | No. It runs the bundled `ffmpeg-hc` |
+| `enhance` | Yes |
+| `voiceover` | Yes |
+| `broll` | Yes, `ffmpeg` and `ffprobe` (fitting, render) |
+| `reframe` | Yes (render step) |
+| `clips` | Yes for export; without it, scene detection silently finds no scenes |
+| `analyze`, `chapters` | Yes for scene detection (silently finds no scenes without it); `chapters` also needs it to embed chapters |
+| `export` | Yes (multi-aspect clips, previews, score visualisation) |
+| `meta` | Yes |
+
+**External `ffmpeg` lookup order** (every command in the "Yes" rows):
+`HONEYCLIP_FFMPEG`, then an `ffmpeg` in the folder that holds the honeyclip
+binary, then its `build/` and `build/bin/` subfolders, then the absolute entries
+of your `PATH`. `ffprobe` is taken from beside that `ffmpeg` when one is there,
+then the same order. Install a full `ffmpeg` (your package manager, or
+gyan.dev builds on Windows) for these commands.
+
+**Brand steps and `caption burn`** use `ffmpeg-hc` only:
+`HONEYCLIP_BRAND_FFMPEG` when set, then `ffmpeg-hc` (`ffmpeg-hc.exe`) beside the
+honeyclip binary, then under its `build/bin/`. They never fall back to `PATH`
+or `HONEYCLIP_FFMPEG`. `HONEYCLIP_BRAND_FFMPEG` overrides the brand binary; it
+must have every filter the brand steps use, and `batch --check` names any it
+lacks. `ffmpeg-hc` is a curated FFmpeg 8.0.1 build with only the codecs and
+filters honeyclip needs; it is not a general-purpose `ffmpeg`.
+
+**Release files to place beside the honeyclip binary:**
+- `ffmpeg-hc-<os>-<arch>` (for example `ffmpeg-hc-linux-x86_64`), saved as
+  `ffmpeg-hc`; run `chmod +x ffmpeg-hc` on Linux and macOS. On Windows,
+  `ffmpeg-hc-windows-amd64.exe` saved as `ffmpeg-hc.exe`, plus the MinGW
+  runtime DLLs from the release (`libgcc_s_seh-1.dll`, `libstdc++-6.dll`,
+  `libwinpthread-1.dll` and, when present, `libgomp-1.dll` and `libdl.dll`)
+  under their own names.
+- `LiberationSans-Bold.ttf` and its license `LICENSE-LiberationFonts-OFL.txt`:
+  the default caption font (Liberation Sans Bold, same character widths as
+  Arial). Brand captions and `caption burn` use it whenever no font is given
+  (`--font` or `fontPath`). A missing or altered font file is an error, never a
+  silent blank burn.
+- `THIRD_PARTY_NOTICES.md`: licenses of the bundled components. The in-tree
+  FFmpeg links the GPL x264/x265 encoders and is configured with
+  `--enable-gpl`; the notices file says where the corresponding source is.
+
+A source build does this for you: `nimble make` copies `ffmpeg-hc` (on Windows
+with its runtime DLLs) and the font beside the binary.
+
 ## Face detection and GPU
 
 `engage`, `reframe`, `analyze`, `chapters`, `clips` and `broll` detect faces with the YuNet model running on ONNX Runtime (pinned to 1.30.1). This works on Windows, Linux and macOS. The same model runs on every backend, so a CPU run and a GPU run find the same faces.
@@ -382,9 +434,11 @@ applies one constant gain to reach -16 LUFS, and limits peaks to -2 dB (checked 
 the noise left in them are never lifted relative to speech.
 
 **Requirement:** the enhancement chain runs through an `ffmpeg` command-line
-program. honeyclip's bundled FFmpeg build has no CLI, so install a system
-`ffmpeg` on your `PATH` (or point `HONEYCLIP_FFMPEG` at one). Lookup order:
-`HONEYCLIP_FFMPEG`, then `build/ffmpeg`, then `PATH`.
+program. The `ffmpeg-hc` that ships with honeyclip is for brand steps only, so
+install a full `ffmpeg` on your `PATH` (or point `HONEYCLIP_FFMPEG` at one).
+Lookup order: `HONEYCLIP_FFMPEG`, then `ffmpeg` beside the honeyclip binary or
+in its `build/` or `build/bin/`, then `PATH`. See
+[Which commands need an external ffmpeg](#which-commands-need-an-external-ffmpeg).
 
 ### Backends
 
@@ -893,6 +947,7 @@ position = "bottom"       # bottom | center | top
 - Brand paths (`imagePath`, `introPath`, `outroPath`, `fontPath`) are relative to the template file.
 - Each file runs edit, then captions, then watermark, then intro/outro. Intro and outro clips are re-encoded to match the video.
 - Captions need a whisper model in `~/.cache/whisper`. A clip with no audio or no speech is not a failure: captions are skipped for that file (its OK line says so) and the other brand steps still run.
+- Brand steps run the bundled `ffmpeg-hc` beside honeyclip and need no external `ffmpeg` (see [Which commands need an external ffmpeg](#which-commands-need-an-external-ffmpeg)). Captions use the bundled Liberation Sans Bold unless `fontPath` is set.
 - Brand steps re-encode with H.264 (CRF 18) + AAC for mp4, mov, m4v, mkv, ts and avi, and VP9 + Opus for webm. Any other container (for example `.wmv` kept from the input) is refused before processing when brand steps are on; set `outputFormat`. .flv is not supported for brand steps (the bundled FFmpeg has no FLV muxer); set outputFormat to one of the containers above.
 - `engage` runs `honeyclip engage` first and writes `<file name>.engage.json` beside each input (for example `talk.mp4.engage.json`), so `talk.mp4` and `talk.mov` in one folder never share engagement data. The editor also reads an older `<stem>.engage.json`, but only when no other video in the folder has the same stem.
 - The old `cut()` / `nil()` forms of `whenSilent` / `whenNormal` are still accepted, with a notice.
