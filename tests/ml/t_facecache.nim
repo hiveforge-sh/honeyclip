@@ -106,6 +106,15 @@ suite "face cache key":
     b.cutScoreThreshold = a.cutScoreThreshold + 1.0
     check toCacheArgs(a, "d") != toCacheArgs(b, "d")
 
+  test "tracking key carries the re-ID tag and the cut-score algorithm (WR-02)":
+    var a = defaultFaceParams()
+    a.track = tmArcface
+    a.arcfaceId = "m1"
+    let k = toCacheArgs(a, "d")
+    check reidConfigTag(defaultReidConfig()) in k
+    check (":cut=" & CutScoreAlgo & "@") in k
+    check k.endsWith("@" & $DefaultCutScore)
+
   test "re-ID config tag changes with the thresholds":
     var c = defaultReidConfig()
     let t0 = reidConfigTag(c)

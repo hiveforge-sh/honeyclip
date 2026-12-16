@@ -53,11 +53,21 @@ proc defaultReidConfig*(): ReidConfig =
              galleryCap: 16, exemplars: 5, minEmbedHeight: 40,
              maxEmbedsPerSample: 4, minEmbedConfidence: 0.5)
 
+const ReidAlgoVersion* = "r2"
+  ## Bump whenever update()'s matching, gating or re-ID counting changes in a
+  ## way that the ReidConfig fields below do not capture (cache invalidation).
+
 proc reidConfigTag*(c: ReidConfig): string =
   ## Goes into the face-cache key; changes whenever tracking behaviour changes.
-  "r1:" & formatFloat(c.reidThreshold, ffDecimal, 2) & ":" &
-    formatFloat(c.reidMargin, ffDecimal, 2) & ":" & $c.maxAgeSamples & ":" &
-    $c.galleryCap
+  ## Every ReidConfig field that can change a track id is included, plus the
+  ## embed crop constants (EmbedMargin, ArcFaceRawInput).
+  proc f(x: float): string = formatFloat(x, ffDecimal, 2)
+  ReidAlgoVersion & ":" & f(c.reidThreshold) & ":" & f(c.reidMargin) & ":" &
+    $c.maxAgeSamples & ":" & $c.galleryCap & ":h" & $c.minHits &
+    ":a" & f(c.ambigFloor) & ":i" & f(c.iouThreshold) & ":u" & f(c.updateIou) &
+    ":x" & $c.exemplars & ":e" & $c.minEmbedHeight & "/" &
+    $c.maxEmbedsPerSample & "/" & f(c.minEmbedConfidence) &
+    ":m" & f(EmbedMargin) & ":" & (if ArcFaceRawInput: "raw" else: "norm")
 
 proc classifyDetections*(ious: seq[seq[float]], trackOfDet: seq[int],
                          isCut: bool, cfg: ReidConfig): seq[EmbedReason] =

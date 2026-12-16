@@ -339,4 +339,24 @@ suite "re-ID tracker: pure helpers":
     check c.maxAgeSamples == 10
     check c.galleryCap == 16
     check c.maxEmbedsPerSample == 4
-    check reidConfigTag(c) == "r1:0.40:0.05:10:16"
+    check reidConfigTag(c) ==
+      "r2:0.40:0.05:10:16:h3:a0.10:i0.50:u0.70:x5:e40/4/0.50:m0.15:raw"
+
+  test "every id-affecting config field changes the tag (WR-02)":
+    let base = defaultReidConfig()
+    let t0 = reidConfigTag(base)
+    var muts: seq[ReidConfig]
+    var c = base
+    c.minHits += 1; muts.add c
+    c = base; c.ambigFloor += 0.05; muts.add c
+    c = base; c.exemplars += 1; muts.add c
+    c = base; c.minEmbedHeight += 8; muts.add c
+    c = base; c.maxEmbedsPerSample += 1; muts.add c
+    c = base; c.minEmbedConfidence += 0.1; muts.add c
+    c = base; c.updateIou += 0.1; muts.add c
+    c = base; c.iouThreshold += 0.1; muts.add c
+    c = base; c.reidThreshold += 0.1; muts.add c
+    c = base; c.reidMargin += 0.1; muts.add c
+    c = base; c.maxAgeSamples += 1; muts.add c
+    c = base; c.galleryCap += 1; muts.add c
+    for m in muts: check reidConfigTag(m) != t0

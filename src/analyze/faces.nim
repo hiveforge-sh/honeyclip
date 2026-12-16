@@ -611,6 +611,11 @@ const DefaultCutScore* = 10.5
   ## largest non-cut (a face reappearing) 7.4, everything else <= 0.8; 10.5 is
   ## the rounded geometric midpoint of 7.4 and 15.3.
 
+const CutScoreAlgo* = "c1-" & $ThumbW & "x" & $ThumbH
+  ## Version of the native cut score (ThumbW x ThumbH luma point sample, MAFD
+  ## 0..100, min(mafd, |mafd - prev|), running max per sample). It is part of
+  ## the tracking cache key: bump it whenever sampleThumb/cutFrameScore change.
+
 var lastReport: TrackingReport
 
 proc lastTrackingStats*(): TrackingReport =
@@ -631,10 +636,11 @@ proc toCacheArgs*(params: FaceAnalysisParams, detectorId: string): string =
    of tmOff: ""
    of tmIou:
      ",track=iou:" & reidConfigTag(defaultReidConfig()) &
-       ":cut" & $params.cutScoreThreshold
+       ":cut=" & CutScoreAlgo & "@" & $params.cutScoreThreshold
    of tmArcface:
      ",track=arcface:" & params.arcfaceId & ":" &
-       reidConfigTag(defaultReidConfig()) & ":cut" & $params.cutScoreThreshold)
+       reidConfigTag(defaultReidConfig()) &
+       ":cut=" & CutScoreAlgo & "@" & $params.cutScoreThreshold)
 
 proc trackingCacheable*(track: TrackMode, embOpened, embDisabled: bool): bool =
   ## May a finished faces() run be written under its cache key? An ArcFace
