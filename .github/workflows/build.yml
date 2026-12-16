@@ -158,15 +158,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # D-04: the bundled caption font and its OFL license go beside the
-      # binary. Uploaded from one job only: every job writes into the same
-      # release and the font is identical on all OSes.
-      - name: Upload caption font to Release
+      # binary. Phase 30-12: THIRD_PARTY_NOTICES.md (license notices, FreeType
+      # citation, GPL source note) ships with it. Uploaded from one job only:
+      # every job writes into the same release and these files are identical
+      # on all OSes.
+      - name: Upload caption font and notices to Release
         if: github.event_name == 'release' && matrix.os == 'ubuntu-24.04'
         uses: softprops/action-gh-release@v3
         with:
           files: |
             assets/fonts/LiberationSans-Bold.ttf
             assets/fonts/LICENSE-LiberationFonts-OFL.txt
+            THIRD_PARTY_NOTICES.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
