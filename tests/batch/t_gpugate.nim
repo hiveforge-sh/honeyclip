@@ -219,8 +219,35 @@ suite "classifier (GPU-06)":
     check not isGpuFailure("", 124, gcCuda)
     check not isGpuFailure("", 127, gcCuda)
   test "native crash":
-    check isGpuFailure("", -1073741819, gcAuto)
-    check isGpuFailure("", 300, gcAuto)
+    check isGpuFailure("", -1073741819, gcAuto, windows = true)
+    check not isGpuFailure("", -1073741819, gcCpu, windows = true)
+    check isGpuFailure("", 139, gcCuda, windows = false)
+    check not isGpuFailure("", 139, gcCuda, windows = true)
+  test "native crash classification table (WR-02)":
+    # Windows NTSTATUS crash values
+    check isNativeCrash(-1073741819, windows = true)        # 0xC0000005 access violation
+    check isNativeCrash(int(0xC0000005'u32), windows = true) # same, unsigned spelling
+    check isNativeCrash(-1073740791, windows = true)        # 0xC0000409 fast-fail
+    check isNativeCrash(-1073741571, windows = true)        # 0xC00000FD stack overflow
+    check isNativeCrash(-1073741795, windows = true)        # 0xC000001D illegal instruction
+    # Windows: Ctrl-C and ordinary exits are not crashes
+    check not isNativeCrash(-1073741510, windows = true)    # 0xC000013A STATUS_CONTROL_C_EXIT
+    check not isNativeCrash(int(0xC000013A'u32), windows = true)
+    check not isNativeCrash(int(0x40010005'u32), windows = true) # DBG_CONTROL_C
+    for c in [0, 1, 2, 3, 124, 127, 255, 300]:
+      check not isNativeCrash(c, windows = true)
+    # POSIX: 128+signal and -signal for SIGILL/SIGABRT/SIGBUS/SIGFPE/SIGSEGV
+    for sig in [4, 6, 7, 8, 11]:
+      check isNativeCrash(128 + sig, windows = false)
+      check isNativeCrash(-sig, windows = false)
+    # POSIX: SIGINT (130), SIGKILL (137), SIGTERM (143), timeouts, errors
+    for c in [0, 1, 2, 124, 127, 130, 137, 143, -2, -9, -15, 255]:
+      check not isNativeCrash(c, windows = false)
+    check not isNativeCrash(-1073741819, windows = false)
+  test "cancel flag":
+    check not cancelRequested()
+    requestCancel()
+    check cancelRequested()
   test "unavailable and fallback":
     check cudaUnavailable(marked)
     check not cudaUnavailable("[gpu-failure] --gpu cuda face detection failed mid-run: out of memory")

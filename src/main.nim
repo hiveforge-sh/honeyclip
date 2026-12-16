@@ -11,10 +11,12 @@ import cmds/[info, desc, batch, broll as brollCmd, enhance as enhanceCmd, cache,
 import util/[color, fun, editparse]
 import palet/edit
 import analyze/presets
+from batch/gpugate import requestCancel
 
 import tinyre
 
 proc ctrlc() {.noconv.} =
+  requestCancel()  # batch: never start a CPU retry while being torn down
   error "Keyboard Interrupt"
 
 setControlCHook(ctrlc)

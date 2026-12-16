@@ -216,9 +216,40 @@ proc markerLines(output, marker: string): seq[string] =
     let l = stripAnsi(raw.strip(chars = {'\r'}))
     if marker in l: result.add l
 
-proc isGpuFailure*(output: string, code: int, attempt: GpuChoice): bool =
+var cancelFlag: Atomic[bool]
+
+proc requestCancel*() =
+  ## Called from the Ctrl-C hook: no CPU retry may start once the batch is
+  ## being torn down (WR-02).
+  cancelFlag.store(true)
+
+proc cancelRequested*(): bool = cancelFlag.load
+
+const
+  StatusControlCExit = 0xC000_013A'u32
+    ## Windows: the child was stopped by Ctrl-C / Ctrl-Break, not a crash.
+  CrashSignals = [4, 6, 7, 8, 11]
+    ## POSIX SIGILL, SIGABRT, SIGBUS, SIGFPE, SIGSEGV.
+
+proc isNativeCrash*(code: int, windows = defined(windows)): bool =
+  ## A child that died of a native fault (D-05), as opposed to a normal error
+  ## exit, a timeout (124), Ctrl-C or a kill.
+  ## Windows: an NTSTATUS error value (0xC0000000 severity bits, e.g.
+  ## 0xC0000005 access violation, 0xC0000409 fast-fail) except
+  ## STATUS_CONTROL_C_EXIT. POSIX: death by SIGILL/SIGABRT/SIGBUS/SIGFPE/
+  ## SIGSEGV, reported by osproc as 128+signal (or -signal).
+  if windows:
+    let u = uint32(cast[uint](code) and 0xFFFF_FFFF'u)
+    (u and 0xC000_0000'u32) == 0xC000_0000'u32 and u != StatusControlCExit
+  else:
+    for sig in CrashSignals:
+      if code == 128 + sig or code == -sig: return true
+    false
+
+proc isGpuFailure*(output: string, code: int, attempt: GpuChoice,
+                   windows = defined(windows)): bool =
   if attempt == gcCpu: return false
-  markerLines(output, GpuFailureMarker).len > 0 or code < 0 or code > 255
+  markerLines(output, GpuFailureMarker).len > 0 or isNativeCrash(code, windows)
 
 proc cudaUnavailable*(output: string): bool =
   for l in markerLines(output, GpuFailureMarker):

@@ -172,7 +172,7 @@ proc processOneFile*(input: string, tmpl: BatchTemplate, inputRoot, outputDir,
         if hasGpuFallback(eo):
           gpuRecovered = true
           gpuNotes.add NoticeRecovered
-      elif faces and isGpuFailure(eo, ec, attempt):
+      elif faces and isGpuFailure(eo, ec, attempt) and not cancelRequested():
         let reason = gpuFailureReason(eo, ec)
         if cudaUnavailable(eo) and gate != nil and gate[].close():
           progressNote(prog, GateClosedNotice)
