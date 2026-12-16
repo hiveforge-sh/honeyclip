@@ -374,8 +374,66 @@ let dav1d = Package(
   sourceUrl: "https://code.videolan.org/videolan/dav1d/-/archive/1.5.2/dav1d-1.5.2.tar.bz2",
   sha256: "c748a3214cf02a6d23bc179a0e8caea9d6ece1e46314ef21f5508ca6b5de6262",
   buildSystem: "meson",
+  buildArguments: @["-Denable_docs=false", "-Denable_tools=false",
+                    "-Denable_examples=false", "-Denable_tests=false"],
   ffFlag: "--enable-libdav1d",
 )
+# Brand steps (Phase 30): zlib for the PNG decoder, and libass (over FreeType,
+# HarfBuzz and FriBidi, no fontconfig) for the `ass` filter. Built in this
+# order, before the codec packages.
+let zlib = Package(
+  name: "zlib",
+  sourceUrl: "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz",
+  sha256: "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3",
+  buildSystem: "cmake",
+  buildArguments: @["-DZLIB_BUILD_SHARED=OFF", "-DZLIB_BUILD_TESTING=OFF"],
+  ffFlag: "--enable-zlib",
+)
+let freetype = Package(
+  name: "freetype",
+  sourceUrl: "https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz",
+  sha256: "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
+  buildSystem: "cmake",
+  buildArguments: @["-DFT_DISABLE_ZLIB=ON", "-DFT_DISABLE_BZIP2=ON", "-DFT_DISABLE_PNG=ON",
+                    "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_BROTLI=ON"],
+)
+let fribidi = Package(
+  name: "fribidi",
+  sourceUrl: "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
+  sha256: "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f",
+  buildSystem: "meson",
+  buildArguments: @["-Ddocs=false", "-Dbin=false", "-Dtests=false"],
+)
+let harfbuzz = Package(
+  name: "harfbuzz",
+  sourceUrl: "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz",
+  sha256: "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb",
+  buildSystem: "meson",
+  buildArguments: @["-Dfreetype=disabled", "-Dglib=disabled", "-Dgobject=disabled",
+                    "-Dcairo=disabled", "-Dchafa=disabled", "-Dicu=disabled",
+                    "-Dpng=disabled", "-Dzlib=disabled", "-Draster=disabled",
+                    "-Dvector=disabled", "-Dgpu=disabled", "-Dsubset=disabled",
+                    "-Dtests=disabled", "-Dintrospection=disabled", "-Ddocs=disabled",
+                    "-Dutilities=disabled", "-Dbenchmark=disabled"],
+)
+let libass = Package(
+  name: "libass",
+  sourceUrl: "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
+  sha256: "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc",
+  ffFlag: "--enable-libass",  # buildArguments come from assArgs()
+)
+
+proc assArgs(crossWindows: bool): seq[string] =
+  ## libass configure flags for the TARGET OS. No fontconfig anywhere; Windows
+  ## uses DirectWrite, macOS Core Text, Linux has no system font provider
+  ## (fonts come in through the ass filter's fontsdir).
+  if crossWindows or defined(windows):
+    @["--disable-fontconfig", "--disable-libunibreak", "--enable-directwrite"]
+  elif defined(macosx):
+    @["--disable-fontconfig", "--disable-libunibreak"]
+  else:
+    @["--disable-fontconfig", "--disable-require-system-font-provider",
+      "--disable-libunibreak"]
 let svtav1 = Package(
   name: "libsvtav1",
   sourceUrl: "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v3.1.0/SVT-AV1-v3.1.0.tar.bz2",
@@ -506,8 +564,11 @@ let opencv = Package(
   ],
 )
 
-proc setupPackages(enableWhisper: bool): seq[Package] =
+proc setupPackages(enableWhisper: bool, crossWindows = false): seq[Package] =
   result = @[]
+  var ass = libass
+  ass.buildArguments = assArgs(crossWindows)
+  result &= [zlib, freetype, fribidi, harfbuzz, ass]
   if not defined(macosx):
     result.add nvheaders
   if enableWhisper:
@@ -1005,7 +1066,9 @@ proc x265Build(buildPath: string, crossWindows: bool = false) =
   exec "cmake --install 8bit"
 
 
-proc mesonBuild(buildPath: string, crossWindows: bool = false) =
+proc mesonBuild(package: Package, buildPath: string, crossWindows: bool = false) =
+  ## Per-package options come from package.buildArguments: meson rejects
+  ## unknown -D options, so nothing package-specific is hard-coded here.
   mkDir("build_meson")
 
   # On Windows, convert buildPath to Unix-style for meson
@@ -1021,11 +1084,11 @@ proc mesonBuild(buildPath: string, crossWindows: bool = false) =
     &"--prefix={prefixPath}",
     "--buildtype=release",
     "--default-library=static",
-    "-Denable_docs=false",
-    "-Denable_tools=false",
-    "-Denable_examples=false",
-    "-Denable_tests=false"
+    # No hidden subproject downloads (supply chain): every dependency is an
+    # explicit, hash-pinned Package.
+    "--wrap-mode=nodownload",
   ]
+  mesonArgs &= package.buildArguments
 
   if crossWindows:
     # Create cross-compilation file for meson
@@ -1061,13 +1124,40 @@ endian = 'little'
       exec "ninja"
       exec "ninja install"
 
+proc fixZlibInstall(buildPath: string, crossWindows: bool) =
+  ## zlib 1.3.2's CMake names its static library libzs.a on WIN32 while
+  ## zlib.pc says -lz (Pitfall 3): rename it for a Windows target. On every OS
+  ## no shared zlib may sit in build/lib, or -lz would bind to it.
+  let libDir = buildPath / "lib"
+  if crossWindows or defined(windows):
+    let zs = libDir / "libzs.a"
+    if fileExists(zs):
+      echo "zlib: renaming libzs.a to libz.a"
+      if fileExists(libDir / "libz.a"): rmFile(libDir / "libz.a")
+      mvFile(zs, libDir / "libz.a")
+    if fileExists(libDir / "libz.dll.a"):
+      echo "zlib: removing the import library libz.dll.a"
+      rmFile(libDir / "libz.dll.a")
+  var found = false
+  for dir in [libDir, buildPath / "lib64"]:
+    if not dirExists(dir): continue
+    if fileExists(dir / "libz.a"): found = true
+    for f in listFiles(dir):
+      let n = extractFilename(f)
+      if n.startsWith("libz.so") or n == "libz.dll.a" or
+         (n.startsWith("libz.") and n.endsWith(".dylib")):
+        quit("zlib: shared library " & f & " in the build tree; FFmpeg and " &
+             "honeyclip must link zlib statically. Remove it and rebuild.")
+  if not found:
+    quit("zlib: libz.a missing in " & libDir & " after install")
+
 proc ffmpegSetup(crossWindows: bool) =
   # Create directories
   mkDir("ffmpeg_sources")
   mkDir("build")
 
   let buildPath = absolutePath("build")
-  let packages = setupPackages(enableWhisper=enableWhisper)
+  let packages = setupPackages(enableWhisper=enableWhisper, crossWindows=crossWindows)
 
   withDir "ffmpeg_sources":
     for package in @[ffmpeg] & packages:
@@ -1100,10 +1190,12 @@ proc ffmpegSetup(crossWindows: bool) =
       withDir package.name:
         if package.buildSystem == "cmake":
           cmakeBuild(package, buildPath, crossWindows)
+          if package.name == "zlib":
+            fixZlibInstall(buildPath, crossWindows)
         elif package.buildSystem == "x265":
           x265build(buildPath, crossWindows)
         elif package.buildSystem == "meson":
-          mesonBuild(buildPath, crossWindows)
+          mesonBuild(package, buildPath, crossWindows)
         else:
           # Special handling for nv-codec-headers which doesn't use configure
           if package.name == "nv-codec-headers":
@@ -1167,13 +1259,17 @@ var filters: seq[string]
 if enableWhisper:
   filters.add "whisper"
 filters.add "scale,pad,format,gblur,aformat,abuffer,abuffersink,aresample,atempo,anull,anullsrc,volume,loudnorm,asetrate,astats,afftdn,highpass,equalizer,deesser,ametadata,anullsink,silencedetect,acrossfade".split(",")
+# Brand steps (Phase 30): watermark, intro/outro join, burned ASS captions.
+filters.add "overlay,colorchannelmixer,concat,fps,setsar,ass".split(",")
 
 proc setupCommonFlags(packages: seq[Package]): string =
   var commonFlags = &"""
     --enable-version3 \
     --enable-static \
     --disable-shared \
-    --disable-programs \
+    --disable-ffplay \
+    --disable-ffprobe \
+    --progs-suffix=-hc \
     --disable-doc \
     --disable-network \
     --disable-indevs \
@@ -1671,6 +1767,9 @@ task makeff, "Build FFmpeg from source":
   putEnv("PKG_CONFIG_PATH", pkgConfigPaths.join(":"))
 
   ffmpegSetup(crossWindows=false)
+  if getEnv("HONEYCLIP_FF_DEPS_ONLY") == "1":
+    echo "HONEYCLIP_FF_DEPS_ONLY=1: dependency packages built; FFmpeg not configured or built."
+    return
 
   let packages = setupPackages(enableWhisper=enableWhisper)
 
@@ -1715,8 +1814,11 @@ task makeffwin, "Build FFmpeg for Windows cross-compilation":
   putEnv("PKG_CONFIG_PATH", buildPath / "lib/pkgconfig")
 
   ffmpegSetup(crossWindows=true)
+  if getEnv("HONEYCLIP_FF_DEPS_ONLY") == "1":
+    echo "HONEYCLIP_FF_DEPS_ONLY=1: dependency packages built; FFmpeg not configured or built."
+    return
 
-  let packages = setupPackages(enableWhisper=enableWhisper)
+  let packages = setupPackages(enableWhisper=enableWhisper, crossWindows=true)
 
   # Configure and build FFmpeg with MinGW
   withDir "ffmpeg_sources/ffmpeg":
