@@ -11,6 +11,22 @@ const
   fixture = "tests/fixtures/yunet/face_detection_yunet_2026may.onnx"
   frame = "tests/fixtures/yunet/face_320x320.bgr"
 
+suite "nvidia-smi device name (WR-06)":
+  test "accepted only on exit 0 with a plausible name":
+    check deviceNameFrom("NVIDIA GeForce RTX 3090 Ti\r\n", 0) == "NVIDIA GeForce RTX 3090 Ti"
+    check deviceNameFrom("\nNVIDIA RTX A4000\nNVIDIA RTX A2000\n", 0) == "NVIDIA RTX A4000"
+    check deviceNameFrom("NVIDIA GeForce RTX 3090 Ti", 9) == ""
+    check deviceNameFrom("NVIDIA-SMI has failed because it couldn't communicate " &
+                         "with the NVIDIA driver. Make sure that the latest NVIDIA " &
+                         "driver is installed and running.", 9) == ""
+    check deviceNameFrom("NVIDIA-SMI has failed because it couldn't communicate " &
+                         "with the NVIDIA driver.", 0) == ""
+    check deviceNameFrom("No devices were found", 0) == ""
+    check deviceNameFrom("[N/A]", 0) == ""
+    check deviceNameFrom("", 0) == ""
+    check deviceNameFrom("x".repeat(150), 0) == ""
+    check deviceNameFrom("timed out\nError! timed out after 10s and was stopped", 124) == ""
+
 when not defined(enable_ort):
   echo "SKIP: ONNX Runtime unavailable: -d:enable_ort not set"
 else:

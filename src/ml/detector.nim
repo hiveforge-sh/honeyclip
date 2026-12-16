@@ -53,10 +53,27 @@ proc lastBackendDecision*(): BackendDecision = lastDecision
 
 proc lastDetectorId*(): string = lastId
 
-proc firstLine(s: string, maxLen = 100): string =
-  let l = s.splitLines()
-  result = if l.len > 0: l[0].strip() else: ""
-  if result.len > maxLen: result.setLen maxLen
+proc deviceNameFrom*(output: string, code: int): string =
+  ## The GPU name from `nvidia-smi --query-gpu=name`, or "" unless nvidia-smi
+  ## exited 0 and printed something that looks like a name. stderr is merged
+  ## into the output, so a failing nvidia-smi ("NVIDIA-SMI has failed because
+  ## it couldn't communicate with the NVIDIA driver...") must never become the
+  ## device name (WR-06).
+  if code != 0: return ""
+  var line = ""
+  for raw in output.splitLines():
+    let l = raw.strip()
+    if l.len > 0:
+      line = l
+      break
+  if line.len == 0 or line.len > 100: return ""
+  let low = line.toLowerAscii()
+  for bad in ["failed", "error", "not found", "n/a", "no devices", "couldn't",
+              "unable", "not supported"]:
+    if bad in low: return ""
+  for c in line:
+    if c < ' ' or c == '\x7f': return ""
+  line
 
 proc deviceNameProbe(): string =
   ## nvidia-smi from an absolute PATH entry only (std/os.findExe looks in the
@@ -66,7 +83,7 @@ proc deviceNameProbe(): string =
   try:
     # runProbe reads to EOF and kills nvidia-smi after ProbeTimeoutMs (WR-05).
     let r = runProbe(exe, @["--query-gpu=name", "--format=csv,noheader"])
-    result = if r.code == TimedOutCode: "" else: firstLine(r.output)
+    result = deviceNameFrom(r.output, r.code)
   except CatchableError:
     result = ""
 
