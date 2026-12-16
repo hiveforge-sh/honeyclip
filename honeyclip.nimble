@@ -1789,6 +1789,11 @@ task makeff, "Build FFmpeg from source":
         "--extra-ldflags=\"-L" & bp & "/lib\" " &
         "--extra-libs=\"-lpthread -lm\" " &
         "--disable-x86asm " &
+        # The x86 inline asm left on by --disable-x86asm breaks libswscale with
+        # MinGW GCC 11.1: every scaled or chroma-resampled frame (scale,
+        # yuv444p/rgb -> yuv420p) comes out as garbage under the MMXEXT path
+        # (ffmpeg -cpuflags mmx is correct, mmx+mmxext is not). Phase 30-01.
+        "--disable-inline-asm " &
         commonFlags & "'"
       try:
         echo "RUN: ", ffConfigureCmd
