@@ -7,19 +7,30 @@ import std/[math, os]
 import ../ml/onnx
 import ../ml/gpu_runtime
 import ../ml/modelcache
+import ../ml/facedetect
+import ../ml/detector
+import types
 
 type
   FaceEmbedder* = object
     ## Face embedding extractor using ArcFace model
-    ## Fields are destroyed in declaration order: the session must be
-    ## released before the environment it was created in.
+    ## The ONNX environment is the process-wide sharedOrtEnv (never freed).
     session: OrtSession
-    env: OrtEnv
+    backend*: GpuBackend   # Backend the session was opened on
     inputSize*: int        # Model input size (112 for standard ArcFace)
     embeddingDim*: int     # Output dimension (512 for ArcFace)
 
   EmbeddingError* = object of CatchableError
     ## Exception raised when embedding extraction fails
+
+  EmbedSessionFactory* = proc (modelPath: string, backend: GpuBackend): FaceEmbedder
+    ## Real implementation: initEmbedder (tests inject fakes)
+
+  EmbedRunFn* = proc (e: FaceEmbedder, view: BgrView, box: FaceRect): seq[float32]
+    ## Real implementation: extractEmbedding on the view; raises EmbeddingError
+
+const EmbedMargin* = 0.15
+  ## Crop margin per side, as a fraction of max(w, h) (D-09)
 
 const ArcFaceRawInput* = true
   ## Feed raw 0..255 RGB: the pinned onnx/models arcfaceresnet100-8 graph
@@ -40,8 +51,8 @@ proc initEmbedder*(modelPath: string, backend: GpuBackend = CPU): FaceEmbedder =
       "arcfaceresnet100-8 (261 MB, SHA-256 verified), or set HONEYCLIP_ARCFACE_MODEL.")
 
   try:
-    result.env = initOrtEnv("honeyclip-embedder", logLevel = 3)
-    result.session = loadModelWithProviders(result.env, modelPath, backend)
+    result.session = loadModelWithProviders(sharedOrtEnv()[], modelPath, backend)
+    result.backend = backend
     result.inputSize = 112      # ArcFace standard input
     result.embeddingDim = 512   # ArcFace output dimension
   except OrtError as e:
@@ -61,7 +72,11 @@ proc resolveArcfaceModel*(arg: string, download: DownloadFn = realModelDownload)
   ("", "ArcFace model not found: " & arg, false)
 
 proc preprocessFace*(imageData: ptr uint8, x, y, w, h, stride, imgW, imgH: int): seq[float32] =
-  ## Preprocess face region for ArcFace inference
+  ## Preprocess face region for ArcFace inference (D-09)
+  ##
+  ## The crop is a square of side max(w, h) * (1 + 2 * EmbedMargin) centred on
+  ## the box, sampled bilinearly to 112x112. Samples outside the image are 0.
+  ## There is no landmark alignment (deferred, D-09).
   ##
   ## Args:
   ##   imageData: Pointer to image data (BGR format)
@@ -74,82 +89,65 @@ proc preprocessFace*(imageData: ptr uint8, x, y, w, h, stride, imgW, imgH: int):
   ##   Raw 0..255 RGB when ArcFaceRawInput, else normalized to [-1, 1]
 
   const targetSize = 112
-  const channels = 3
-  const totalElements = 1 * channels * targetSize * targetSize  # 37632
+  const plane = targetSize * targetSize
 
-  result = newSeq[float32](totalElements)
+  result = newSeq[float32](3 * plane)
 
-  # Clamp bounding box to image boundaries
-  let x0 = max(0, min(x, imgW - 1))
-  let y0 = max(0, min(y, imgH - 1))
-  let x1 = max(0, min(x + w, imgW))
-  let y1 = max(0, min(y + h, imgH))
-  let cropW = x1 - x0
-  let cropH = y1 - y0
-
-  if cropW <= 0 or cropH <= 0:
-    # Invalid crop region, return zeros
+  if w <= 0 or h <= 0 or imgW <= 0 or imgH <= 0 or imageData == nil:
     return result
 
-  # Resize and normalize in one pass
-  # ArcFace expects: (pixel - 127.5) / 128.0 normalization
-  # Input: BGR format (3 channels)
-  # Output: RGB format [1, 3, 112, 112] (CHW layout)
+  let side = max(w, h).float * (1.0 + 2.0 * EmbedMargin)
+  let left = (x.float + w.float / 2.0) - side / 2.0
+  let top = (y.float + h.float / 2.0) - side / 2.0
+  let step = side / targetSize.float
+  let img = cast[ptr UncheckedArray[uint8]](imageData)
 
-  # Cast pointer to UncheckedArray for indexing
-  let imageArray = cast[ptr UncheckedArray[uint8]](imageData)
+  template px(ix, iy, ch: int): float32 =
+    if ix < 0 or iy < 0 or ix >= imgW or iy >= imgH: 0.0f
+    else: img[iy * stride + ix * 3 + ch].float32
 
   for outY in 0 ..< targetSize:
+    let sy = top + (outY.float + 0.5) * step - 0.5
+    let fy0 = floor(sy)
+    let iy0 = fy0.int
+    let wy = (sy - fy0).float32
     for outX in 0 ..< targetSize:
-      # Map output coordinates to input crop region
-      let srcX = x0 + (outX * cropW) div targetSize
-      let srcY = y0 + (outY * cropH) div targetSize
-
-      # Get pixel from source image (BGR format)
-      let pixelOffset = srcY * stride + srcX * 3
-      let b = imageArray[pixelOffset + 0].float32
-      let g = imageArray[pixelOffset + 1].float32
-      let r = imageArray[pixelOffset + 2].float32
-
-      # Convert BGR -> RGB; the pinned graph normalizes internally
-      let rNorm = if ArcFaceRawInput: r else: (r - 127.5f) / 128.0f
-      let gNorm = if ArcFaceRawInput: g else: (g - 127.5f) / 128.0f
-      let bNorm = if ArcFaceRawInput: b else: (b - 127.5f) / 128.0f
-
-      # Store in CHW layout (channel, height, width)
+      let sx = left + (outX.float + 0.5) * step - 0.5
+      let fx0 = floor(sx)
+      let ix0 = fx0.int
+      let wx = (sx - fx0).float32
+      var rgb: array[3, float32]  # indexed by BGR channel
+      for ch in 0 .. 2:
+        let top2 = px(ix0, iy0, ch) * (1 - wx) + px(ix0 + 1, iy0, ch) * wx
+        let bot = px(ix0, iy0 + 1, ch) * (1 - wx) + px(ix0 + 1, iy0 + 1, ch) * wx
+        rgb[ch] = top2 * (1 - wy) + bot * wy
       let outIdx = outY * targetSize + outX
-      result[0 * targetSize * targetSize + outIdx] = rNorm  # R channel
-      result[1 * targetSize * targetSize + outIdx] = gNorm  # G channel
-      result[2 * targetSize * targetSize + outIdx] = bNorm  # B channel
+      # BGR -> RGB, CHW; the pinned graph normalizes internally
+      for c in 0 .. 2:
+        let v = min(255.0f, max(0.0f, rgb[2 - c]))  # guard float rounding
+        result[c * plane + outIdx] =
+          if ArcFaceRawInput: v else: (v - 127.5f) / 128.0f
 
 proc extractEmbedding*(embedder: FaceEmbedder, imageData: ptr uint8,
                        x, y, w, h, stride, imgW, imgH: int): seq[float32] =
   ## Extract 512-dim face embedding from image region
   ##
-  ## Args:
-  ##   embedder: Initialized FaceEmbedder
-  ##   imageData: Pointer to image data (BGR format)
-  ##   x, y, w, h: Face bounding box
-  ##   stride: Row stride in bytes
-  ##   imgW, imgH: Full image dimensions
-  ##
   ## Returns:
   ##   Normalized 512-dim embedding vector (L2 norm = 1.0)
-  ##   Empty sequence if extraction fails
+  ##
+  ## Raises:
+  ##   EmbeddingError: when ONNX Runtime fails (never a silent @[]); other
+  ##   exceptions and Defects propagate.
 
+  let inputData = preprocessFace(imageData, x, y, w, h, stride, imgW, imgH)
   try:
-    # Preprocess face crop to model input format
-    let inputData = preprocessFace(imageData, x, y, w, h, stride, imgW, imgH)
-
     # Create input tensor [1, 3, 112, 112]
     let inputTensor = createTensor(
       cast[ptr float32](unsafeAddr inputData[0]),
       [1'i64, 3'i64, 112'i64, 112'i64]
     )
 
-    # Run inference
-    # Model input: "data" shape [1, 3, 112, 112]
-    # Model output: "fc1" shape [1, 512]
+    # Model input: "data" shape [1, 3, 112, 112]; output: "fc1" shape [1, 512]
     let outputs = embedder.session.run(
       [inputTensor],
       ["data"],
@@ -157,14 +155,10 @@ proc extractEmbedding*(embedder: FaceEmbedder, imageData: ptr uint8,
     )
 
     if outputs.len != 1:
-      return @[]
+      raise newException(OrtError, "expected 1 output, got " & $outputs.len)
 
-    # Extract embedding from output tensor
-    # Output is [1, 512] = 512 floats
     result = newSeq[float32](embedder.embeddingDim)
     let outputData = getTensorData[float32](outputs[0])
-
-    # Copy embedding values
     for i in 0 ..< embedder.embeddingDim:
       result[i] = outputData[i]
 
@@ -177,13 +171,19 @@ proc extractEmbedding*(embedder: FaceEmbedder, imageData: ptr uint8,
     if norm > 1e-6:  # Avoid division by zero
       for i in 0 ..< result.len:
         result[i] = result[i] / norm
+  except OrtError as e:
+    raise newException(EmbeddingError,
+      "ArcFace inference failed on " & $embedder.backend & ": " & e.msg)
 
-  except OrtError:
-    # Inference failed, return empty embedding
-    result = @[]
-  except Exception:
-    # Any other error, return empty embedding
-    result = @[]
+proc realEmbedSession*(modelPath: string, backend: GpuBackend): FaceEmbedder =
+  ## EmbedSessionFactory used in production
+  initEmbedder(modelPath, backend)
+
+proc realEmbedRun*(e: FaceEmbedder, view: BgrView, box: FaceRect): seq[float32] =
+  ## EmbedRunFn used in production; raises EmbeddingError on ORT errors
+  if view.data == nil: return @[]
+  extractEmbedding(e, view.data, box.x, box.y, box.width, box.height,
+                   view.stride, view.width, view.height)
 
 proc cosineSimilarity*(a, b: seq[float32]): float =
   ## Compute cosine similarity between two embeddings

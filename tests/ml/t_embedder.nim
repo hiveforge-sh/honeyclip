@@ -91,10 +91,51 @@ else:
       for i in 0 ..< 16:
         px[i*3] = 10; px[i*3+1] = 20; px[i*3+2] = 30
       check ArcFaceRawInput
+      # centre pixel: the margin-expanded square extends beyond a 4x4 image,
+      # so the corner samples are zero padding (D-09)
       let t = preprocessFace(addr px[0], 0, 0, 4, 4, 12, 4, 4)
-      check t[0] == 30.0'f32
-      check t[112*112] == 20.0'f32
-      check t[2*112*112] == 10.0'f32
+      let c = 56 * 112 + 56
+      check t[c] == 30.0'f32
+      check t[112*112 + c] == 20.0'f32
+      check t[2*112*112 + c] == 10.0'f32
+
+    test "preprocess golden: red square lands in R, margin is black":
+      var img = newSeq[uint8](200 * 160 * 3)
+      for yy in 40 .. 99:
+        for xx in 60 .. 119:
+          img[yy * 600 + xx * 3 + 2] = 255   # BGR: R
+      let t = preprocessFace(addr img[0], 60, 40, 60, 60, 600, 200, 160)
+      check t.len == 3 * 112 * 112
+      let c = 56 * 112 + 56
+      check t[c] >= 250'f32
+      check t[112*112 + c] <= 5'f32
+      check t[2*112*112 + c] <= 5'f32
+      check t[0] < 5'f32            # corner: margin region, black
+      for v in t:
+        check v >= 0'f32 and v <= 255'f32
+
+    test "preprocess out of bounds box pads with zero and does not crash":
+      var img = newSeq[uint8](40 * 40 * 3)
+      for i in 0 ..< img.len: img[i] = 200
+      let t = preprocessFace(addr img[0], 0, 0, 20, 20, 120, 40, 40)
+      check t.len == 3 * 112 * 112
+      check t[0] == 0'f32           # top-left is outside the image
+      check t[56 * 112 + 56] > 190'f32
+      let u = preprocessFace(addr img[0], -500, -500, 20, 20, 120, 40, 40)
+      check u.len == 3 * 112 * 112
+      for v in u: check v == 0'f32
+
+    test "preprocess crop is square: a 40x80 box is not stretched":
+      var img = newSeq[uint8](300 * 200 * 3)
+      for yy in 0 ..< 200:
+        for xx in 100 .. 139:
+          img[yy * 900 + xx * 3 + 2] = 255
+      let t = preprocessFace(addr img[0], 100, 60, 40, 80, 900, 300, 200)
+      var n = 0
+      for ox in 0 ..< 112:
+        if t[56 * 112 + ox] > 128'f32: inc n
+      # side 80 * 1.3 = 104 -> 40 px stripe is 40 * 112 / 104 = 43.08 px
+      check abs(n - 43) <= 2
 
     test "real ArcFace similarity (opt-in)":
       if realArc == "" or not fileExists(realArc):
