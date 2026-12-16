@@ -45,9 +45,9 @@ proc chooseFace*(st: var FollowState, faces: seq[FaceDetection], ts: float,
 
 proc applyTracking*(p: var FaceAnalysisParams, mode: TrackMode,
                     arcfacePath, arcfaceId: string) =
-  ## Turn tracking on for a faces() call. The native cut score threshold must
-  ## be set whenever tracking is on: faces() builds no cut flags with 0.0, so
-  ## ArcFace would never re-identify across scene cuts.
+  ## Turn tracking on for a faces() call and set the native cut score
+  ## threshold explicitly (faces() also maps a threshold <= 0 to
+  ## DefaultCutScore, since 0.0 would flag every sample as a cut).
   p.track = mode
   p.arcfacePath = arcfacePath
   p.arcfaceId = arcfaceId

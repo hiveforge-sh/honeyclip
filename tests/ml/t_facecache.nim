@@ -115,6 +115,19 @@ suite "face cache key":
     check (":cut=" & CutScoreAlgo & "@") in k
     check k.endsWith("@" & $DefaultCutScore)
 
+  test "a cut threshold <= 0 means DefaultCutScore when tracking (IN-03)":
+    var a = defaultFaceParams()
+    a.track = tmIou
+    a.cutScoreThreshold = 0.0
+    check effectiveCutThreshold(a) == DefaultCutScore
+    a.cutScoreThreshold = -1.0
+    check effectiveCutThreshold(a) == DefaultCutScore
+    var b = a
+    b.cutScoreThreshold = DefaultCutScore
+    check toCacheArgs(a, "d") == toCacheArgs(b, "d")
+    a.cutScoreThreshold = 3.0
+    check effectiveCutThreshold(a) == 3.0
+
   test "re-ID config tag changes with the thresholds":
     var c = defaultReidConfig()
     let t0 = reidConfigTag(c)

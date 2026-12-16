@@ -622,6 +622,13 @@ proc lastTrackingStats*(): TrackingReport =
   ## Report of the most recent faces() call (mode tmOff when tracking was off)
   lastReport
 
+proc effectiveCutThreshold*(params: FaceAnalysisParams): float =
+  ## The hard-cut threshold faces() really uses. A threshold <= 0 (e.g. the
+  ## zero value of a hand-built FaceAnalysisParams literal) would flag every
+  ## sample as a cut, so it means DefaultCutScore (IN-03).
+  if params.cutScoreThreshold > 0.0: params.cutScoreThreshold
+  else: DefaultCutScore
+
 proc toCacheArgs*(params: FaceAnalysisParams, detectorId: string): string =
   ## Convert params to cache key string for proper invalidation
   ## Include ALL parameters that affect output
@@ -636,11 +643,11 @@ proc toCacheArgs*(params: FaceAnalysisParams, detectorId: string): string =
    of tmOff: ""
    of tmIou:
      ",track=iou:" & reidConfigTag(defaultReidConfig()) &
-       ":cut=" & CutScoreAlgo & "@" & $params.cutScoreThreshold
+       ":cut=" & CutScoreAlgo & "@" & $effectiveCutThreshold(params)
    of tmArcface:
      ",track=arcface:" & params.arcfaceId & ":" &
        reidConfigTag(defaultReidConfig()) &
-       ":cut=" & CutScoreAlgo & "@" & $params.cutScoreThreshold)
+       ":cut=" & CutScoreAlgo & "@" & $effectiveCutThreshold(params))
 
 proc trackingCacheable*(track: TrackMode, embOpened, embDisabled: bool): bool =
   ## May a finished faces() run be written under its cache key? An ArcFace
@@ -824,6 +831,7 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
   # Tracking (D-02): the embedder opens only now, after the cache check, so a
   # cache hit never loads the 261 MB session. `emb` outlives the tracker.
   let tracking = params.track != tmOff
+  let cutThreshold = effectiveCutThreshold(params)
   var tracker = newReidTracker(defaultReidConfig(), nil)
   var emb: ReidEmbedder
   var embOpened = false
@@ -911,7 +919,7 @@ proc faces*(bar: Bar, container: InputContainer, path: string, tb: AVRational,
             rects,
             BgrView(data: slotData(q, idx), stride: slotStride(q),
                     width: scaledW, height: scaledH),
-            slotCutScore(q, idx) >= params.cutScoreThreshold)
+            slotCutScore(q, idx) >= cutThreshold)
           for i in 0 ..< stableFaces.len:
             stableFaces[i].trackId = res[i].trackId
             stableFaces[i].reid = res[i].reid
