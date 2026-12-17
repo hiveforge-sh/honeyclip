@@ -36,8 +36,17 @@ except ImportError:  # imported as a top-level module (calibrate_goldens.py)
 #   (= 1/fps), audio 4.0230 vs 4.0000 s (one AAC frame, < 1024/44100): both
 #   at the rule limit, so the rules stay but have no margin left.
 # ssim = minimum measured ref-vs-new SSIM - 0.01 (floor 0.95, cap 0.995).
+# Recalibrated 2026-12-17 for the watermark (BRAND-06 gap): CI's references
+# moved to ffmpeg 9.1 (Chocolatey gyan 9.1 essentials on windows-native,
+# Homebrew 9.1 on macOS). calibrate_goldens.py --repeat 2 with reference =
+# gyan.dev 9.1 essentials (sha256 b9bbbb3a...58fd), same candidate:
+#   watermark 0.98713 / 40.45 dB (CI: 0.98713 windows-native, 0.98734 macOS)
+#   join 0.99994, caption-font 1.00000, ref-vs-ref 1.00000 everywhere.
+# The 9.1 reference itself differs from the 9.0 one by SSIM 0.98731, at
+# colour edges across the whole frame, not at the logo; honeyclip's output
+# against the 9.0 reference is still 0.99912. Join and caption unchanged.
 THRESHOLDS = {
-    "watermark": {"ssim": 0.9891, "dframes": 0},
+    "watermark": {"ssim": 0.9771, "dframes": 0},
     "join": {"ssim": 0.9899, "dframes": 1},
     "caption": {"ssim": 0.99, "dframes": 0},
 }
