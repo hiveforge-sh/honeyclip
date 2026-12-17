@@ -124,6 +124,7 @@ some steps run an `ffmpeg` command-line program.
 | `analyze`, `chapters` | Yes for scene detection (silently finds no scenes without it); `chapters` also needs it to embed chapters |
 | `export` | Yes (multi-aspect clips, previews, score visualisation) |
 | `meta` | Yes |
+| `preview` | Yes (720p proxy render) |
 
 **External `ffmpeg` lookup order** (every command in the "Yes" rows):
 `HONEYCLIP_FFMPEG`, then an `ffmpeg` in the folder that holds the honeyclip
