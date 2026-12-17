@@ -70,7 +70,7 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 - [x] **Phase 27: Small Fixes** - broll face detection flags, ComfyUI URL validation with LAN opt-in, orphan module removal (completed 2026-12-15)
 - [x] **Phase 28: Batch GPU Control** - choose, cap and safely fall back the GPU backend in batch runs (completed 2026-12-16)
 - [x] **Phase 29: ArcFace Re-ID Wiring** - speakers keep the same track ID across cuts and occlusions in reframe (completed 2026-12-16)
-- [ ] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH
+- [x] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH (completed 2026-12-17)
 - [ ] **Phase 31: Hands-On UAT** - run, record and close out every v2.0 UAT item, with a gap-closure slot
 
 ## Phase Details
@@ -156,20 +156,20 @@ Plans:
 **Plans**: 14 plans (2 Path B or 3 Path A branch plans run; the other branch records itself as skipped)
 
 Plans:
-- [ ] 30-01-PLAN.md — (wave 1) Build spike: libass/FreeType/HarfBuzz/FriBidi/zlib + brand filters, nim.cfg link line, Wave 0 filter test, golden calibration; checkpoint A vs B + license (BRAND-07, BRAND-06)
-- [ ] 30-02-PLAN.md — (wave 1) Drop .flv from brand containers with a clear error (BRAND-08)
-- [ ] 30-03-PLAN.md — (wave 1) Gate the face-analysis fps prefilter off (D-03) (BRAND-05)
-- [ ] 30-04-PLAN.md — (wave 2) No-ffmpeg E2E harness and golden A/B tests vs the external-ffmpeg path (BRAND-05/06/07)
-- [ ] 30-05-PLAN.md — (wave 3) Bundle Liberation Sans Bold, pinned + hash-checked, always via fontsdir (D-04) (BRAND-05/06)
-- [ ] 30-06-PLAN.md — (wave 4) batch --check capability probes instead of ffmpeg on PATH (BRAND-07)
-- [ ] 30-07-PLAN.md — (wave 5, Path B) ffmpeg-hc brand-only resolver and wiring (BRAND-05)
-- [ ] 30-08-PLAN.md — (wave 6, Path B) Ship ffmpeg-hc, validate it, Windows E2E (BRAND-05/06/07)
-- [ ] 30-09-PLAN.md — (wave 5, Path A) In-process render core + hidden brand-pass subcommand (BRAND-05)
-- [ ] 30-10-PLAN.md — (wave 6, Path A) Multi-input watermark and ordered join (BRAND-05/06/07)
-- [ ] 30-11-PLAN.md — (wave 7, Path A) Wire batch and caption burn, revert probe flags, Windows E2E (BRAND-05/06/07)
-- [ ] 30-12-PLAN.md — (wave 8) Apply license option, third-party notices (BRAND-05)
-- [ ] 30-13-PLAN.md — (wave 9) Windows goldens + full suite, Path A switch decision, docs on external ffmpeg (BRAND-09, BRAND-06, BRAND-05)
-- [ ] 30-14-PLAN.md — (wave 10) Always-run brand step in smoke.yml, ask-then-push PR, per-OS results (BRAND-06)
+- [x] 30-01-PLAN.md — (wave 1) Build spike: libass/FreeType/HarfBuzz/FriBidi/zlib + brand filters, nim.cfg link line, Wave 0 filter test, golden calibration; checkpoint A vs B + license (BRAND-07, BRAND-06)
+- [x] 30-02-PLAN.md — (wave 1) Drop .flv from brand containers with a clear error (BRAND-08)
+- [x] 30-03-PLAN.md — (wave 1) Gate the face-analysis fps prefilter off (D-03) (BRAND-05)
+- [x] 30-04-PLAN.md — (wave 2) No-ffmpeg E2E harness and golden A/B tests vs the external-ffmpeg path (BRAND-05/06/07)
+- [x] 30-05-PLAN.md — (wave 3) Bundle Liberation Sans Bold, pinned + hash-checked, always via fontsdir (D-04) (BRAND-05/06)
+- [x] 30-06-PLAN.md — (wave 4) batch --check capability probes instead of ffmpeg on PATH (BRAND-07)
+- [x] 30-07-PLAN.md — (wave 5, Path B) ffmpeg-hc brand-only resolver and wiring (BRAND-05)
+- [x] 30-08-PLAN.md — (wave 6, Path B) Ship ffmpeg-hc, validate it, Windows E2E (BRAND-05/06/07)
+- [x] 30-09-PLAN.md — (wave 5, Path A) In-process render core + hidden brand-pass subcommand (BRAND-05)
+- [x] 30-10-PLAN.md — (wave 6, Path A) Multi-input watermark and ordered join (BRAND-05/06/07)
+- [x] 30-11-PLAN.md — (wave 7, Path A) Wire batch and caption burn, revert probe flags, Windows E2E (BRAND-05/06/07)
+- [x] 30-12-PLAN.md — (wave 8) Apply license option, third-party notices (BRAND-05)
+- [x] 30-13-PLAN.md — (wave 9) Windows goldens + full suite, Path A switch decision, docs on external ffmpeg (BRAND-09, BRAND-06, BRAND-05)
+- [x] 30-14-PLAN.md — (wave 10) Always-run brand step in smoke.yml, ask-then-push PR, per-OS results (BRAND-06)
 
 ### Phase 31: Hands-On UAT
 **Goal**: Every v2.0 UAT item is run, handed off with exact commands, or recorded as deferred with a reason, and blockers found are fixed
@@ -201,7 +201,7 @@ Plans:
 | 27. Small Fixes | 3/3 | Complete    | 2026-12-15 |
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
-| 30. Brand Steps Off External ffmpeg | 0/TBD | Not started | - |
+| 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
 | 31. Hands-On UAT | 0/TBD | Not started | - |
 
 ---

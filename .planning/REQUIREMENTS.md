@@ -33,11 +33,11 @@ Milestone goal: close every debt item carried from v2.0 and the outstanding hand
 
 ### Brand Steps
 
-- [ ] **BRAND-05**: A branded batch (watermark, intro/outro, burned captions) completes with no ffmpeg on PATH
-- [ ] **BRAND-06**: Branded output matches the previous external-ffmpeg path (duration, frame count, visual golden check) on Windows, Linux and macOS
-- [ ] **BRAND-07**: `batch --check` verifies the filters brand steps need instead of requiring ffmpeg on PATH, and PNG logos work
-- [ ] **BRAND-08**: `.flv` is removed from brand-supported containers and asking for it gives a clear error
-- [ ] **BRAND-09**: Docs state exactly which commands still need an external ffmpeg after this change
+- [x] **BRAND-05**: A branded batch (watermark, intro/outro, burned captions) completes with no ffmpeg on PATH
+- [x] **BRAND-06**: Branded output matches the previous external-ffmpeg path (duration, frame count, visual golden check) on Windows, Linux and macOS
+- [x] **BRAND-07**: `batch --check` verifies the filters brand steps need instead of requiring ffmpeg on PATH, and PNG logos work
+- [x] **BRAND-08**: `.flv` is removed from brand-supported containers and asking for it gives a clear error
+- [x] **BRAND-09**: Docs state exactly which commands still need an external ffmpeg after this change
 
 ### Hands-On UAT
 
@@ -85,11 +85,11 @@ Deferred. Tracked but not in this roadmap.
 | TRACK-04 | Phase 29 | Complete |
 | TRACK-05 | Phase 29 | Complete |
 | TRACK-06 | Phase 29 | Complete |
-| BRAND-05 | Phase 30 | Pending |
-| BRAND-06 | Phase 30 | Pending |
-| BRAND-07 | Phase 30 | Pending |
-| BRAND-08 | Phase 30 | Pending |
-| BRAND-09 | Phase 30 | Pending |
+| BRAND-05 | Phase 30 | Complete |
+| BRAND-06 | Phase 30 | Complete |
+| BRAND-07 | Phase 30 | Complete |
+| BRAND-08 | Phase 30 | Complete |
+| BRAND-09 | Phase 30 | Complete |
 | UAT-01 | Phase 31 | Pending |
 | UAT-02 | Phase 31 | Pending |
 | UAT-03 | Phase 31 | Pending |
