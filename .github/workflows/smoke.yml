@@ -115,6 +115,7 @@ jobs:
                    tests/batch/t_brandsteps.nim tests/batch/t_validate.nim \
                    tests/batch/t_bundledfont.nim tests/batch/t_batch_cli.nim \
                    tests/batch/t_brandffmpeg.nim tests/batch/t_brand_render.nim \
+                   tests/batch/t_exec.nim \
                    tests/ml/t_face_fps_gate.nim; do
             [ -f "$t" ] && step "$t" bash tests/run_nim_test.sh "$t"
           done
@@ -272,6 +273,7 @@ jobs:
                    tests/batch/t_brandsteps.nim tests/batch/t_validate.nim \
                    tests/batch/t_bundledfont.nim tests/batch/t_batch_cli.nim \
                    tests/batch/t_brandffmpeg.nim tests/batch/t_brand_render.nim \
+                   tests/batch/t_exec.nim \
                    tests/ml/t_face_fps_gate.nim; do
             [ -f "$t" ] && step "$t" bash tests/run_nim_test.sh "$t"
           done

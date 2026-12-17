@@ -72,6 +72,21 @@ suite "runCaptured timeout (WR-14)":
       check c == TimedOutCode
       check epochTime() - t0 < 10.0
       check errorTail(o) == "Error! timed out after 1s and was stopped"
+  test "a child that prints a little, then hangs, is still stopped":
+    # On POSIX the timeout loop once read through a buffered stream that
+    # waited for a full 4 KB, so a short line followed by silence blocked it
+    # past the deadline (macOS smoke run 49990315700 hung 60 min).
+    let ff = ffmpegBin()
+    if ff == "":
+      skip()
+    else:
+      let t0 = epochTime()
+      let (o, c) = runCaptured(ff, @["-hide_banner", "-loglevel", "info", "-nostats",
+        "-nostdin", "-re", "-f", "lavfi", "-i", "anullsrc=d=30", "-f", "null", "-"],
+        timeoutMs = 1500)
+      check c == TimedOutCode
+      check epochTime() - t0 < 10.0
+      check "anullsrc" in o
   test "a child that finishes in time keeps its full output":
     let ff = ffmpegBin()
     if ff == "":

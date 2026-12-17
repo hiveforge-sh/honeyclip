@@ -8,6 +8,17 @@ import util/videocodec
 # output instead of hanging it (windows-native CI hung 20 min with no output).
 const SubTimeoutMs = 120_000
 
+proc brandFfmpeg(): string =
+  ## The ffmpeg brand steps really run (D-02): ffmpeg-hc, found the way
+  ## bundledFfmpegBin finds it or in the repo root where `nimble make` puts
+  ## it. Falls back to the system ffmpeg only when no ffmpeg-hc is built.
+  ## The joins hang on FFmpeg 9.1 (CI's Homebrew and Chocolatey builds) and
+  ## brand steps never use a system ffmpeg, so the test should not either.
+  result = bundledFfmpegBin()
+  if result == "" and fileExists(getCurrentDir() / BrandFfmpegName):
+    result = getCurrentDir() / BrandFfmpegName
+  if result == "": result = ffmpegBin()
+
 proc gen(args: seq[string]) =
   let (o, c) = runCaptured(ffmpegBin(), @FfmpegQuiet & args,
                            timeoutMs = SubTimeoutMs)
@@ -89,7 +100,7 @@ suite "runBrandSteps":
       echo "SKIPPED: no ffmpeg/ffprobe available"
       skip()
     else:
-      echo "ffmpeg suite RUNNING with ", ffmpegBin()
+      echo "ffmpeg suite RUNNING with ", ffmpegBin(), "; brand passes with ", brandFfmpeg()
       let dir = getTempDir() / "hc t25 steps"
       removeDir(dir)
       createDir(dir)
@@ -108,7 +119,7 @@ suite "runBrandSteps":
         gen(@["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=2",
               "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2",
               "-ac", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", result])
-      let ctx = BrandCtx(exePath: dir / "nonexistent.exe", ffmpeg: ffmpegBin(),
+      let ctx = BrandCtx(exePath: dir / "nonexistent.exe", ffmpeg: brandFfmpeg(),
                          whisperModel: "m.bin", timeoutMs: SubTimeoutMs)
       var wm = WatermarkConfig(enabled: true, imagePath: logo,
         position: "bottom-right", offsetX: 10, offsetY: 10, scale: 0.2, opacity: 1.0)
@@ -200,7 +211,7 @@ suite "runBrandSteps":
       gen(@["-f", "lavfi", "-i", "color=c=green:s=320x240:r=25:d=1",
             "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=1",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", outro])
-      let ctx = BrandCtx(exePath: dir / "nonexistent.exe", ffmpeg: ffmpegBin(),
+      let ctx = BrandCtx(exePath: dir / "nonexistent.exe", ffmpeg: brandFfmpeg(),
                          whisperModel: "m.bin", timeoutMs: SubTimeoutMs)
       let wm = WatermarkConfig(enabled: true, imagePath: logo,
         position: "bottom-right", offsetX: 10, offsetY: 10, scale: 0.2, opacity: 1.0)

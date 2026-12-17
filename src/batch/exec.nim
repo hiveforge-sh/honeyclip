@@ -2,6 +2,8 @@
 ## Never goes through a shell, so paths with spaces and metacharacters are safe.
 
 import std/[osproc, streams, strutils, times, os]
+when not defined(windows):
+  import std/posix
 
 const FfmpegQuiet* = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
 
@@ -10,6 +12,18 @@ const TimedOutCode* = 124
 proc timeoutText*(ms: int): string =
   let s = ms div 1000
   if s >= 60 and s mod 60 == 0: $(s div 60) & " min" else: $s & "s"
+
+proc readAvailable(p: Process, buf: var string): int =
+  ## One read of whatever the child has written, never waiting for more.
+  ## Stream.readData on POSIX is fread, which blocks until the whole buffer
+  ## is filled or EOF, so a child that prints a short line and then stalls
+  ## would hold the timeout loop past its deadline. read(2) returns what is
+  ## there. 0 at EOF or on error.
+  when defined(windows):
+    result = p.outputStream.readData(addr buf[0], buf.len)
+  else:
+    let n = posix.read(p.outputHandle.cint, addr buf[0], buf.len)
+    result = if n < 0: 0 else: int(n)
 
 proc runCaptured*(exe: string, args: seq[string], workDir = "",
                   timeoutMs = 0): tuple[output: string, code: int] =
@@ -45,12 +59,12 @@ proc runCaptured*(exe: string, args: seq[string], workDir = "",
       var timedOut = false
       while true:
         if p.hasData:
-          let n = outp.readData(addr buf[0], buf.len)
+          let n = p.readAvailable(buf)
           if n <= 0: break
           output.add buf[0 ..< n]
         elif not p.running:
           while p.hasData:
-            let n = outp.readData(addr buf[0], buf.len)
+            let n = p.readAvailable(buf)
             if n <= 0: break
             output.add buf[0 ..< n]
           break
