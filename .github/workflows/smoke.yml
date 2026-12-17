@@ -90,6 +90,8 @@ jobs:
           PY=python3
           HC=ffmpeg-hc
           SUMMARY=""; FAILS=0
+          # macOS runners have no timeout(1); the step's timeout-minutes covers them.
+          TO=(); command -v timeout > /dev/null && TO=(timeout -k 30 1200)
           step() {
             local label="$1"; shift
             local log; log="$(mktemp)"
@@ -97,7 +99,7 @@ jobs:
             # stdin from /dev/null: a child that reads stdin would otherwise
             # block on the runner's open pipe. timeout: a hang becomes rc=124
             # with its log kept (windows-native hung 4h+ with no log).
-            timeout -k 30 1200 "$@" < /dev/null > "$log" 2>&1
+            "${TO[@]}" "$@" < /dev/null > "$log" 2>&1
             local rc=$?
             cat "$log"
             echo "::endgroup::"
@@ -245,6 +247,8 @@ jobs:
           PY=python
           HC=ffmpeg-hc.exe
           SUMMARY=""; FAILS=0
+          # macOS runners have no timeout(1); the step's timeout-minutes covers them.
+          TO=(); command -v timeout > /dev/null && TO=(timeout -k 30 1200)
           step() {
             local label="$1"; shift
             local log; log="$(mktemp)"
@@ -252,7 +256,7 @@ jobs:
             # stdin from /dev/null: a child that reads stdin would otherwise
             # block on the runner's open pipe. timeout: a hang becomes rc=124
             # with its log kept (windows-native hung 4h+ with no log).
-            timeout -k 30 1200 "$@" < /dev/null > "$log" 2>&1
+            "${TO[@]}" "$@" < /dev/null > "$log" 2>&1
             local rc=$?
             cat "$log"
             echo "::endgroup::"

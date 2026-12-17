@@ -4,13 +4,19 @@ import brand/concat
 import util/exe
 import util/videocodec
 
+# Every subprocess here is bounded, so a stuck ffmpeg fails the test with its
+# output instead of hanging it (windows-native CI hung 20 min with no output).
+const SubTimeoutMs = 120_000
+
 proc gen(args: seq[string]) =
-  let (o, c) = runCaptured(ffmpegBin(), @FfmpegQuiet & args)
+  let (o, c) = runCaptured(ffmpegBin(), @FfmpegQuiet & args,
+                           timeoutMs = SubTimeoutMs)
   doAssert c == 0, o
 
 proc probeJ(file: string): JsonNode =
   let (o, c) = runCaptured(ffprobeBin(), @["-v", "error", "-show_entries",
-    "stream=codec_type,width,height:format=duration", "-of", "json", file])
+    "stream=codec_type,width,height:format=duration", "-of", "json", file],
+    timeoutMs = SubTimeoutMs)
   doAssert c == 0, o
   parseJson(o)
 
@@ -103,7 +109,7 @@ suite "runBrandSteps":
               "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2",
               "-ac", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", result])
       let ctx = BrandCtx(exePath: dir / "nonexistent.exe", ffmpeg: ffmpegBin(),
-                         whisperModel: "m.bin")
+                         whisperModel: "m.bin", timeoutMs: SubTimeoutMs)
       var wm = WatermarkConfig(enabled: true, imagePath: logo,
         position: "bottom-right", offsetX: 10, offsetY: 10, scale: 0.2, opacity: 1.0)
 
@@ -195,12 +201,12 @@ suite "runBrandSteps":
             "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=1",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", outro])
       let ctx = BrandCtx(exePath: dir / "nonexistent.exe", ffmpeg: ffmpegBin(),
-                         whisperModel: "m.bin")
+                         whisperModel: "m.bin", timeoutMs: SubTimeoutMs)
       let wm = WatermarkConfig(enabled: true, imagePath: logo,
         position: "bottom-right", offsetX: 10, offsetY: 10, scale: 0.2, opacity: 1.0)
       proc codecs(f: string): seq[string] =
         let (o, c) = runCaptured(ffprobeBin(), @["-v", "error", "-show_entries",
-          "stream=codec_name", "-of", "csv=p=0", f])
+          "stream=codec_name", "-of", "csv=p=0", f], timeoutMs = SubTimeoutMs)
         doAssert c == 0, o
         for l in o.splitLines:
           if l.strip.len > 0: result.add l.strip
@@ -221,7 +227,8 @@ suite "runBrandSteps":
       let rt = runBrandSteps(ts, BrandConfig(watermark: wm), ctx)
       check rt.ok
       check codecs(ts)[0] == "h264"              # not mpeg2video
-      let (enc, _) = runCaptured(ffmpegBin(), @["-hide_banner", "-encoders"])
+      let (enc, _) = runCaptured(ffmpegBin(), @["-hide_banner", "-encoders"],
+                                 timeoutMs = SubTimeoutMs)
       if "libvpx-vp9" in enc and "libopus" in enc:
         let webm = dir / "m.webm"
         gen(@["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=1",
