@@ -25,6 +25,17 @@ proc readAvailable(p: Process, buf: var string): int =
     let n = posix.read(p.outputHandle.cint, addr buf[0], buf.len)
     result = if n < 0: 0 else: int(n)
 
+proc readable(p: Process): bool =
+  ## True when a read would not block: data is waiting, or the pipe is at EOF.
+  ## osproc.hasData on POSIX calls select() with no timeout, so it blocks
+  ## until the child writes; a silent, hung child held the loop until it
+  ## exited and the deadline never fired (Linux smoke run 50102656347).
+  when defined(windows):
+    result = p.hasData
+  else:
+    var fd = TPollfd(fd: p.outputHandle.cint, events: POLLIN)
+    result = posix.poll(addr fd, 1, 0) > 0
+
 proc runCaptured*(exe: string, args: seq[string], workDir = "",
                   timeoutMs = 0): tuple[output: string, code: int] =
   ## Runs `exe` (absolute path) with `args` as an argv list; stderr is merged
@@ -58,12 +69,12 @@ proc runCaptured*(exe: string, args: seq[string], workDir = "",
       let deadline = epochTime() + timeoutMs.float / 1000.0
       var timedOut = false
       while true:
-        if p.hasData:
+        if p.readable:
           let n = p.readAvailable(buf)
           if n <= 0: break
           output.add buf[0 ..< n]
         elif not p.running:
-          while p.hasData:
+          while p.readable:
             let n = p.readAvailable(buf)
             if n <= 0: break
             output.add buf[0 ..< n]

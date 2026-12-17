@@ -30,6 +30,15 @@ suite "runCaptured":
       var copied = true
       try: writeFile(tool, readFile(ff))  # readFile follows symlinks (WinGet link)
       except CatchableError: copied = false
+      when not defined(windows):
+        # writeFile makes a plain file; the copy must stay executable.
+        if copied: setFilePermissions(tool, getFilePermissions(ff) + {fpUserExec})
+      # A launcher shim (Chocolatey's ffmpeg.exe) finds its target relative to
+      # itself, so a copy of it cannot run anywhere else.
+      if copied and runCaptured(tool, @["-hide_banner", "-version"],
+                                timeoutMs = 30_000).code != 0:
+        echo "  (skipped: a copy of ", ff, " does not run on its own)"
+        copied = false
       if not copied: skip()
       else:
         let (o, c) = runCaptured(tool, @["-hide_banner", "-i", getTempDir() / "in dir" / "missing file.mp4"])

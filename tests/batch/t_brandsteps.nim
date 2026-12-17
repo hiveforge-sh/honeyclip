@@ -238,9 +238,14 @@ suite "runBrandSteps":
       let rt = runBrandSteps(ts, BrandConfig(watermark: wm), ctx)
       check rt.ok
       check codecs(ts)[0] == "h264"              # not mpeg2video
+      # The test ffmpeg makes the webm and the brand ffmpeg rewrites it, so
+      # both need libvpx-vp9 and libopus (CI builds ffmpeg-hc with DISABLE_VPX).
       let (enc, _) = runCaptured(ffmpegBin(), @["-hide_banner", "-encoders"],
                                  timeoutMs = SubTimeoutMs)
-      if "libvpx-vp9" in enc and "libopus" in enc:
+      let (hcEnc, _) = runCaptured(ctx.ffmpeg, @["-hide_banner", "-encoders"],
+                                   timeoutMs = SubTimeoutMs)
+      if "libvpx-vp9" in enc and "libopus" in enc and
+         "libvpx-vp9" in hcEnc and "libopus" in hcEnc:
         let webm = dir / "m.webm"
         gen(@["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=1",
               "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
@@ -251,7 +256,7 @@ suite "runBrandSteps":
         if not rw.ok: echo rw
         check codecs(webm) == @["vp9", "opus"]
       else:
-        echo "  (webm part skipped: ffmpeg has no libvpx-vp9/libopus)"
+        echo "  (webm part skipped: an ffmpeg has no libvpx-vp9/libopus)"
 
   test "whisper non-speech markers count as no speech (WR-12)":
     # What whisper really writes for a silent clip and a 440 Hz tone.
