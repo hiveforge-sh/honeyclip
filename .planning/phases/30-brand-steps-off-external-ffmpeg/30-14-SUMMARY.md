@@ -103,9 +103,19 @@ With libpcre installed, `nimble test` on Linux and macOS now gets further and st
 
 Every Phase 30 Nim test passed on Linux, macOS and windows-native: t_brand_filters, t_brand_graphs, t_brandsteps, t_validate, t_bundledfont, t_batch_cli, t_brandffmpeg, t_exec, t_face_fps_gate; plus `test_batch.py -k noffmpeg` and `-k Font`.
 
+## Final run after recalibration (50143101120, dbf2449c)
+
+| OS | Phase 30 brand | GOLDEN | Other failures |
+|----|----------------|--------|----------------|
+| ubuntu-24.04 | failed=0 | caption-burn 1.00000, join 0.99994, watermark 1.00000 | t_post_cli "openssl dll" (pre-existing #5) |
+| ubuntu-24.04-arm | failed=0 | caption-burn 1.00000, join 0.99991, watermark 1.00000 | t_post_cli "openssl dll" (pre-existing #5) |
+| macos-latest | failed=0 | caption-burn skipped (no `ass` in Homebrew ffmpeg), join 0.99991, watermark 0.98734 | t_post_cli "openssl dll" (pre-existing #5) |
+| windows-native | failed=0 | caption-burn 1.00000, join 0.99994, watermark 0.98713 | t_tokens icacls (pre-existing #4) |
+| windows (cross) | n/a | n/a | none |
+
 ## Gaps (for /gsd:verify-work)
 
-1. **Watermark golden vs FFmpeg 9.1 references:** windows-native (gyan 9.1) ssim 0.98713 psnr 40.45; macOS (Homebrew 9.1) ssim 0.98734 psnr 40.69; threshold 0.9891. Linux (apt 6.1) scores 1.00000 and calibration against gyan 9.0 scored 0.99912. Both misses come from the 9.1 reference render, not honeyclip's output (ffmpeg-hc 8.0.1 is the same everywhere). Threshold not loosened. Options for verify-work: recalibrate against 9.1, or pin the reference ffmpeg in CI.
+1. **Watermark golden vs FFmpeg 9.1 references: closed.** The user chose "Recalibrate to 9.1" and approved downloading gyan's 9.1 essentials build ("Yes, download"). calibrate_goldens.py against 9.1 reproduced CI's 0.98713 exactly, with ref-vs-ref 1.00000. The 9.1 reference itself differs from the 9.0 one by SSIM 0.98731, at colour edges across the whole frame and not at the logo. The watermark threshold went from 0.9891 to 0.9771 by the 30-01 rule (dbf2449c). Smoke run 50143101120 then passed on every OS (below).
 2. **FFmpeg 9.1 hangs on the intro/outro join graph.** Not reproduced locally (no 9.1 here). It matters if ffmpeg-hc moves to 9.1. Follow-up.
 3. **No-VP9 builds give a cryptic webm error:** with ffmpeg-hc built under DISABLE_VPX, a webm brand pass fails with "Unrecognized option 'row-mt'" instead of a clear refusal. Release builds include VP9.
 4. **macOS caption-burn golden is skipped:** Homebrew's ffmpeg has no `ass` filter, so there is no reference render on macOS. caption burn itself is covered there by t_brandsteps and `-k Font`.
