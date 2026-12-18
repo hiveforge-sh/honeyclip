@@ -1,0 +1,15 @@
+# item: 21-3
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: ./honeyclip.exe broll <speech clip> --backend comfyui --workflow build/uat31/comfyui_sdxl_txt2img.json --render   (never reached generation)
+DEC-3: install (ComfyUI v0.49.0 + SDXL base installed in plan 31-03). ComfyUI was NOT started: honeyclip never found an insertion point.
+Static check: src/broll/comfyui.nim lines 76-81 search outputs for "videos", "gifs", "images" and download via /view, so a SaveImage (still) output is accepted by the client. Not exercised.
+Attempts to get insertion points (broll exits 0 with "No B-roll insertion points detected." before any backend call):
+- resources/testsrc.mp4, face4k_20s, face720_10s: no speech, no segments.
+- Piper-synthesized speech (two sentences) over face720_10s with a 6 s gap of digital silence, pink noise, sine tone, white noise: whisper (ggml-base.en) emits [BLANK_AUDIO] ("BL ANK AUD IO") segments in the gap, so the measured pause between segments is under 1 s.
+- Gaps of 1.8 s and 2.5 s: whisper timestamps collapse the gap (next sentence starts at 2.94 s), no pause measured.
+Score needed is >= 50 (pause 0.4, boundary 0.3, engagement delta 0.3 weights); synthetic audio cannot reach it.
+Result: blocked. 21-3 needs a real recorded talking clip with natural multi-second pauses (hand-off to user), then the ComfyUI server can be started from %USERPROFILE%\honeyclip-uat31\ComfyUI\ComfyUI_windows_portable.
+ComfyUI/mock server processes started by this plan: none. curl 127.0.0.1:8188 -> none.
+# exit: 0

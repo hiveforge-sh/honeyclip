@@ -1,0 +1,37 @@
+# item: 21-4
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: printf n | GEMINI_API_KEY=<fake> ./honeyclip.exe broll build/uat31/media/testsrc.mp4 --backend veo
+--- stdout
+Using whisper model: ggml-base.en.bin
+  ⏳Extracting transcript |                        |  0.0%  ETA 07:09 PM    
+                                                                              
+                                                                              
+                                                                              
+  ⏳Analyzing audio volume |██████████████████████▍| 97.4%  ETA 07:09 PM    
+                                                                              
+                                                                              
+  ⏳Analyzing motion |                             |  0.0%  ETA 07:09 PM    
+                                                                               
+                                                                               
+  ⏳Detecting faces |███████████████               | 50.0%  ETA 07:09 PM    
+                                                                              
+                                                                               
+                                                                              
+                                                                              
+                                                                              
+No B-roll insertion points detected.
+--- stderr
+[whisper @ 00000136a3c6abc0] Whisper filter initialized: model: %USERPROFILE%\.cache\whisper\ggml-base.en.bin lang: auto queue: 3000 ms
+[whisper @ 00000136a3c6abc0] run transcription at 0 ms, 32322/32322 samples (2.02 seconds)...
+Info: [gpu] backend: cpu (CUDA unavailable: N:\_work\1\s\onnxruntime\core\session\provider_bridge_ort.cc:1988 onnxruntime::ProviderLibrary::Get [ONNXRuntimeError] : 1 : FAIL : Error loading "%USERPROFILE%\git\honeyclip\onnxruntime_providers_cuda.dll" But no dependency issue could be determined. (Error 127: "The specified procedure could not be found.")
+)
+Info: Face detection: queue bound 30 frames of 853x480 BGR (~35.1 MiB held at most)
+Info: Face detection: peak memory 268.6 MiB (queue bound 30 frames, 35.1 MiB pool, max 1 in flight)
+--- exit=0
+fake-key grep count (stdout, stderr, build/uat31 text files): 0
+# exit: 0
+NOTE: the run exited 0 with "No B-roll insertion points detected." (testsrc.mp4 has no speech), so the cost gate was NOT reached. Retries with synthetic speech (see 21-3-render.log) also found no insertion points.
+Static (src/broll/veo.nim confirmVeoCost, src/cmds/broll.nim): the gate sits after insertion detection and before any generate/Gemini rewrite call; on a non-TTY without --yes it prints "refusing without --yes on non-TTY" and returns false without reading stdin, so a piped "n" is never consumed. Not exercised in a run.
+No network call was made in the run (no insertions). Fake key count in stdout/stderr: 0.

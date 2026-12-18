@@ -1,0 +1,8 @@
+# item: 21-0
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: ./honeyclip.exe broll build/uat31/media/testsrc.mp4 --backend auto
+listener check: none
+                                                                               Error! No backend available. Start ComfyUI at http://127.0.0.1:8188 or set GEMINI_API_KEY.
+# exit: 1

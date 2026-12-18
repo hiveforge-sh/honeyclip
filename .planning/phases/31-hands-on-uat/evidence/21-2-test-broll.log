@@ -1,0 +1,23 @@
+# item: 21-2
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: python tests/test_broll.py -v
+test_render_preserves_duration (__main__.BrollAudioSyncSmokeTest.test_render_preserves_duration) ... skipped 'HONEYCLIP_E2E_LIVE != 1 — live render requires a running ComfyUI or Veo API key; skipping in offline/CI mode'
+test_probe_does_not_follow_redirect (__main__.BrollComfyRedirectTest.test_probe_does_not_follow_redirect) ... ok
+test_env_sourced_url_rejected (__main__.BrollComfyUrlPolicyTest.test_env_sourced_url_rejected) ... ok
+test_lan_http_rejected_with_exit_2 (__main__.BrollComfyUrlPolicyTest.test_lan_http_rejected_with_exit_2) ... ok
+test_lookalike_host_rejected (__main__.BrollComfyUrlPolicyTest.test_lookalike_host_rejected) ... ok
+test_opt_in_env_passes_gate (__main__.BrollComfyUrlPolicyTest.test_opt_in_env_passes_gate) ... ok
+test_opt_in_flag_passes_gate (__main__.BrollComfyUrlPolicyTest.test_opt_in_flag_passes_gate) ... ok
+test_veo_backend_ignores_comfy_url (__main__.BrollComfyUrlPolicyTest.test_veo_backend_ignores_comfy_url) ... ok
+test_warning_survives_quiet (__main__.BrollComfyUrlPolicyTest.test_warning_survives_quiet) ... ok
+test_help_prints_usage_and_all_flags (__main__.BrollHelpTest.test_help_prints_usage_and_all_flags) ... ok
+test_marker_json_matches_snapshot_shape (__main__.BrollMarkerSnapshotTest.test_marker_json_matches_snapshot_shape) ... ok
+test_unreachable_comfyui_no_key_errors_clearly (__main__.BrollOfflineFailureTest.test_unreachable_comfyui_no_key_errors_clearly) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 4.959s
+
+OK (skipped=1)
+# exit: 0

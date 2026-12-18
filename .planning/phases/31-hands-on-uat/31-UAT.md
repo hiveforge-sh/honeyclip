@@ -14,13 +14,13 @@ class_totals:
   c: 2
   d: 12
 result_totals:
-  pass: 5
+  pass: 8
   fail: 0
-  blocked: 0
+  blocked: 1
   handed-off: 0
   deferred: 0
   n/a: 0
-  pending: 32
+  pending: 28
 ---
 
 # Phase 31: Hands-On UAT Report
@@ -44,7 +44,7 @@ Derived: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 | 26 | 2 | 3 | 3 | 0 |
 | Total | 11 | 20 | 37 | 17 |
 
-Results: pass 5, fail 0, blocked 0, handed-off 0, deferred 0, n/a 0, pending 32
+Results: pass 8, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 28
 
 ## 2. Results
 
@@ -61,11 +61,11 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 20-4 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-4-encoder.log | 82e9f18 | Windows detectGpu() always returns CPU, so libx264 ultrafast ran (ffprobe encoder tag Lavc libx264); matches 20-VERIFICATION line 153 (Windows uses libx264). NVENC proxy path is Linux CUDA only, not reachable on this machine; CPU path is the only one here. Cosmetic F-01: stale comment in gpu_runtime.nim and expectation wording. Mac (VideoToolbox) part handed off with 26-1 |
 | 20-5 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-5-output-path.log | 82e9f18 | Existing parent: file written, exit 0. Missing parent dirs: exit 1, no file, no stray proxy, no crash, but message is only "FFmpeg exited with code -2" (cosmetic F-02) |
 | 20-6 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-6-quiet.log | 82e9f18 | -q: exit 0, stdout 0 bytes, stderr 0 bytes, file exists |
-| 21-0 | F21-1 | 21-VERIFICATION.md | a | pending | - | - | - | No backend exits non-zero naming ComfyUI / GEMINI_API_KEY |
-| 21-1 | F21-4 | 21-VERIFICATION.md | a | pending | - | - | - | help now also lists --allow-insecure-comfy, --gpu, --no-faces; original 7 flags are a subset |
-| 21-2 | extra | 21-VERIFICATION.md | a | pending | - | - | - | python tests/test_broll.py (3 OK, 1 skipped) |
-| 21-3 | F21-2 | 21-VERIFICATION.md | a | pending | - | - | - | Conditional on ComfyUI decision (install, mock server or defer); re-run with -q to prove faces run |
-| 21-4 | F21-3 | 21-VERIFICATION.md | d | pending | - | - | - | Veo paid run; cost gate alone (answer n) is a free partial; grep outputs for key text |
+| 21-0 | F21-1 | 21-VERIFICATION.md | a | pass | 2026-12-17 | evidence/21-0-no-backend.log | 82e9f18 | No listener on 8188, no key: exit 1, stderr "No backend available. Start ComfyUI at http://127.0.0.1:8188 or set GEMINI_API_KEY." (names both) |
+| 21-1 | F21-4 | 21-VERIFICATION.md | a | pass | 2026-12-17 | evidence/21-1-help.log | 82e9f18 | All 10 flags found (original 7 + --allow-insecure-comfy, --gpu, --no-faces); expectation updated: original 7 flags are a subset |
+| 21-2 | extra | 21-VERIFICATION.md | a | pass | 2026-12-17 | evidence/21-2-test-broll.log | 82e9f18 | python tests/test_broll.py -v: Ran 12, OK, 1 skipped (live render, HONEYCLIP_E2E_LIVE); original expectation was 3 OK + 1 skipped, count differs but no failures |
+| 21-3 | F21-2 | 21-VERIFICATION.md | a | blocked | 2026-12-17 | evidence/21-3-render.log | 82e9f18 | DEC-3 install done, but honeyclip finds no B-roll insertion point in any available clip: testsrc/face clips have no speech, and Piper speech with 2-6 s gaps gives [BLANK_AUDIO] segments or collapsed timestamps (see F-03). ComfyUI never started. Client accepts "images" outputs by static read. Needs a real talking clip with natural pauses: hand off to user |
+| 21-4 | F21-3 | 21-VERIFICATION.md | d | pending | 2026-12-17 | evidence/21-4-cost-gate.log | 82e9f18 | free cost-gate check: not reached, run ended "No B-roll insertion points detected" (no speech clip yields insertions, see F-03), no network call, fake key grep 0; non-TTY path refuses without prompting (static read of veo.nim). Class d paid run stays for plan 08 |
 | 22-1 | F22-1 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | a | pending | - | - | - | carried: passed 2026-10-28; re-run only if the venv is rebuilt |
 | 22-2 | F22-2 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | d | pending | - | - | - | ElevenLabs Voice Isolator and cost prompt; pair with 23-3 |
 | 22-3 | F22-3 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | b | pending | - | - | - | Neural listen needs DeepFilterNet venv (decision); -30 dB silence threshold is known |
@@ -266,6 +266,7 @@ Severity: blocker | cosmetic. Disposition: `fixed in 31-NN`, `deferred: <reason>
 
 | Finding | Item | Severity | Disposition | Notes |
 |---------|------|----------|-------------|-------|
+| F-03 | 21-3, 21-4 | cosmetic | deferred: needs real recorded speech with pauses; user hand-off for 21-3 | broll cannot detect pauses in synthetic speech: whisper base.en emits [BLANK_AUDIO] segments (and collapsed timestamps for short gaps) that fill silent gaps, and broll does not filter non-speech markers the way brandsteps.isNonSpeechOnly does, so measured pause stays under 1 s and score stays below 50. Unproven on real speech; if real clips show the same, this becomes a blocker for PROV broll detection |
 | F-02 | 20-5 | cosmetic | deferred: error wording, fix with next polish pass | preview -o into a nonexistent directory exits 1 with only "Error! FFmpeg exited with code -2"; it neither creates the folder nor names the missing directory |
 | F-01 | 20-4 | cosmetic | deferred: doc wording, fix with next docs pass | src/ml/gpu_runtime.nim Windows detectGpu() comment says it "chooses NVENC for the proxy encoder" but it returns CPU, so Windows always encodes the proxy with libx264 even with an NVIDIA GPU. Behaviour matches 20-VERIFICATION ("Windows: libx264"); comment and the 31 row wording (NVENC on CUDA backend) are stale |
 

@@ -1,0 +1,17 @@
+# item: 21-1
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: ./honeyclip.exe broll --help
+exit=0
+--max-broll found
+--min-spacing found
+--backend found
+--comfy-url found
+--workflow found
+--render found
+--yes found
+--allow-insecure-comfy found
+--gpu found
+--no-faces found
+# exit: 0
