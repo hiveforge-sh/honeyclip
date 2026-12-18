@@ -240,7 +240,7 @@ Plans:
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
-- [ ] 31-09-PLAN.md — (wave 8) Mac and live/paid hand-off sheet: 14 class c/d items (+24-13/26-3 if handed off) with accounts, caps, cleanup (UAT-03)
+- [x] 31-09-PLAN.md — (wave 8) Mac and live/paid hand-off sheet: 14 class c/d items (+24-13/26-3 if handed off) with accounts, caps, cleanup (UAT-03)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 8/10 | In Progress|  |
+| 31. Hands-On UAT | 9/10 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
