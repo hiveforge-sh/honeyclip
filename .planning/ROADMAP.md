@@ -184,7 +184,7 @@ Plans:
   3. Mac and live-account checks are recorded as handed to the user with exact commands; live posts use private, unlisted or test accounts and paid API runs have a spend cap
   4. Blockers found are fixed within the milestone and cosmetic findings are listed as deferred
   5. The UAT report states both the granular item count and the file-level count, and the two reconcile
-**Plans**: 9 plans
+**Plans**: 10 plans
 
 Plans:
 - [ ] 31-01-PLAN.md — (wave 1) Fresh nimble make + build stamp; 31-UAT.md with all 37 rows; check_uat.py (20/37/11 reconciliation, per-class checks, secret scan); evidence convention (UAT-01, UAT-04)
@@ -194,8 +194,9 @@ Plans:
 - [ ] 31-05-PLAN.md — (wave 4) 19-2 brand order with no ffmpeg on PATH, 22-1, 26-3 Windows CUDA stand-in (UAT-01)
 - [ ] 31-06-PLAN.md — (wave 5) Social on loopback mocks: 24-2 dry run, 24-9 queue, 24-10 Task Scheduler per DEC-6, 24-11 clean-folder HTTPS, 24-12 (UAT-01)
 - [ ] 31-07-PLAN.md — (wave 6) 24-13 and 26-3 on a Linux WSL build per DEC-5, or hand-off (UAT-01, UAT-03)
-- [ ] 31-08-PLAN.md — (wave 7) Visual/audio package with pre-checks and results sheet; Mac and live/paid hand-off sheet with accounts, caps, cleanup (UAT-02, UAT-03)
-- [ ] 31-09-PLAN.md — (wave 8) Record user results, triage findings (open blockers route to /gsd:plan-phase 31 --gaps), mirror into source UAT files, final reconciled counts (UAT-02, UAT-03, UAT-04)
+- [ ] 31-08-PLAN.md — (wave 7) Visual/audio package: 6 class-b outputs, objective pre-checks, run script and results sheet; one shared voice download (UAT-02)
+- [ ] 31-09-PLAN.md — (wave 8) Mac and live/paid hand-off sheet: 14 class c/d items (+24-13/26-3 if handed off) with accounts, caps, cleanup (UAT-03)
+- [ ] 31-10-PLAN.md — (wave 9) Record user results, triage findings (open blockers route to /gsd:plan-phase 31 --gaps), mirror into source UAT files with secret scan, final reconciled counts (UAT-02, UAT-03, UAT-04)
 
 ## Progress
 
