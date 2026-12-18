@@ -43,6 +43,7 @@ Gathered 2026-12-17 from metadata only (PyPI JSON, GitHub release API, Hugging F
   - `ComfyUI_windows_portable_amd.7z`: 1,679.0 MB
   - `ComfyUI_windows_portable_intel.7z`: 1,493.8 MB
   - `ComfyUI_windows_portable_nvidia_arm64.7z`: 1,895.9 MB
+- SDXL base 1.0 checkpoint `sd_xl_base_1.0.safetensors`: 6,938,078,334 bytes (about 6.9 GB), measured 2026-12-17 by HTTP HEAD (x-linked-size) from https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors. Not downloaded.
 - `tests/fixtures/comfyui_workflow.json` is a MOCK workflow, so a real render also needs a model checkpoint the user chooses (size depends on the model, typically 2 to 7 GB), and the workflow would need to match it.
 - Third option: a local mock ComfyUI server written by Claude in Python (no download). It proves the honeyclip side (audio kept, `_broll.json` sidecar, `-q` keeps faces) against honeyclip's real HTTP client, but not real image generation.
 
@@ -115,24 +116,27 @@ Measured total: about 515 MB (75.7 MB of sized tarballs plus the 439.4 MB ORT as
 
 ### DEC-1 Accounts per platform
 Options: for each of YouTube, TikTok and Instagram give a label: "test channel / private", "unaudited app, self-only", "throwaway Business account", or "not run". Instagram cannot post privately through the API, so "not run" is valid for 24-8. Platforms answered "not run" stay handed-off or deferred with that reason.
-Choice: PENDING
+Choice: (2026-12-17) all test/self-only. YouTube: "test channel / private". TikTok: "unaudited app, self-only". Instagram: "throwaway Business account". 24-14 uses all three.
 
 ### DEC-2 Spend cap (ElevenLabs, Veo)
 Options: for ElevenLabs and Veo give a USD amount (for example "$5") and whether a provider-side hard limit is set, or "not run". "not run" leaves 21-4, 22-2, 23-3 deferred with that reason.
-Choice: PENDING
+Choice: (2026-12-17) ElevenLabs: "not run". Veo: "not run". No spend. Items 21-4, 22-2 and 23-3 stay deferred with reason DEC-2. The free cost-gate part of 21-4 (fake key, piped n) still runs as planned, because it spends nothing.
 
 ### DEC-3 ComfyUI for 21-3
 Options: install (ComfyUI portable plus a model the user names; large download, see Facts) / mock (local mock server, no download, not a real render) / defer (21-3 recorded `deferred: DEC-3`).
-Choice: PENDING
+Choice: (2026-12-17) install. ComfyUI v0.49.0 Windows portable NVIDIA build `ComfyUI_windows_portable_nvidia.7z` (2,061.7 MB, GitHub release) is approved. Model: SDXL base 1.0, `sd_xl_base_1.0.safetensors` from huggingface.co/stabilityai/stable-diffusion-xl-base-1.0 (6,938,078,334 bytes, about 6.9 GB). The model download is NOT yet approved: plan 31-03's blocking checkpoint must confirm that exact file, source and size with the user before it is fetched. Item 21-3 also needs an SDXL txt2img workflow JSON that matches the model.
 
 ### DEC-4 Piper and DeepFilterNet installs
 Options: approve or decline each named item: (a) piper-tts 1.9.2 plus listed dependency wheels (about 65 MB); (b) voice en_US-lessac-medium .onnx and .onnx.json (63.2 MB) from huggingface.co/rhasspy/piper-voices into build/uat31/voices; (c) deepfilternet 0.5.6 + torch 2.2.2 + soundfile in a Python 3.11 venv (about 228 MB; Python 3.11 already installed). Anything not approved is not downloaded and its checks are recorded as not run.
-Choice: PENDING
+Choice: (2026-12-17)
+- `piper-tts 1.9.2 + dependencies (onnxruntime, pathvalidate, numpy, protobuf, flatbuffers, packaging; about 65.3 MB)`: approved
+- `voice en_US-lessac-medium (.onnx + .onnx.json, 63.2 MB) into build/uat31/voices`: approved
+- `deepfilternet 0.5.6 + torch 2.2.2 + soundfile and the rest of the listed set (about 228 MB) in a Python 3.11 venv`: approved. The DeepFilterNet pretrained model downloads on first run; its size is unknown.
 
 ### DEC-5 Linux build in WSL (24-13, 26-3)
 Options: hand off (no WSL changes; 24-13 and the Linux part of 26-3 stay handed-off with exact commands) / new distro `<name>` (separate WSL distro, approves every Linux build download in Facts; keeps the runner-only `Ubuntu` untouched) / runner distro (build in `Ubuntu`, the hardened CI and production-deploy distro; not recommended). For anything but hand off, also choose test media: `download images` or `copy Windows media`.
-Choice: PENDING
+Choice: (2026-12-17) `new distro Ubuntu-24.04` (`wsl --install -d Ubuntu-24.04`). Linux build downloads as listed in Facts: approved. Test media: `copy Windows media` (no image downloads). Excluded: none. The runner distro `Ubuntu` must not be touched.
 
 ### DEC-6 Real Task Scheduler entry for 24-10
 Options: yes (create `honeyclip-uat31-queue` for about 15 minutes, deleted at the end of plan 06) / no (24-10 runs the wrapper by hand and is recorded `deferred: no real Task Scheduler entry (DEC-6)`).
-Choice: PENDING
+Choice: (2026-12-17) yes. Plan 06 may create the current-user task `honeyclip-uat31-queue` (every 5 minutes, loopback mocks only) and must delete it with `schtasks /Delete /TN honeyclip-uat31-queue /F` at the end of plan 06.
