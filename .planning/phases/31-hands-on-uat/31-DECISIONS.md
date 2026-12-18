@@ -145,6 +145,10 @@ Choice: (2026-12-17) yes. Plan 06 may create the current-user task `honeyclip-ua
 
 Answer (user, 2026-12-18): Yes. If 31-15 passes with retries, or F-07 is never reproduced, F-07 counts as closed under the qualified wording `fixed in 31-14 (with bounded retry)` or `mitigated in 31-14 (not reproduced)`, and check_uat.py accepts exactly those two forms. Any failed run in the 31-15 stress still leaves F-07 `open: gap closure`.
 
+### DEC-8 F-07 fix route for 31-14
+
+Answer (user, 2026-12-18): Branch B route B2 (remove sendcmd: one piecewise crop expression given at launch). 31-13 classified F-07 as C (no replay crash), but the two 31-07 core dumps show FFmpeg 6.1.1 zeroing its own heap copy of a valid crop.cmd; the user accepts the dumps in place of the replay crash the B rule asks for. B1 (-filter_threads 1) is not required first because 0/30 replays crashed either way. No retry (B5). The validator and `-nostdin` are still added. If B2 fails its framemd5 equivalence check or stress, stop and return to the user.
+
 ## Installed
 
 Legitimacy confirmed by user 2026-12-17: A, B, C, D, E, F (as listed)
