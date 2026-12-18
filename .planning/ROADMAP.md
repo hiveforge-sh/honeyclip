@@ -236,7 +236,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 31-08-PLAN.md — (wave 7) Visual/audio package: 6 class-b outputs, objective pre-checks, run script and results sheet; one shared voice download (UAT-02)
+- [x] 31-08-PLAN.md — (wave 7) Visual/audio package: 6 class-b outputs, objective pre-checks, run script and results sheet; one shared voice download (UAT-02)
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 7/10 | In Progress|  |
+| 31. Hands-On UAT | 8/10 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
