@@ -1,0 +1,19 @@
+# item: 00-build
+# date: 2026-12-17
+# build: 82e9f18f
+# host: Windows
+# command: nimble make
+old honeyclip.exe mtime: 2026-12-16 14:13:18 -0700
+HEAD: 82e9f18febc1df812f4d52dad1cd2d10105eb057
+HEAD short: 82e9f18f
+HEAD commit time: 2026-12-17T18:24:06-07:00
+honeyclip.exe mtime: 2026-12-17 18:25:35.333755700 -0700
+ffmpeg-hc.exe mtime: 2026-12-16 12:47:22.107940600 -0700 (copied from build/bin, not relinked)
+honeyclip --version: 29.5.0
+ffmpeg-hc: ffmpeg version 8.0.1 Copyright (c) 2000-2025 the FFmpeg developers
+onnx dlls:
+onnxruntime.dll*
+onnxruntime_providers_cuda.dll*
+onnxruntime_providers_shared.dll*
+nimble make: SuccessX, 141683 lines, 172s compile (the first two non-verbose invocations printed nothing and built nothing; rebuilt with nimble --verbose make)
+# exit: 0
