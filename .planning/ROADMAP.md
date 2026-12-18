@@ -70,7 +70,8 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 - [x] **Phase 27: Small Fixes** - broll face detection flags, ComfyUI URL validation with LAN opt-in, orphan module removal (completed 2026-12-15)
 - [x] **Phase 28: Batch GPU Control** - choose, cap and safely fall back the GPU backend in batch runs (completed 2026-12-16)
 - [x] **Phase 29: ArcFace Re-ID Wiring** - speakers keep the same track ID across cuts and occlusions in reframe (completed 2026-12-16)
-- [x] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH (completed 2026-12-17)
+- [x] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH
+ (completed 2026-12-17)
 - [ ] **Phase 31: Hands-On UAT** - run, record and close out every v2.0 UAT item, with a gap-closure slot
 
 ## Phase Details
@@ -183,7 +184,18 @@ Plans:
   3. Mac and live-account checks are recorded as handed to the user with exact commands; live posts use private, unlisted or test accounts and paid API runs have a spend cap
   4. Blockers found are fixed within the milestone and cosmetic findings are listed as deferred
   5. The UAT report states both the granular item count and the file-level count, and the two reconcile
-**Plans**: TBD
+**Plans**: 9 plans
+
+Plans:
+- [ ] 31-01-PLAN.md — (wave 1) Fresh nimble make + build stamp; 31-UAT.md with all 37 rows; check_uat.py (20/37/11 reconciliation, per-class checks, secret scan); evidence convention (UAT-01, UAT-04)
+- [ ] 31-02-PLAN.md — (wave 1) Facts sheet and six user decisions DEC-1..DEC-6: accounts, spend cap, ComfyUI, Piper/DeepFilterNet, WSL Linux build, Task Scheduler (UAT-01, UAT-03)
+- [ ] 31-03-PLAN.md — (wave 2) Blocking package-legitimacy check, then install only the approved tools outside the repo (UAT-01, UAT-02)
+- [ ] 31-04-PLAN.md — (wave 3) Class-a preview and broll items 20-1/2/4/5/6, 21-0..21-3, PREV-02 re-measure, free 21-4 cost gate (UAT-01)
+- [ ] 31-05-PLAN.md — (wave 4) 19-2 brand order with no ffmpeg on PATH, 22-1, 26-3 Windows CUDA stand-in (UAT-01)
+- [ ] 31-06-PLAN.md — (wave 5) Social on loopback mocks: 24-2 dry run, 24-9 queue, 24-10 Task Scheduler per DEC-6, 24-11 clean-folder HTTPS, 24-12 (UAT-01)
+- [ ] 31-07-PLAN.md — (wave 6) 24-13 and 26-3 on a Linux WSL build per DEC-5, or hand-off (UAT-01, UAT-03)
+- [ ] 31-08-PLAN.md — (wave 7) Visual/audio package with pre-checks and results sheet; Mac and live/paid hand-off sheet with accounts, caps, cleanup (UAT-02, UAT-03)
+- [ ] 31-09-PLAN.md — (wave 8) Record user results, triage findings (open blockers route to /gsd:plan-phase 31 --gaps), mirror into source UAT files, final reconciled counts (UAT-02, UAT-03, UAT-04)
 
 ## Progress
 
