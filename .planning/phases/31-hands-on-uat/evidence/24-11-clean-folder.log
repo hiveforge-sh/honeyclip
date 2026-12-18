@@ -1,0 +1,91 @@
+# item: 24-11
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: clean-run.cmd (PATH=System32 only) honeyclip.exe --version | post list | post login youtube, with and without cacert.pem
+24-11 clean folder, 2026-12-17, honeyclip.exe 82e9f18 build
+PATH used: C:\Windows\System32;C:\Windows (no Git, no Nim); cwd = build/uat31/clean
+files in build/uat31/clean (honeyclip.exe, cacert.pem and the DLLs from the repo root; pcre64.dll from ~/.choosenim/toolchains/nim-2.2.2/bin):
+cacert.pem
+honeyclip.exe*
+libcrypto-3-x64.dll*
+libdl.dll*
+libgcc_s_seh-1.dll*
+libgomp-1.dll*
+libssl-3-x64.dll*
+libstdc++-6.dll*
+libwinpthread-1.dll*
+pcre64.dll*
+
+=== --version
+29.5.0
+exit=0
+rc=0
+
+=== post list
+Posted
+  (none)
+Queue
+  (none)
+exit=0
+rc=0
+
+=== post login youtube
+Open this URL to log in:
+https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=uat31-fake.apps.googleusercontent.com&redirect_uri=http%3A%2F%2F127.0.0.1%3A52637%2F&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.upload&state=qGtM42yizNh6o9noZbdziuZ9-LR6o7ho&code_challenge=fYcLolQoaYhuXdBo1FYb50e29N8O2as23_-bXtNKFMw&code_challenge_method=S256&access_type=offline&prompt=consent
+exit=143
+rc=124
+
+=== cacert.pem renamed to cacert.pem.off: post login youtube
+Open this URL to log in:
+https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=uat31-fake.apps.googleusercontent.com&redirect_uri=http%3A%2F%2F127.0.0.1%3A55695%2F&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.upload&state=fHuqGoX6rSwwkqN-RdvdIVppYFq3kOq2&code_challenge=r6osiMMS4d2jW_O7aMQz2x9lrhQBjFBafYmocuY7GeI&code_challenge_method=S256&access_type=offline&prompt=consent
+exit=143
+rc=124
+
+=== renamed: post list
+Posted
+  (none)
+Queue
+  (none)
+exit=0
+rc=0
+
+cacert.pem restored:
+build/uat31/clean/cacert.pem
+
+=== (with cacert.pem) post <clip> --to youtube --yes, HONEYCLIP_YOUTUBE_URL=http://127.0.0.1:1 (closed loopback port, no real host)
+Post plan:
+
+YouTube [account: env]
+  title:    testsrc
+  privacy:  private
+  when:     now
+  warning:  YouTube: title is empty; using the video title
+  warning:  not a Short (needs square/vertical and 3 min or less) (use `honeyclip reframe` for vertical video or `honeyclip clips` for shorter clips)
+
+Summary:
+  YouTube: failed - No connection could be made because the target machine actively refused it. 
+exit=1
+rc=0
+
+=== (cacert.pem.off) same command
+Post plan:
+
+YouTube [account: env]
+  title:    testsrc
+  privacy:  private
+  when:     now
+  warning:  YouTube: title is empty; using the video title
+  warning:  not a Short (needs square/vertical and 3 min or less) (use `honeyclip reframe` for vertical video or `honeyclip clips` for shorter clips)
+
+Summary:
+  YouTube: failed - CA certificate bundle not found: put cacert.pem beside honeyclip.exe (nimble make copies one); see README "Social posting > Requirements"
+exit=1
+rc=0
+
+=== (cacert.pem.off) voiceover --list-voices --backend=elevenlabs (real api.elevenlabs.io, fake key)
+net.nim(731)             newContext
+Error: unhandled exception: No SSL/TLS CA certificates found. [IOError]
+exit=1
+rc=0
+build/uat31/clean/cacert.pem

@@ -1,0 +1,71 @@
+# item: 24-12
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: clean-run.cmd voiceover --list-voices --backend=elevenlabs (fake key) + Piper voice presence
+24-12 HTTPS for Phase 21-23 features, 2026-12-17, from build/uat31/clean, PATH=C:\Windows\System32;C:\Windows, cacert.pem present, fake keys only
+
+=== ElevenLabs: voiceover --list-voices --backend=elevenlabs (fake ELEVENLABS_API_KEY set in env)
+Error! ElevenLabs returned HTTP 401
+exit=1
+rc=0
+
+=== Gemini/Veo: no key-only list/models call exists in honeyclip (flash.nim and veo.nim only call generateContent / predictLongRunning, both after the 21-4 cost gate). Not run; Gemini HTTPS covered by 21-4 hand-off.
+
+=== Piper voice download: DEC-4 approved the voice item; files already present from plan 03, so --download-voice was NOT re-run (no second copy).
+total 61736
+drwxr-xr-x 1 Preston 197609        0 Dec 17 18:42 ./
+drwxr-xr-x 1 Preston 197609        0 Dec 17 19:40 ../
+-rw-r--r-- 1 Preston 197609 63201294 Dec 17 18:42 en_US-lessac-medium.onnx
+-rw-r--r-- 1 Preston 197609     4885 Dec 17 18:42 en_US-lessac-medium.onnx.json
+2fc642b535197b6305c7c8f92dc8b24f *build/uat31/voices/en_US-lessac-medium.onnx
+expected md5 2fc642b535197b6305c7c8f92dc8b24f
+onnx copies under build: 1
+
+=== Piper: voiceover --list-voices (HONEYCLIP_VOICES_DIR=build/uat31/voices), listing of installed voice from clean folder
+Piper voices (installed voices are marked; download with --download-voice NAME):
+  en_GB-alan-low  low  60.2 MiB
+  en_GB-alan-medium  medium  60.3 MiB
+  en_GB-alba-medium  medium  60.3 MiB
+  en_GB-aru-medium  medium  73.2 MiB  (12 speakers, speaker 0 used)
+  en_GB-cori-high  high  108.9 MiB
+  en_GB-cori-medium  medium  60.3 MiB
+  en_GB-jenny_dioco-medium  medium  60.3 MiB
+  en_GB-northern_english_male-medium  medium  60.3 MiB
+  en_GB-semaine-medium  medium  73.2 MiB  (4 speakers, speaker 0 used)
+  en_GB-southern_english_female-low  low  60.2 MiB
+  en_GB-vctk-medium  medium  73.4 MiB  (109 speakers, speaker 0 used)
+  en_US-amy-low  low  60.2 MiB
+  en_US-amy-medium  medium  60.3 MiB
+  en_US-arctic-medium  medium  73.2 MiB  (18 speakers, speaker 0 used)
+  en_US-bryce-medium  medium  60.6 MiB
+  en_US-danny-low  low  60.2 MiB
+  en_US-hfc_female-medium  medium  60.3 MiB
+  en_US-hfc_male-medium  medium  60.3 MiB
+  en_US-hifi_tts_92-medium  medium  60.3 MiB
+  en_US-joe-medium  medium  60.3 MiB
+  en_US-john-medium  medium  60.6 MiB
+  en_US-kathleen-low  low  60.2 MiB
+  en_US-kathleen-medium  medium  60.3 MiB
+  en_US-kristin-medium  medium  60.6 MiB
+  en_US-kusal-medium  medium  60.3 MiB
+  en_US-l2arctic-medium  medium  73.2 MiB  (24 speakers, speaker 0 used)
+  en_US-lessac-high  high  108.6 MiB
+  en_US-lessac-low  low  60.3 MiB
+  en_US-lessac-medium  medium  60.3 MiB  [installed]
+  en_US-libritts-high  high  130.4 MiB  (904 speakers, speaker 0 used)
+  en_US-libritts_r-medium  medium  75.0 MiB  (904 speakers, speaker 0 used)
+  en_US-ljspeech-high  high  108.9 MiB
+  en_US-ljspeech-medium  medium  60.6 MiB
+  en_US-mike-medium  medium  60.3 MiB
+  en_US-norman-medium  medium  60.6 MiB
+  en_US-reza_ibrahim-medium  medium  60.3 MiB
+  en_US-ryan-high  high  115.2 MiB
+  en_US-ryan-low  low  60.2 MiB
+  en_US-ryan-medium  medium  60.3 MiB
+  en_US-sam-medium  medium  60.3 MiB
+
+exit=0
+rc=0
+# exit: 0
+fake-key grep count: 0
