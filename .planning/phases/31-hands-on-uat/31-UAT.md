@@ -17,10 +17,10 @@ result_totals:
   pass: 16
   fail: 0
   blocked: 1
-  handed-off: 6
-  deferred: 0
+  handed-off: 17
+  deferred: 3
   n/a: 0
-  pending: 14
+  pending: 0
 ---
 
 # Phase 31: Hands-On UAT Report
@@ -44,7 +44,7 @@ Derived: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 | 26 | 2 | 3 | 3 | 0 |
 | Total | 11 | 20 | 37 | 17 |
 
-Results: pass 16, fail 0, blocked 1, handed-off 6, deferred 0, n/a 0, pending 14
+Results: pass 16, fail 0, blocked 1, handed-off 17, deferred 3, n/a 0, pending 0
 
 ## 2. Results
 
@@ -65,29 +65,29 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 21-1 | F21-4 | 21-VERIFICATION.md | a | pass | 2026-12-17 | evidence/21-1-help.log | 82e9f18 | All 10 flags found (original 7 + --allow-insecure-comfy, --gpu, --no-faces); expectation updated: original 7 flags are a subset |
 | 21-2 | extra | 21-VERIFICATION.md | a | pass | 2026-12-17 | evidence/21-2-test-broll.log | 82e9f18 | python tests/test_broll.py -v: Ran 12, OK, 1 skipped (live render, HONEYCLIP_E2E_LIVE); original expectation was 3 OK + 1 skipped, count differs but no failures |
 | 21-3 | F21-2 | 21-VERIFICATION.md | a | blocked | 2026-12-17 | evidence/21-3-render.log | 82e9f18 | DEC-3 install done, but honeyclip finds no B-roll insertion point in any available clip: testsrc/face clips have no speech, and Piper speech with 2-6 s gaps gives [BLANK_AUDIO] segments or collapsed timestamps (see F-03). ComfyUI never started. Client accepts "images" outputs by static read. Needs a real talking clip with natural pauses: hand off to user |
-| 21-4 | F21-3 | 21-VERIFICATION.md | d | pending | 2026-12-17 | evidence/21-4-cost-gate.log | 82e9f18 | free cost-gate check: not reached, run ended "No B-roll insertion points detected" (no speech clip yields insertions, see F-03), no network call, fake key grep 0; non-TTY path refuses without prompting (static read of veo.nim). Class d paid run stays for plan 08 |
+| 21-4 | F21-3 | 21-VERIFICATION.md | d | deferred | 2026-12-17 | evidence/21-4-cost-gate.log; user-package/handoff-live.cmd | 82e9f18 | free cost-gate check: not reached, run ended "No B-roll insertion points detected" (no speech clip yields insertions, see F-03), no network call, fake key grep 0; non-TTY path refuses without prompting (static read of veo.nim). paid Veo run deferred: DEC-2 not run (no spend); deferred: DEC-2 not run (no spend) |
 | 22-1 | F22-1 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/22-1-local-dfn.log | 82e9f18 | re-run on dfn-venv (DEC-4c): speech-to-noise gap input 23.0 -> local 40.5 dB (FFmpeg-only 29.1), -16.0 LUFS, mono and duration kept; measured not listened; earlier pass 2026-10-28 |
-| 22-2 | F22-2 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | d | pending | - | - | - | ElevenLabs Voice Isolator and cost prompt; pair with 23-3 |
+| 22-2 | F22-2 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | d | deferred | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | ElevenLabs Voice Isolator and cost prompt; pair with 23-3; deferred: DEC-2 not run (no spend) |
 | 22-3 | F22-3 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | b | handed-off | 2026-12-17 | evidence/22-3-enhance-precheck.log | 82e9f18 | ENHANCE-PRECHECK PASS: gap 23.0 -> 29.1 (ffmpeg) / 40.5 dB (neural), -16.1 / -16.0 LUFS; measured not listened; user listens, and tests a recording over 1 h; -30 dB threshold is known |
 | 23-1 | F23-1 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | handed-off | 2026-12-17 | evidence/23-1-piper-precheck.log | 82e9f18 | VOICE-PRECHECK PASS: voice reused from 24-12 (md5 matches, no second download), WAV 24 kHz mono 38.6 s; user listens |
 | 23-2 | F23-2 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | handed-off | 2026-12-17 | evidence/23-2-ducking-precheck.log | 82e9f18 | VOICE-PRECHECK PASS: 440 Hz bed dips about 11 dB under narration and recovers between cues; F-10: audio ends at 7.9 s, video at 10 s; user listens |
-| 23-3 | F23-3 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | d | pending | - | - | - | ElevenLabs live TTS; wait at cost prompt before y (WR-01); one-sentence script |
-| 24-1 | F24-1 | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | YouTube login with own client id/secret; test channel |
-| 24-2 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | 2026-12-17 | evidence/24-2-dry-run.log | 82e9f18 | dry run PASS 2026-12-17, evidence/24-2-dry-run.log (title, description, tags a/b, privacy private; 0 requests to loopback mocks); real private upload handed off |
-| 24-3 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Scheduled publish --at and time zone; throwaway channel; delete |
-| 24-4 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | TikTok login (ASSUMED endpoints); record exact errors |
-| 24-5 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | TikTok Direct Post and link format (ASSUMED); unaudited app is self-only |
-| 24-6 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | TikTok unknown-status message; optional, hard to force |
-| 24-7 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Instagram login and /me/accounts (ASSUMED); Business/Creator plus Page |
-| 24-8 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Instagram publish rules and permalink; no private Reels via API, it publishes |
+| 23-3 | F23-3 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | d | deferred | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | ElevenLabs live TTS; wait at cost prompt before y (WR-01); one-sentence script; deferred: DEC-2 not run (no spend) |
+| 24-1 | F24-1 | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | YouTube login with own client id/secret; test channel |
+| 24-2 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | evidence/24-2-dry-run.log; user-package/handoff-live.cmd | 82e9f18 | dry run PASS 2026-12-17, evidence/24-2-dry-run.log (title, description, tags a/b, privacy private; 0 requests to loopback mocks); real private upload handed off |
+| 24-3 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | Scheduled publish --at and time zone; throwaway channel; delete |
+| 24-4 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | TikTok login (ASSUMED endpoints); record exact errors |
+| 24-5 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | TikTok Direct Post and link format (ASSUMED); unaudited app is self-only |
+| 24-6 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | TikTok unknown-status message; optional, hard to force |
+| 24-7 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | Instagram login and /me/accounts (ASSUMED); Business/Creator plus Page |
+| 24-8 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | Instagram publish rules and permalink; no private Reels via API, it publishes |
 | 24-9 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-9-queue.log | 82e9f18 | real exe vs loopback mocks: at (queued, 0 requests), list, past time rejected (exit 2, "scheduled time ... is in the past"), cancel, run-early ("no posts are due"), run-due (1 upload, "posting late ... late by 1m", posted), run-again (no 2nd upload); unittest test_e2e_queue 8/8 OK. Used the TikTok mock because --at queueing is for platforms without native scheduling (YouTube --at needs --privacy public and schedules via publishAt at YouTube). Live confirmation optional |
 | 24-10 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-10-scheduler.log | 82e9f18 | DEC-6 yes: task honeyclip-uat31-queue (current user, every 5 min, loopback mocks) ran queue run at 19:47: "posting late, it was due 19:44 (late by 3m)", 1 upload (mock saw tiktok_inits=1); 19:52 run: "no posts are due"; task deleted, schtasks /Query now fails. Attempt 1 failed on a harness bug (relative paths in env.cmd), task deleted and rerun |
 | 24-11 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-11-clean-folder.log | 82e9f18 | clean folder (exe, 8 DLLs incl. pcre64, cacert.pem; PATH=System32;Windows): --version 29.5.0, post list ok, login reached consent URL (no TLS/DLL error; waited for callback until timeout); cacert.pem renamed: post --to youtube gives "CA certificate bundle not found: put cacert.pem beside honeyclip.exe (nimble make copies one); see README ..." and post list still works. Login alone makes no HTTPS call before the browser callback, so the hint was shown via a post to a closed loopback port. F-06 logged |
 | 24-12 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-12-https.log | 82e9f18 | clean folder, cacert.pem present: ElevenLabs --list-voices with fake key reached api.elevenlabs.io over HTTPS, "ElevenLabs returned HTTP 401" (no TLS/DLL error). Gemini: no key-only call exists (flash/veo only call generateContent after the 21-4 cost gate), covered by 21-4 hand-off. Piper voice: files already present from plan 03 (md5 2fc642b535197b6305c7c8f92dc8b24f, 1 copy), download not re-run |
 | 24-13 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a-WSL | pass | 2026-12-17 | evidence/24-13-posix-mode.log | 22ecbd7 | Linux (WSL Ubuntu-24.04, DEC-5, native ext4 build): isolated mock login wrote social-tokens.json with stat mode 600; test_e2e_login test_tokens_file_mode_0600 (skipped on Windows) ran and passed; tests/test_social.py 46 tests OK (4 skipped, all Windows-only packaging checks); build evidence/wsl-build.log (needed F-08, F-09 workarounds) |
-| 24-14 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Logout and revoke at Google; follows 24-1 |
-| 26-1 | F26-1 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | pending | - | - | - | CoreML on Apple Silicon, 5 steps; hand off |
-| 26-2 | F26-2 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | pending | - | - | - | Intel Mac notice, 3 steps; hand off |
+| 24-14 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | Logout and revoke at Google; follows 24-1 |
+| 26-1 | F26-1 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | handed-off | 2026-12-17 | user-package/handoff-mac.sh | 82e9f18 | CoreML on Apple Silicon, 5 steps; also the Mac VideoToolbox part of 20-4; handed off |
+| 26-2 | F26-2 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | handed-off | 2026-12-17 | user-package/handoff-mac.sh | 82e9f18 | Intel Mac notice, 3 steps; hand off |
 | 26-3 | F26-3 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | a-WSL | pass | 2026-12-17 | evidence/26-3-linux.log; evidence/26-3-windows-cuda.log; evidence/wsl-build.log | 22ecbd7 | Linux (WSL Ubuntu-24.04, DEC-5, CUDA 12.8.2, cuDNN 9.29, RTX 3090 Ti): steps 1-5 PASS: reframe --gpu cuda logged [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti) exit 0, BACKENDS: PASS, PEAKMEM: PASS, engage with ggml-base.en.bin exit 0, libfacedetection fallback on a copy without libonnxruntime*.so; but 2 CUDA 4K reframe runs crashed intermittently (FFmpeg exit 139, F-07, open), so PEAKMEM passed 6 of 7 runs; build needed F-08 and F-09 workarounds. Windows CUDA stand-in 2026-12-17, recorded separately: steps 2-5 all PASS on RTX 3090 Ti (reframe --gpu cuda, BACKENDS: PASS, PEAKMEM: PASS, engage, libfacedetection fallback on an exe copy without ORT), evidence/26-3-windows-cuda.log; step 2 first failed Error 127 in the stale agent shell (Pieces OS CUDA 12.4 ahead on PATH, CUDA_PATH not inherited), environment gap F-04 |
 
 ## 3. User results sheet (class b)
@@ -148,129 +148,131 @@ Notes: ____
 
 ## 4. Hand-off sheet (class c and d, and a-WSL if handed off)
 
+Prepared 2026-12-17. Claude never posts live and never runs paid APIs; everything below is for you. Live commands live in `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd` (Windows, run from the repo root, one item at a time: `handoff-live.cmd 24-2`). Mac commands live in `.planning/phases/31-hands-on-uat/user-package/handoff-mac.sh`. Keys come only from env vars you set (`HONEYCLIP_YOUTUBE_CLIENT_ID/_SECRET`, `HONEYCLIP_TIKTOK_CLIENT_KEY/_SECRET`, `HONEYCLIP_INSTAGRAM_APP_ID/_SECRET`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`). The live script points `APPDATA` and `HONEYCLIP_POST_DIR` at `build\uat31\live-appdata` and `build\uat31\live-post`, so your real honeyclip tokens and queue are not touched. Set `UAT_CLIP` to a vertical (9:16) clip under 30 s. Record each result on its `Result:` line or reply `ID: pass|fail, notes`.
+
 ### 26-1
 
-Command: TBD by 31-09
-Cleanup:
+Command: on an Apple Silicon Mac, `bash .planning/phases/31-hands-on-uat/user-package/handoff-mac.sh 26-1 clip.mp4` (clip with a visible face). It runs nimble fetchort, makeml, make; `honeyclip reframe clip.mp4 --gpu coreml --strategy largest-face` (expect `[gpu] backend: coreml (Apple Neural Engine/GPU)`, exit 0); the same with `--gpu cpu` then `A=cpu B=coreml bash tests/ml/compare_backends.sh` (expect `BACKENDS: PASS`); compares timings (CoreML not slower than CPU, or record the CPU fallback inside CoreML); `--gpu auto` (expect coreml). It also does the Mac part of 20-4: `honeyclip preview clip.mp4`, then `ffprobe`/`strings` on the proxy (expect the proxy encoded with `h264_videotoolbox`; the Windows run used libx264).
+Cleanup: none beyond the script's own temp dir, which it deletes on exit.
 Result: ____
 Notes: ____
 
 ### 26-2
 
-Command: TBD by 31-09
-Cleanup:
+Command: on an Intel Mac, `bash .planning/phases/31-hands-on-uat/user-package/handoff-mac.sh 26-2 clip.mp4`. It runs `nimble fetchort` (expect the 'ONNX Runtime has no official build for this platform ... libfacedetection CPU fallback' notice, no failure), `nimble makeml`, `nimble make`, `honeyclip reframe clip.mp4 --strategy largest-face` (expect `[gpu] backend: none (ONNX Runtime unavailable: ...)` and the libfacedetection notice, faces found), then `honeyclip reframe clip.mp4 --gpu coreml` (expect non-zero exit with '--gpu coreml requested but CoreML is unavailable: CoreML is only available on macOS (Apple Silicon)').
+Cleanup: none beyond the script's own temp dir, which it deletes on exit.
 Result: ____
 Notes: ____
 
 ### 21-4
 
-Command: TBD by 31-09
-Spend cap:
-Cleanup:
-Result: ____
-Notes: ____
+Command: not handed off for a paid run. DEC-2: not run. If you later set a cap, the script is `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 21-4` and needs `UAT_ALLOW_PAID=1` and `UAT_CAP_USD`; underlying command: `honeyclip broll clip4s.mp4 --backend veo --render -o build\uat31\veo\out.mp4` on a 4 s speech clip; after the run `findstr /s /c:"%GEMINI_API_KEY%" build\uat31\veo\*` must find nothing.
+Spend cap: not run (DEC-2): ElevenLabs and Veo both "not run", no spend. If you choose a cap later: set a provider-side hard limit first, use the minimal input, answer the cost prompt only if the estimate is under the cap, and never use `--yes`.
+Cleanup: delete `build\uat31\paid` and `build\uat31\veo`; unset the key env var.
+Result: deferred: DEC-2 not run
+Notes: The free cost-gate part already ran (31-04): the cost gate was unreachable because no clip yields B-roll insertion points; fake key grep found 0 hits; non-TTY path refuses without prompting (static read). Only the paid Veo call is deferred.
 
 ### 22-2
 
-Command: TBD by 31-09
-Spend cap:
-Cleanup:
-Result: ____
-Notes: ____
+Command: not handed off for a paid run. DEC-2: not run. If you later set a cap, the script is `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 22-2` and needs `UAT_ALLOW_PAID=1` and `UAT_CAP_USD`; underlying command: `honeyclip enhance clip10s.mp4 --backend=elevenlabs -o build\uat31\paid\22-2.mp4` on a clip under 10 s; answer the cost prompt only if under the cap.
+Spend cap: not run (DEC-2): ElevenLabs and Veo both "not run", no spend. If you choose a cap later: set a provider-side hard limit first, use the minimal input, answer the cost prompt only if the estimate is under the cap, and never use `--yes`.
+Cleanup: delete `build\uat31\paid` and `build\uat31\veo`; unset the key env var.
+Result: deferred: DEC-2 not run
+Notes: deferred by DEC-2; the free local and ffmpeg backends ran in 22-1 and 22-3.
 
 ### 23-3
 
-Command: TBD by 31-09
-Spend cap:
-Cleanup:
-Result: ____
-Notes: ____
+Command: not handed off for a paid run. DEC-2: not run. If you later set a cap, the script is `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 23-3` and needs `UAT_ALLOW_PAID=1` and `UAT_CAP_USD`; underlying command: `honeyclip voiceover build\uat31\paid\23-3.txt --backend=elevenlabs -o build\uat31\paid\23-3.wav` with a one-sentence script; wait at least 60 s at the cost prompt before answering y (WR-01 keep-alive).
+Spend cap: not run (DEC-2): ElevenLabs and Veo both "not run", no spend. If you choose a cap later: set a provider-side hard limit first, use the minimal input, answer the cost prompt only if the estimate is under the cap, and never use `--yes`.
+Cleanup: delete `build\uat31\paid` and `build\uat31\veo`; unset the key env var.
+Result: deferred: DEC-2 not run
+Notes: deferred by DEC-2; the local Piper path ran in 23-1 and 23-2.
 
 ### 24-1
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-1` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post login youtube`, then `honeyclip post accounts`. Expect: logged in, account listed as default, no token text.
+Account: YouTube test channel / private (DEC-1). Config dir is the throwaway `build\uat31\live-appdata`; real tokens untouched.
+Cleanup: delete the test video in YouTube Studio; `honeyclip post queue cancel ID` for any queued post; at the end run item 24-14 and `handoff-live.cmd cleanup` (removes `build\uat31\live-appdata` and `live-post`).
 Result: ____
 Notes: ____
 
 ### 24-2
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-2` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post clip.mp4 --to youtube --title "UAT ${DATE}" --description "uat" --tags a,b --dry-run`, then without `--dry-run`, answer y. Expect: a youtube.com link; in Studio the video is Private with the same title, description and tags.
+Account: YouTube test channel / private (DEC-1). Config dir is the throwaway `build\uat31\live-appdata`; real tokens untouched.
+Cleanup: delete the test video in YouTube Studio; `honeyclip post queue cancel ID` for any queued post; at the end run item 24-14 and `handoff-live.cmd cleanup` (removes `build\uat31\live-appdata` and `live-post`).
 Result: ____
-Notes: ____
+Notes: Dry run already PASSED 2026-12-17 (evidence/24-2-dry-run.log: title, description, tags a/b, privacy private; 0 requests to loopback mocks). Real private upload is the hand-off.
 
 ### 24-3
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-3` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post clip2.mp4 --to youtube --privacy public --at "<10 min from now, local time>" --dry-run`, then the same without `--dry-run`. Expect: uploaded Private with the scheduled time in Studio equal to what you typed; it flips to Public at that time.
+Account: YouTube test channel / private (DEC-1). Config dir is the throwaway `build\uat31\live-appdata`; real tokens untouched. This item goes Public at the scheduled time: use the throwaway channel.
+Cleanup: delete the video in Studio right after it flips Public (or before, to cancel); then as 24-2.
 Result: ____
 Notes: ____
 
 ### 24-4
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-4` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post login tiktok` (add `--paste` if the loopback redirect is rejected by your app settings). Expect: login succeeds; if an endpoint, scope or redirect rule is wrong, write down the exact error text (endpoints are ASSUMED).
+Account: TikTok unaudited app, self-only (DEC-1); posts are visible only to you. Throwaway config dir.
+Cleanup: `honeyclip post logout tiktok` (24-14).
 Result: ____
 Notes: ____
 
 ### 24-5
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-5` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post clip.mp4 --to tiktok --title "uat" --dry-run`, then without `--dry-run`. Expect: accepted, video appears in the TikTok app as self-only and honeyclip says so. Open the printed link: does `https://www.tiktok.com/video/<id>` resolve? Note the format that does (ASSUMED in tiktok.nim).
+Account: TikTok unaudited app, self-only (DEC-1); posts are visible only to you. Throwaway config dir.
+Cleanup: delete the TikTok post in the app.
 Result: ____
 Notes: ____
 
 ### 24-6
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-6` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post clip.mp4 --to tiktok --title "uat6" --dry-run`, then post while briefly offline after the upload finishes (optional, hard to force; otherwise note what a normal run prints). Expect: "upload accepted; status unknown ... check the TikTok app before posting again", not a failure.
+Account: TikTok unaudited app, self-only (DEC-1); posts are visible only to you. Throwaway config dir.
+Cleanup: delete the TikTok post in the app.
 Result: ____
 Notes: ____
 
 ### 24-7
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-7` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post login instagram`, then `honeyclip post accounts`. Expect: login succeeds and the Instagram business account (linked to a Facebook Page) is found; note any missing-field error (/me/accounts is ASSUMED).
+Account: Instagram throwaway Business account (DEC-1). Throwaway config dir.
+Cleanup: `honeyclip post logout instagram` (24-14).
 Result: ____
 Notes: ____
 
 ### 24-8
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-8` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post clip.mp4 --to instagram` (expect it skipped: Instagram has no private Reels), then `honeyclip post clip.mp4 --to instagram --privacy public --dry-run` and `--privacy public --yes`. Expect: Reel published, a permalink that opens it, no `content_publishing_limit` field error.
+Account: Instagram throwaway Business account (DEC-1). Throwaway config dir. WARNING: the API cannot post a private Reel, so this Reel is PUBLIC on the throwaway account.
+Cleanup: delete the Reel in the Instagram app IMMEDIATELY after checking the permalink.
 Result: ____
 Notes: ____
 
 ### 24-14
 
-Command: TBD by 31-09
-Account:
-Cleanup:
+Command: from the repo root, set the env vars named in the script, then `.planning\phases\31-hands-on-uat\user-package\handoff-live.cmd 24-14` (checks keys, runs `--dry-run` first, waits for a key). Underlying: `honeyclip post logout youtube` (and `tiktok`, `instagram`), `honeyclip post accounts`. Expect: accounts removed, token revoked, no `.bak` or leftover token file under `build\uat31\live-appdata`.
+Account: YouTube test channel / private, TikTok unaudited app self-only, Instagram throwaway Business account (DEC-1: all three).
+Cleanup: revoke the app at https://myaccount.google.com/permissions and confirm it is gone; `handoff-live.cmd cleanup` deletes `build\uat31\live-appdata` and `build\uat31\live-post`; unset the key env vars.
 Result: ____
 Notes: ____
 
-### 24-13 (only if DEC-5 hand off)
+### 24-13 (not handed off, ran in 31-07)
 
-Command: TBD by 31-09
-Cleanup:
-Result: ____
-Notes: ____
+Command: not handed off (DEC-5: new distro Ubuntu-24.04). Ran in 31-07, see row 24-13 and evidence/24-13-posix-mode.log.
+Cleanup: none.
+Result: pass (31-07)
+Notes: Linux POSIX token mode 600 and tests/test_social.py passed.
 
-### 26-3 Linux (only if DEC-5 hand off)
+### 26-3 Linux (not handed off, ran in 31-07)
 
-Command: TBD by 31-09
-Cleanup:
-Result: ____
-Notes: ____
+Command: not handed off (DEC-5: new distro Ubuntu-24.04). Ran in 31-07, see row 26-3 and evidence/26-3-linux.log.
+Cleanup: none.
+Result: pass (31-07)
+Notes: steps 1-5 passed on WSL Ubuntu-24.04 with CUDA; intermittent CUDA 4K FFmpeg crash is finding F-07.
 
 ## 5. Findings
 
