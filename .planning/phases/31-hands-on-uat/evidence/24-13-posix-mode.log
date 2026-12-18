@@ -1,0 +1,73 @@
+# item: 24-13
+# date: 2026-12-17
+# build: 22ecbd79
+# host: WSL Ubuntu-24.04
+# command: python3 -m unittest social_e2e.test_e2e_login -v (PYTHONPATH=tests); python3 ~/posix_mode.py . ; python3 tests/test_social.py
+## uname: Linux 6.18.58.1-microsoft-standard-WSL2; python Python 3.12.3
+## 1. login unittests incl. test_tokens_file_mode_0600 (POSIX-only, skipped on Windows)
+ok
+test_login_loopback_saves_token_and_rejects_wrong_state (social_e2e.test_e2e_login.LoginTests.test_login_loopback_saves_token_and_rejects_wrong_state) ... ok
+ok
+test_tokens_file_mode_0600 (social_e2e.test_e2e_login.LoginTests.test_tokens_file_mode_0600) ... ok
+----------------------------------------------------------------------
+Ran 4 tests in 10.115s
+OK
+# exit: 0
+## 2. isolated XDG_CONFIG_HOME mock login, stat of social-tokens.json
+600 /home/uat/honeyclip/build/uat31/posix-mode/xdg/honeyclip/social-tokens.json
+callback status 200
+login exit 0
+token file: /home/uat/honeyclip/build/uat31/posix-mode/xdg/honeyclip/social-tokens.json exists True
+MODE_OCT 0o600
+# exit: 0
+## 3. tests/test_social.py (full social e2e suite)
+test_00_batch_without_post_succeeds (social_e2e.test_e2e_batch.BatchPostTests.test_00_batch_without_post_succeeds) ... ok
+test_bad_post_platform_refused_before_processing (social_e2e.test_e2e_batch.BatchPostTests.test_bad_post_platform_refused_before_processing) ... ok
+test_post_dry_run (social_e2e.test_e2e_batch.BatchPostTests.test_post_dry_run) ... ok
+test_post_failure_keeps_failure_summary (social_e2e.test_e2e_batch.BatchPostTests.test_post_failure_keeps_failure_summary) ... ok
+test_post_partial_failure_posts_successes (social_e2e.test_e2e_batch.BatchPostTests.test_post_partial_failure_posts_successes) ... ok
+test_post_requires_yes_when_not_a_tty (social_e2e.test_e2e_batch.BatchPostTests.test_post_requires_yes_when_not_a_tty) ... ok
+test_post_with_yes_uploads_with_template_metadata (social_e2e.test_e2e_batch.BatchPostTests.test_post_with_yes_uploads_with_template_metadata) ... ok
+test_resume_post_never_reposts (social_e2e.test_e2e_batch.BatchPostTests.test_resume_post_never_reposts) ... ok
+test_default_privacy_skips_instagram (social_e2e.test_e2e_instagram.InstagramE2ETests.test_default_privacy_skips_instagram) ... ok
+test_processing_error_fails_with_status (social_e2e.test_e2e_instagram.InstagramE2ETests.test_processing_error_fails_with_status) ... ok
+test_publishes_reel (social_e2e.test_e2e_instagram.InstagramE2ETests.test_publishes_reel) ... ok
+test_quota_reached_creates_no_container (social_e2e.test_e2e_instagram.InstagramE2ETests.test_quota_reached_creates_no_container) ... ok
+test_accounts_and_logout_revokes (social_e2e.test_e2e_login.LoginTests.test_accounts_and_logout_revokes) ... ok
+test_login_loopback_saves_token_and_rejects_wrong_state (social_e2e.test_e2e_login.LoginTests.test_login_loopback_saves_token_and_rejects_wrong_state) ... ok
+test_login_paste_with_named_account (social_e2e.test_e2e_login.LoginTests.test_login_paste_with_named_account) ... ok
+test_tokens_file_mode_0600 (social_e2e.test_e2e_login.LoginTests.test_tokens_file_mode_0600) ... ok
+test_dry_run_instagram_skip_names_privacy_public (social_e2e.test_e2e_post_flow.PostFlowTests.test_dry_run_instagram_skip_names_privacy_public) ... ok
+test_dry_run_makes_no_requests_and_writes_nothing (social_e2e.test_e2e_post_flow.PostFlowTests.test_dry_run_makes_no_requests_and_writes_nothing) ... ok
+test_instagram_limit_skip_shows_reason_and_hint (social_e2e.test_e2e_post_flow.PostFlowTests.test_instagram_limit_skip_shows_reason_and_hint) ... ok
+test_missing_clip_is_one_error_line (social_e2e.test_e2e_post_flow.PostFlowTests.test_missing_clip_is_one_error_line) ... ok
+test_non_tty_without_yes_refuses (social_e2e.test_e2e_post_flow.PostFlowTests.test_non_tty_without_yes_refuses) ... ok
+test_repeat_post_skipped_unless_force_and_list_shows_link (social_e2e.test_e2e_post_flow.PostFlowTests.test_repeat_post_skipped_unless_force_and_list_shows_link) ... ok
+test_usage_errors_exit_2 (social_e2e.test_e2e_post_flow.PostFlowTests.test_usage_errors_exit_2) ... ok
+test_a_at_queues_without_network (social_e2e.test_e2e_queue.QueueE2ETests.test_a_at_queues_without_network) ... ok
+test_b_queue_run_nothing_due (social_e2e.test_e2e_queue.QueueE2ETests.test_b_queue_run_nothing_due) ... ok
+test_c_due_entry_posts_late (social_e2e.test_e2e_queue.QueueE2ETests.test_c_due_entry_posts_late) ... ok
+test_d_cancel (social_e2e.test_e2e_queue.QueueE2ETests.test_d_cancel) ... ok
+test_e_changed_clip_is_never_uploaded (social_e2e.test_e2e_queue.QueueE2ETests.test_e_changed_clip_is_never_uploaded) ... ok
+test_f_lock_blocks_second_run (social_e2e.test_e2e_queue.QueueE2ETests.test_f_lock_blocks_second_run) ... ok
+test_g_lock_of_crashed_run_is_broken (social_e2e.test_e2e_queue.QueueE2ETests.test_g_lock_of_crashed_run_is_broken) ... ok
+test_h_second_at_for_same_clip_is_not_queued_twice (social_e2e.test_e2e_queue.QueueE2ETests.test_h_second_at_for_same_clip_is_not_queued_twice) ... ok
+test_binary_names_only_openssl3 (social_e2e.test_e2e_runtime.StrippedPathTests.test_binary_names_only_openssl3) ... skipped 'Windows packaging check'
+test_local_verbs_need_no_tls (social_e2e.test_e2e_runtime.StrippedPathTests.test_local_verbs_need_no_tls) ... skipped 'Windows packaging check'
+test_local_verbs_run_with_bundled_files (social_e2e.test_e2e_runtime.StrippedPathTests.test_local_verbs_run_with_bundled_files) ... skipped 'Windows packaging check'
+test_missing_ca_bundle_gives_a_hint (social_e2e.test_e2e_runtime.StrippedPathTests.test_missing_ca_bundle_gives_a_hint) ... skipped 'Windows packaging check'
+test_daily_limit_error_in_200_body (social_e2e.test_e2e_tiktok.TiktokE2ETests.test_daily_limit_error_in_200_body) ... ok
+test_one_platform_failing_does_not_stop_the_other (social_e2e.test_e2e_tiktok.TiktokE2ETests.test_one_platform_failing_does_not_stop_the_other) ... ok
+test_post_runs_full_flow (social_e2e.test_e2e_tiktok.TiktokE2ETests.test_post_runs_full_flow) ... ok
+test_public_on_unaudited_app_is_forced_private (social_e2e.test_e2e_tiktok.TiktokE2ETests.test_public_on_unaudited_app_is_forced_private) ... ok
+test_chunks_are_aligned_and_308_resumes (social_e2e.test_e2e_youtube.YoutubeTests.test_chunks_are_aligned_and_308_resumes) ... ok
+test_forced_private_notice (social_e2e.test_e2e_youtube.YoutubeTests.test_forced_private_notice) ... ok
+test_retry_resumes_through_status_query (social_e2e.test_e2e_youtube.YoutubeTests.test_retry_resumes_through_status_query) ... ok
+test_scheduled_public_sends_private_with_publish_at_utc (social_e2e.test_e2e_youtube.YoutubeTests.test_scheduled_public_sends_private_with_publish_at_utc) ... ok
+test_scheduled_without_public_is_skipped_with_zero_requests (social_e2e.test_e2e_youtube.YoutubeTests.test_scheduled_without_public_is_skipped_with_zero_requests) ... ok
+test_template_and_cli_precedence (social_e2e.test_e2e_youtube.YoutubeTests.test_template_and_cli_precedence) ... ok
+test_upload_metadata_link_and_private_default (social_e2e.test_e2e_youtube.YoutubeTests.test_upload_metadata_link_and_private_default) ... ok
+----------------------------------------------------------------------
+Ran 46 tests in 31.553s
+OK (skipped=4)
+# exit: 0

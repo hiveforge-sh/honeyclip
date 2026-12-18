@@ -1,0 +1,71 @@
+# item: 26-3
+# date: 2026-12-17
+# build: 22ecbd79
+# host: WSL Ubuntu-24.04
+# command: 26-HUMAN-UAT section 3 steps 1-5 on Linux (see steps below)
+Linux NVIDIA run in WSL2 Ubuntu-24.04 (DEC-5). GPU passthrough via /usr/lib/wsl/lib, device NVIDIA GeForce RTX 3090 Ti. CUDA 12.8.2 toolkit, cuDNN 9.29.0.40. Test media copied from the Windows build/test-media (no image downloads); whisper model ggml-base.en.bin copied from the Windows cache.
+## Step 1: build
+see evidence/wsl-build.log; honeyclip 29.5.0; ORT 1.30.1 onnxruntime-linux-x64-gpu_cuda12-1.30.1.tgz
+-rwxr-xr-x 1 uat uat  55411408 Dec 17 20:21 honeyclip
+-rwxr-xr-x 1 uat uat 597284592 Dec 17 20:21 libonnxruntime_providers_cuda.so
+RESULT step 1: PASS (nimble fetchort, makeml, make built; nimble make needed one link workaround and Ubuntu needed libpcre3, see wsl-build.log)
+## Step 2
+$ ./honeyclip reframe build/uat31/26-3/clip.mp4 --gpu cuda --strategy largest-face -o build/uat31/26-3/out.mp4
+Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+Info: Face detection: queue bound 30 frames of 853x480 BGR (~35.1 MiB held at most)
+Info: Face detection: peak memory 1040.9 MiB (queue bound 30 frames, 35.1 MiB pool, max 9 in flight)
+Reframed video saved to: build/uat31/26-3/out.mp4
+  Fallback usage: 0.0%
+# exit: 0
+## Step 3
+$ A=cpu B=cuda bash tests/ml/compare_backends.sh
+== face720_10s: cpu vs cuda
+compare: frames=10 exact=7 within_tolerance=3 tolerated=0 mismatched=0
+timing: cpu 721.0 ms vs cuda 891.0 ms (speedup 0.81x)
+== face4k_20s: cpu vs cuda
+compare: frames=20 exact=12 within_tolerance=8 tolerated=0 mismatched=0
+timing: cpu 3241.0 ms vs cuda 3168.0 ms (speedup 1.02x)
+BACKENDS: PASS
+# exit: 0
+## Step 4
+$ HONEYCLIP=./honeyclip GPU=cuda bash tests/ml/peakmem_4k.sh
+running engage face4k_20s ...
+running engage face4k_60s ...
+running reframe face4k_20s ...
+running reframe face4k_60s ...
+| command | clip | peak MiB | queue bound | pool MiB | max in flight | seconds |
+|---|---|---|---|---|---|---|
+| engage | face4k_20s | 1194.5 | 30 | 35.1 | 4 | 3 |
+| engage | face4k_60s | 1201.1 | 30 | 35.1 | 3 | 9 |
+| reframe | face4k_20s | 1283.8 | 30 | 35.1 | 4 | 9 |
+| reframe | face4k_60s | 1200.9 | 30 | 35.1 | 3 | 25 |
+PEAKMEM: PASS
+# exit: 0
+## Step 5a
+$ ./honeyclip engage build/uat31/26-3/clip.mp4 $HOME/.cache/whisper/ggml-base.en.bin --gpu cuda -o build/uat31/26-3/engage.json
+[whisper @ 0x5d5e68e02340] Whisper filter initialized: model: /home/uat/.cache/whisper/ggml-base.en.bin lang: auto queue: 3000 ms
+Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+# exit: 0
+-rw-r--r-- 1 uat uat 930 Dec 17 20:42 build/uat31/26-3/engage.json
+## Step 5b in place (libonnxruntime*.so sit beside the binary)
+$ HONEYCLIP_ORT_DIR=/nonexistent ./honeyclip reframe build/uat31/26-3/clip.mp4 --strategy largest-face -o build/uat31/26-3/out5b.mp4
+Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+Reframed video saved to: build/uat31/26-3/out5b.mp4
+# exit: 0
+## Step 5b on a copy of the binary without libonnxruntime*.so
+$ HONEYCLIP_ORT_DIR=/nonexistent build/uat31/26-3/noort/honeyclip reframe build/uat31/26-3/clip.mp4 --strategy largest-face -o build/uat31/26-3/out5b2.mp4
+Info: [gpu] backend: libfacedetection (cpu; ONNX Runtime library not found (looked in: /nonexistent, /home/uat/honeyclip/build/uat31/26-3/noort))
+Info: ONNX face detector unavailable (ONNX Runtime library not found (looked in: /nonexistent, /home/uat/honeyclip/build/uat31/26-3/noort)); using libfacedetection (CPU)
+Info: Face detection: queue bound 30 frames of 853x480 BGR (~35.1 MiB held at most)
+Info: Face detection: peak memory 209.6 MiB (queue bound 30 frames, 35.1 MiB pool, max 4 in flight)
+Reframed video saved to: build/uat31/26-3/out5b2.mp4
+# exit: 0
+## Intermittent failure observed during step 4 (first run, before the clean runs above)
+Run 1 of peakmem_4k.sh (GPU=cuda) printed: reframe face4k_20s: [Parsed_crop_1] Undefined constant or missing '(' in ''; Error! FFmpeg failed with exit code 139; PEAKMEM: FAIL reframe face4k_20s rc=1 (no peak line?). Four consecutive re-runs passed, and the run above passed.
+Stress: reframe face4k_20s x20 per backend (fresh copy each):
+[cuda run 2] rc=1
+[Parsed_crop_1 @ 0x5664f7a53800] [Eval @ 0x7ffd6329d3d0] Undefined constant or missing '(' in ''
+Error! FFmpeg failed with exit code 139
+STRESS cuda: 20 runs, 1 failed
+STRESS cpu: 20 runs, 0 failed
+RESULT step 1: PASS, step 2: PASS, step 3: PASS (BACKENDS: PASS), step 4: PASS (PEAKMEM: PASS; 2 intermittent FFmpeg segfaults seen on CUDA reframe 4K (1 in the first peakmem run, 1 in a 20-run stress), 0 in 20 CPU runs: finding F-07), step 5a: PASS, step 5b: PASS on the copy without libonnxruntime*.so (in place the ORT libs beside the binary are used, same as Windows, F-05)

@@ -14,13 +14,13 @@ class_totals:
   c: 2
   d: 12
 result_totals:
-  pass: 14
+  pass: 16
   fail: 0
   blocked: 1
   handed-off: 0
   deferred: 0
   n/a: 0
-  pending: 22
+  pending: 20
 ---
 
 # Phase 31: Hands-On UAT Report
@@ -44,7 +44,7 @@ Derived: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 | 26 | 2 | 3 | 3 | 0 |
 | Total | 11 | 20 | 37 | 17 |
 
-Results: pass 14, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 22
+Results: pass 16, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 20
 
 ## 2. Results
 
@@ -84,11 +84,11 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 24-10 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-10-scheduler.log | 82e9f18 | DEC-6 yes: task honeyclip-uat31-queue (current user, every 5 min, loopback mocks) ran queue run at 19:47: "posting late, it was due 19:44 (late by 3m)", 1 upload (mock saw tiktok_inits=1); 19:52 run: "no posts are due"; task deleted, schtasks /Query now fails. Attempt 1 failed on a harness bug (relative paths in env.cmd), task deleted and rerun |
 | 24-11 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-11-clean-folder.log | 82e9f18 | clean folder (exe, 8 DLLs incl. pcre64, cacert.pem; PATH=System32;Windows): --version 29.5.0, post list ok, login reached consent URL (no TLS/DLL error; waited for callback until timeout); cacert.pem renamed: post --to youtube gives "CA certificate bundle not found: put cacert.pem beside honeyclip.exe (nimble make copies one); see README ..." and post list still works. Login alone makes no HTTPS call before the browser callback, so the hint was shown via a post to a closed loopback port. F-06 logged |
 | 24-12 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-12-https.log | 82e9f18 | clean folder, cacert.pem present: ElevenLabs --list-voices with fake key reached api.elevenlabs.io over HTTPS, "ElevenLabs returned HTTP 401" (no TLS/DLL error). Gemini: no key-only call exists (flash/veo only call generateContent after the 21-4 cost gate), covered by 21-4 hand-off. Piper voice: files already present from plan 03 (md5 2fc642b535197b6305c7c8f92dc8b24f, 1 copy), download not re-run |
-| 24-13 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a-WSL | pending | - | - | - | POSIX token mode 600 and test_social POSIX test; needs a Linux build on ext4 |
+| 24-13 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a-WSL | pass | 2026-12-17 | evidence/24-13-posix-mode.log | 22ecbd7 | Linux (WSL Ubuntu-24.04, DEC-5, native ext4 build): isolated mock login wrote social-tokens.json with stat mode 600; test_e2e_login test_tokens_file_mode_0600 (skipped on Windows) ran and passed; tests/test_social.py 46 tests OK (4 skipped, all Windows-only packaging checks); build evidence/wsl-build.log (needed F-08, F-09 workarounds) |
 | 24-14 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Logout and revoke at Google; follows 24-1 |
 | 26-1 | F26-1 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | pending | - | - | - | CoreML on Apple Silicon, 5 steps; hand off |
 | 26-2 | F26-2 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | pending | - | - | - | Intel Mac notice, 3 steps; hand off |
-| 26-3 | F26-3 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | a-WSL | pending | - | - | - | Windows CUDA stand-in 2026-12-17: steps 2-5 all PASS on RTX 3090 Ti (reframe --gpu cuda, BACKENDS: PASS, PEAKMEM: PASS, engage, libfacedetection fallback on an exe copy without ORT), evidence/26-3-windows-cuda.log; step 2 first failed Error 127 in the stale agent shell (Pieces OS CUDA 12.4 ahead on PATH, CUDA_PATH not inherited), environment gap F-04; Linux result: see plan 07; true Linux needs CUDA 12.8, cuDNN 9, a Linux build |
+| 26-3 | F26-3 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | a-WSL | pass | 2026-12-17 | evidence/26-3-linux.log; evidence/26-3-windows-cuda.log; evidence/wsl-build.log | 22ecbd7 | Linux (WSL Ubuntu-24.04, DEC-5, CUDA 12.8.2, cuDNN 9.29, RTX 3090 Ti): steps 1-5 PASS: reframe --gpu cuda logged [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti) exit 0, BACKENDS: PASS, PEAKMEM: PASS, engage with ggml-base.en.bin exit 0, libfacedetection fallback on a copy without libonnxruntime*.so; but 2 CUDA 4K reframe runs crashed intermittently (FFmpeg exit 139, F-07, open), so PEAKMEM passed 6 of 7 runs; build needed F-08 and F-09 workarounds. Windows CUDA stand-in 2026-12-17, recorded separately: steps 2-5 all PASS on RTX 3090 Ti (reframe --gpu cuda, BACKENDS: PASS, PEAKMEM: PASS, engage, libfacedetection fallback on an exe copy without ORT), evidence/26-3-windows-cuda.log; step 2 first failed Error 127 in the stale agent shell (Pieces OS CUDA 12.4 ahead on PATH, CUDA_PATH not inherited), environment gap F-04 |
 
 ## 3. User results sheet (class b)
 
@@ -266,6 +266,9 @@ Severity: blocker | cosmetic. Disposition: `fixed in 31-NN`, `deferred: <reason>
 
 | Finding | Item | Severity | Disposition | Notes |
 |---------|------|----------|-------------|-------|
+| F-09 | 24-13, 26-3 | cosmetic | deferred: environment gap, add libpcre3 to bootstrap.sh and README Linux notes with the next docs pass | `./honeyclip` on a fresh Ubuntu 24.04 prints `could not load: libpcre.so(.3\|.1\|)` until `apt install libpcre3`; bootstrap.sh's apt list does not include it. Installed in the Ubuntu-24.04 test distro to continue |
+| F-08 | 26-3 | blocker | open: gap closure | `nimble make` fails to link on Linux (Ubuntu 24.04, GCC 13.3, Nim 2.2.6): `undefined reference to svt_av1_enc_*` and `svt_metadata_*` from libavcodec.a(libsvtav1.o). `build/lib/libSvtAv1Enc.a` from `nimble makeff` holds LTO objects with no svt_* entries in its archive index, so ld never extracts them. Workaround used, no code changed: `gcc-ranlib build/lib/libSvtAv1Enc.a`, then `nimble make` succeeded. A fresh Linux build with SVT-AV1 (the default) therefore fails; fix in honeyclip.nimble's SVT-AV1 install step (run ranlib with the LTO plugin, or build without LTO). Evidence: evidence/wsl-build.log |
+| F-07 | 26-3 | blocker | open: gap closure | Intermittent crash of `honeyclip reframe --gpu cuda` on Linux (WSL2, RTX 3090 Ti, 4K clip face4k_20s): `[Parsed_crop_1] Undefined constant or missing '(' in ''` then `Error! FFmpeg failed with exit code 139` (segfault). Seen twice: once in the first `tests/ml/peakmem_4k.sh` run (reframe face4k_20s, PEAKMEM: FAIL) and once in a 20-run stress (1 of 20); 0 of 20 with `--gpu cpu`; six later full peakmem runs passed. The crop expression is empty, which points to a race around the crop/sendcmd data when the GPU backend is used. Windows CUDA was not stress-tested. Evidence: evidence/26-3-linux.log |
 | F-06 | 24-11 | cosmetic | deferred: error wording, fix with next polish pass | `honeyclip voiceover --list-voices --backend=elevenlabs` without cacert.pem prints a raw Nim exception ("net.nim(731) newContext / Error: unhandled exception: No SSL/TLS CA certificates found. [IOError]") instead of the friendly "CA certificate bundle not found" hint that `post` shows; social friendlyError is not applied to voiceover/broll HTTPS paths |
 | F-05 | 26-3 | cosmetic | deferred: doc wording, fix with next docs pass | 26-HUMAN-UAT step 5 `HONEYCLIP_ORT_DIR=/nonexistent honeyclip reframe` does not produce the libfacedetection notice on Windows, because onnxruntime.dll sits beside honeyclip.exe and getAppDir() is searched after the env dir. The fallback only shows on an exe copy without the ORT DLLs (verified, Windows CUDA stand-in). Windows CUDA also showed no speedup over CPU here (0.79x at 720p, 1.03x at 4K 20 s) |
 | F-04 | 26-3 | cosmetic | deferred: environment gap, no product change | `--gpu cuda` failed with Error 127 only in the agent shell: Pieces OS (CUDA 12.4 cudart/cublas, PATH entry 37) precedes CUDA 12.9 and CUDA_PATH was empty in that process, so honeyclip's own CUDA_PATH prepend could not act. With the Pieces entry removed, HONEYCLIP_CUDA_DIR set, CUDA_PATH set, or a fresh environment, CUDA works. Windows CUDA is supported and works; README already documents the Pieces OS case. Nothing to install |
