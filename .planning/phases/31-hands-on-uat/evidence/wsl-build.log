@@ -1,0 +1,48 @@
+# item: 24-13, 26-3 (Linux build)
+# date: 2026-12-17
+# build: 22ecbd79
+# host: WSL Ubuntu-24.04
+# command: wsl --install -d Ubuntu-24.04 --location %USERPROFILE%\wsl\Ubuntu-24.04 --no-launch; apt deps; choosenim; nimble makeff, fetchort, makeml, make (DEC-5: new distro Ubuntu-24.04)
+## Distro
+WSL 3.0.5.0, kernel 6.18.58.1-microsoft-standard-WSL2. `wsl -l -v` before: Ubuntu (default, Running), rancher-desktop (Running), docker-desktop-data, rancher-desktop-data, docker-desktop (Stopped).
+Installed with `wsl --install -d Ubuntu-24.04 --location %USERPROFILE%\wsl\Ubuntu-24.04 --no-launch` (--location supported). Disk: %USERPROFILE%\wsl\Ubuntu-24.04\ext4.vhdx (not under AppData), 25 GB after the build.
+`wsl -l -v` after: Ubuntu still default and Running; Ubuntu-24.04 Running (this run's session); others unchanged. The runner-only `Ubuntu` distro was never touched.
+Ubuntu 24.04.5 LTS; the GPU is visible in the distro (nvidia-smi -L: NVIDIA GeForce RTX 3090 Ti). Worked as root through `wsl -u root`; the build ran as a normal user `uat` (created with useradd, no password set).
+## Download sizes recorded before installing (apt-get --print-uris, sum of sizes)
+base build deps (cmake nasm pkg-config meson ninja-build curl build-essential git python3 xz-utils bzip2 ca-certificates ffmpeg, --no-install-recommends): 171 packages, 164.3 MB (Facts gave no number for apt: "size shown by apt")
+cuda-toolkit-12-8 + cudnn9-cuda-12 from NVIDIA's apt repo (repo added with cuda-keyring_1.1-1_all.deb from developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64): 88 packages, 4689.2 MB (Facts gave no number; no 2x estimate to compare with)
+libpcre3 (added later, see below): 248,274 bytes
+Distro image: Ubuntu-24.04 via wsl --install, about 1.4 GB vhdx after import.
+Nim: choosenim init.sh first installed Nim 2.4.4 (stable), then `choosenim 2.2.6` was used because honeyclip.nimble needs nim >= 2.2.2 and the project is built on 2.2.x.
+nimble also fetched honeyclip's nimble package dependencies (checksums, tinyre#77469f5, etc.) from their git sources; these are nimble requirements, not on the DEC-5 Facts list.
+## Versions
+HEAD: 22ecbd79 (git clone of the local repo, working tree clean; built on ext4 in /home/uat/honeyclip)
+Nim Compiler Version 2.2.6 [Linux: amd64]
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+nvcc: Cuda compilation tools, release 12.8, V12.8.93
+cuda-toolkit-12-8 12.8.2-1; cudnn9-cuda-12 9.29.0.40-1
+nvidia-smi -L: GPU 0: NVIDIA GeForce RTX 3090 Ti
+ffmpeg (system, for tools): 6.1.1-3ubuntu5
+ORT: 1.30.1 onnxruntime-linux-x64-gpu_cuda12-1.30.1.tgz (sha256 verified by nimble fetchort)
+./honeyclip --version: 29.5.0
+## Build steps (HONEYCLIP_ORT_CPU unset)
+nimble makeff: exit 0, 2026-12-18T03:00:45Z to 03:14:57Z (about 14 min, not 1-2 h)
+nimble fetchort: exit 0 (sha256 verified)
+nimble makeml: exit 0 (log has OpenCV "Possible fixes" hint lines and a numpy/PythonLibs CMake notice; build succeeded)
+nimble make (first attempt): FAILED, exit 1. Last lines of the log:
+/usr/bin/ld: ./build/lib/libavcodec.a(libsvtav1.o):(.text+0x313): undefined reference to `svt_metadata_array_free'
+/usr/bin/ld: ./build/lib/libavcodec.a(libsvtav1.o):(.text+0x3c9): undefined reference to `svt_add_metadata'
+/usr/bin/ld: ./build/lib/libavcodec.a(libsvtav1.o):(.text+0x422): undefined reference to `svt_av1_enc_get_packet'
+/usr/bin/ld: ./build/lib/libavcodec.a(libsvtav1.o):(.text+0x514): undefined reference to `svt_av1_enc_release_out_buffer'
+/usr/bin/ld: ./build/lib/libavcodec.a(libsvtav1.o):(.text+0x52b): undefined reference to `svt_av1_enc_send_picture'
+(and the other svt_av1_enc_* / svt_metadata_* symbols)
+collect2: error: ld returned 1 exit status
+Error: unhandled exception: FAILED: nim c -d:danger --panics:on -d:ssl -d:enable_vpx -d:enable_svtav1 -d:enable_hevc -d:enable_whisper -d:enable_ml -d:enable_ort --passC:-flto --passL:-flto --out:honeyclip src/main.nim
+Diagnosis: build/lib/libSvtAv1Enc.a (built by `nimble makeff`) holds LTO objects and its archive symbol index had no svt_* entries (`nm -s` found 0 for svt_av1_enc_init, `nm` of the members found them), so ld never pulled the member in. Product build bug on Linux GCC 13.3 (Ubuntu 24.04), F-08.
+Workaround, one retry (no product code changed): `gcc-ranlib build/lib/libSvtAv1Enc.a` rebuilt the index (2 entries for svt_av1_enc_init afterwards); the original is kept at /home/uat/libSvtAv1Enc.a.orig in the distro.
+nimble make (retry): exit 0. "143979 lines; 45.213s; 424.418MiB peakmem ... [SuccessX]"; copied ONNX Runtime libraries, LiberationSans-Bold.ttf and ffmpeg-hc next to honeyclip.
+First run of ./honeyclip: `could not load: libpcre.so(.3|.1|)`. Environment gap: Ubuntu 24.04 has no libpcre3 by default, and bootstrap.sh does not install it (F-09). Fixed with `apt-get install libpcre3` (248 KB, Ubuntu archive; not on the DEC-5 list, a runtime need, noted for the user).
+./honeyclip --version: 29.5.0 (exit 0)
+## Result
+Linux build: PASS (after the two fixes above). Results of 24-13 and 26-3 are in evidence/24-13-posix-mode.log and evidence/26-3-linux.log.
+Packages and files left in the distro for the user (nothing was removed): apt packages above, CUDA 12.8.2 toolkit under /usr/local/cuda-12.8, ~/honeyclip (4.4 GB), ~/.choosenim (598 MB). Remove the whole thing with `wsl --unregister Ubuntu-24.04` (this deletes the vhdx).
