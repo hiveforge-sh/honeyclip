@@ -143,7 +143,18 @@ Choice: (2026-12-17) yes. Plan 06 may create the current-user task `honeyclip-ua
 
 ## Installed
 
-Status: awaiting the blocking legitimacy checkpoint of plan 31-03 (Task 1). Nothing has been downloaded or installed. The registry research below was read-only (PyPI JSON, GitHub API, Hugging Face API), measured 2026-12-17.
+Legitimacy confirmed by user 2026-12-17: A, B, C, D, E, F (as listed)
+
+Status: installed 2026-12-17 (plan 31-03 Task 2). Everything below the research heading was read-only research done before the checkpoint.
+
+### Installed tools (2026-12-17)
+
+- A. piper-tts 1.9.2 (+ onnxruntime 1.32.0, numpy 2.5.5, pathvalidate 3.3.1, protobuf 7.37.0, flatbuffers 26.12.11, packaging 26.4), Python 3.14 venv at `%USERPROFILE%\honeyclip-uat31\piper-venv`. Invoke: `HONEYCLIP_PIPER=%USERPROFILE%\honeyclip-uat31\piper-venv\Scripts\piper.exe`. Smoke: `piper.exe --help` exit 0. Disk 176 MB. Status: installed.
+- B. Voice en_US-lessac-medium at `build/uat31/voices/en_US-lessac-medium.onnx` (63,201,294 bytes, md5 2fc642b535197b6305c7c8f92dc8b24f, matches) and `.onnx.json` (4,885 bytes, md5 c1f2b7bddefe113f3255ff9ef234cfd3, matches). Folder is git-ignored. Smoke: `echo hello | piper.exe -m <onnx> -f out.wav` exit 0, 51,756-byte wav. Disk 61 MB. Status: installed.
+- C. deepfilternet 0.5.6 + deepfilterlib 0.5.6 + torch 2.2.2 + torchaudio 2.2.2 (PyPI wheels) + soundfile 0.12.1 + numpy 1.26.4 + packaging 23.2, Python 3.11 venv at `%USERPROFILE%\honeyclip-uat31\dfn-venv`. honeyclip finds it through `deepFilter` on PATH (put `%USERPROFILE%\honeyclip-uat31\dfn-venv\Scripts` first), else `python -m df.enhance`. Smoke: `deepFilter.exe --help` exit 0. The pretrained model is not yet downloaded (first run). Disk 1.4 GB. Status: installed.
+- D. ComfyUI v0.49.0 portable NVIDIA at `%USERPROFILE%\honeyclip-uat31\ComfyUI\ComfyUI_windows_portable` (run from there with `python_embeded\python.exe -s ComfyUI\main.py --listen 127.0.0.1 --port 8188`). Archive size 2,061,674,932 bytes and sha256 e9b0c0ca2cb171082f814489e106e377aaa20034aa3a9acb3ffd32667e95405d verified. Extracted with Windows bsdtar (no 7-Zip present). Smoke: embedded python `import torch` gives 2.14.1+cu130, cuda available True, exit 0. Not started. Disk about 11 GB with the checkpoint (archive in `downloads\comfy`, 2.0 GB, can be deleted). Status: installed.
+- E. `sd_xl_base_1.0.safetensors` (6,938,078,334 bytes, revision 462165984030d82259a11f4367a4eed129e94a7b), sha256 31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b computed locally and equal to the Hugging Face X-Linked-ETag. At `ComfyUI\ComfyUI_windows_portable\ComfyUI\models\checkpoints\`. Status: installed.
+- F. SDXL txt2img API workflow `build/uat31/comfyui_sdxl_txt2img.json` (git-ignored; written locally, no download; placeholders {{PROMPT}} and {{SEED}} like the test fixture; SaveImage output, so it produces a still image, not a video clip; 21-3 must check honeyclip accepts that output). Status: written, not yet run against ComfyUI.
 
 ### Registry research (pre-checkpoint)
 
