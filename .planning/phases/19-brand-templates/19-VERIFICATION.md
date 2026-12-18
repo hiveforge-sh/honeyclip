@@ -164,3 +164,11 @@ The code implementation is complete and correct based on:
 
 _Verified: 2026-02-15T12:00:00Z_  
 _Verifier: Claude (gsd-verifier)_
+
+## Phase 31 UAT results (2026-12-18)
+
+Recorded in `.planning/phases/31-hands-on-uat/31-UAT.md` (build 82e9f18). Frontmatter `human_verification` is unchanged.
+
+- 19-1 watermark (F19-1): pass, verified by user 2026-12-18 (run-visual-audio.cmd); pre-check evidence/19-1-watermark-precheck.log
+- 19-2 brand step order (F19-2): pass 2026-12-17, evidence/19-2-order.log
+- 19-3 caption burn (F19-3): pass, verified by user 2026-12-18 (run-visual-audio.cmd); pre-check evidence/19-3-caption-precheck.log; the 150 px bottom margin is a known limit

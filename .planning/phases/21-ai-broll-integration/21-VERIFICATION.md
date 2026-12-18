@@ -197,3 +197,13 @@ _Verifier: Claude (gsd-verifier)_
 ## VERIFICATION PASSED
 
 All 4/4 success criteria verified in code. Phase goal achieved: users can auto-insert generated B-roll at detected timeline points via `honeyclip broll`. Human verification items are confirmatory (binary smoke, live render, key-leakage runtime check) — they cannot falsify the implementation, which is complete.
+
+## Phase 31 UAT results (2026-12-18)
+
+Recorded in `.planning/phases/31-hands-on-uat/31-UAT.md` (build 82e9f18). Frontmatter `human_verification` is unchanged.
+
+- 21-0 no backend message (F21-1): pass 2026-12-17, evidence/21-0-no-backend.log
+- 21-1 help flags (F21-4): pass 2026-12-17, evidence/21-1-help.log
+- 21-2 tests/test_broll.py: pass 2026-12-17, evidence/21-2-test-broll.log
+- 21-3 ComfyUI render (F21-2): blocked 2026-12-17, no clip on this machine yields B-roll insertion points (cosmetic F-03); hand-off run-21-3-broll.cmd not yet run by user
+- 21-4 Veo cost gate (F21-3): deferred, free cost-gate check ran 2026-12-17; paid Veo run not done (DEC-2 not run, no spend)

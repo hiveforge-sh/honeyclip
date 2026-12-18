@@ -231,3 +231,14 @@ Verifier: Claude (gsd-verifier)
 ## Re-measured in Phase 31 (2026-12-17, build 82e9f18)
 
 PREV-02 re-measured on the final Windows build: `honeyclip preview face4k_60s.mp4 -o p.mp4 -q` (60 s 4K to 720p), three runs: 8.04 s, 7.30 s, 7.53 s. Median 7.53 s, so 60 / 7.53 = 8.0x realtime (target 2-3x). Encoder: libx264 ultrafast (CPU; Windows `detectGpu()` always reports CPU). Evidence: `.planning/phases/31-hands-on-uat/evidence/20-2-speed.log`.
+
+## Phase 31 UAT results (2026-12-18)
+
+Recorded in `.planning/phases/31-hands-on-uat/31-UAT.md` (build 82e9f18). Frontmatter `human_verification` is unchanged.
+
+- 20-1 proxy creation (F20-1): pass 2026-12-17, evidence/20-1-proxy.log
+- 20-2 speed (F20-2): pass 2026-12-17, 8.0x realtime, evidence/20-2-speed.log
+- 20-3 progress line in a real terminal (F20-3): pass, verified by user 2026-12-18 (one in-place line, "Proxy created ... (10.0x realtime)", exit 0)
+- 20-4 encoder choice: pass 2026-12-17 on Windows (libx264), evidence/20-4-encoder.log; Mac VideoToolbox part handed off (handoff-mac.sh), not yet run by user; cosmetic F-01 deferred
+- 20-5 output path: pass 2026-12-17, evidence/20-5-output-path.log; cosmetic F-02 deferred
+- 20-6 quiet mode: pass 2026-12-17, evidence/20-6-quiet.log

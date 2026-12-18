@@ -17,12 +17,14 @@ Run `honeyclip enhance <video> --backend=local` on a machine with `pip install d
 expected: Output file produced with audibly reduced noise, loudness normalized, A/V in sync
 result: passed (2026-10-28, measured, not listened to)
 note: DeepFilterNet 0.5.6 in a Python 3.11 venv with CPU torch/torchaudio 2.2.2 plus `soundfile` (without it torchaudio has no backend on Windows and DeepFilterNet fails; honeyclip correctly exits 1). On Windows-TTS speech mixed with pink noise, `--backend=local` raised the speech-to-noise gap from 21.8 dB to 30.8 dB (FFmpeg-only chain: 25.9 dB). Stereo input stayed stereo with distinct channels; DeepFilterNet handled stereo natively, so the per-channel fallback did not run. Found one gap, below.
+Phase 31 (2026-12-17): pass - re-run on the DeepFilterNet venv, speech-to-noise gap 23.0 -> 40.5 dB (ffmpeg-only 29.1), -16.0 LUFS, measured not listened; see 31-UAT.md row 22-1
 
 ### 2. ElevenLabs backend with a real API key
 Run `honeyclip enhance <short clip> --backend=elevenlabs --yes` with a real ELEVENLABS_API_KEY; then once without `--yes` to see the cost prompt.
 expected: Voice Isolator response accepted, decoded and loudness-normalized into the output; cost prompt appears without --yes
 result: skipped
 reason: no ElevenLabs API key yet
+Phase 31 (2026-12-18): deferred - DEC-2 not run (no spend on paid APIs); see 31-UAT.md row 22-2
 
 ### 3. Listening test and long-file chunking
 Listen to ffmpeg-backend and neural-backend output; check chunking on a real file longer than one hour.
@@ -33,6 +35,7 @@ note: Listened on synthetic files, since the earlier outputs and the DeepFilterN
 observation: silencedetect in chunkAtSilence uses a fixed -30 dB threshold on the pre-cleanup audio. On this file the noise bed sat above it, no silences were found, and every chunk was a hard cut at an exact 600 s multiple. Crossfades still hid the cuts, but on noisy input chunking never aligns with pauses.
 observation: the short sample came out at -17.4 LUFS integrated with true peak -2.0 dB, not -16; the -2 dB limiter appears to take the last 1.4 dB on peaky speech.
 note: Sync and track preservation were measured (not listened to) on a copy of a 2h49m, 6-track OBS recording with `--backend=ffmpeg`: every track 2:49:36.00, tracks 2-6 bit-identical. The listening part is still open.
+Phase 31 (2026-12-18): pass - verified by user 2026-12-18, A/B listen of original vs ffmpeg vs neural via run-visual-audio.cmd; see 31-UAT.md row 22-3
 
 ## Summary
 
