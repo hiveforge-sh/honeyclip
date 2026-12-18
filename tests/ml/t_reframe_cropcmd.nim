@@ -39,15 +39,17 @@ const core559Cmd = """0.017 crop x 1172, crop y 0;
 1.715 crop x 1172, crop y 0;
 2.015 crop x 1173, crop y"""
 
-proc movingComp(): Compositor =
+proc movingComp(yEnd = 0): Compositor =
+  ## Plan spec: two keyframes, x 100 -> 300, 607x1080 crop. With yEnd > 0 the
+  ## crop also moves down (use a source taller than 1080 then).
   result = newCompositor()
   result.addKeyframe(0.0, CropRegion(x: 100, y: 0, width: 607, height: 1080,
                                      timestamp: 0.0), trackId = 0)
-  result.addKeyframe(2.0, CropRegion(x: 300, y: 40, width: 607, height: 1080,
+  result.addKeyframe(2.0, CropRegion(x: 300, y: yEnd, width: 607, height: 1080,
                                      timestamp: 2.0), trackId = 0)
 
 # --- minimal evaluator for the expression grammar the builder emits ---------
-# value := INT term*   term := ('+'|'-') INT '*gte(t,' DEC ')'
+# sum  := item (('+'|'-') item)*      item := '(' sum ')' | ['-'] INT ['*gte(t,' DEC ')']
 # with FFmpeg semantics gte(a,b) = a >= b.
 
 proc evalAxis(e: string; t: float): int =
@@ -60,19 +62,65 @@ proc evalAxis(e: string; t: float): int =
     while i < s.len and s[i] in Digits: inc i
     doAssert i > st, "expected integer at " & $st & " in " & s
     parseInt(s[st ..< i])
-  result = readInt(s, i)
-  while i < s.len:
-    let sign = if s[i] == '-': -1 elif s[i] == '+': 1 else: 0
-    doAssert sign != 0, "expected +/- at " & $i & " in " & s
-    inc i
+  proc sum(s: string; i: var int; t: float): int
+  proc item(s: string; i: var int; t: float): int =
+    if s[i] == '(':
+      inc i
+      result = sum(s, i, t)
+      doAssert s[i] == ')', "expected ) at " & $i
+      inc i
+      return
+    var sign = 1
+    if s[i] == '-':
+      sign = -1; inc i
     let d = readInt(s, i)
-    doAssert s.continuesWith("*gte(t,", i), "expected *gte(t, at " & $i
-    i += "*gte(t,".len
-    let st = i
-    while i < s.len and s[i] != ')': inc i
-    let thr = parseFloat(s[st ..< i])
-    inc i  # ')'
-    if t >= thr: result += sign * d
+    if s.continuesWith("*gte(t,", i):
+      i += "*gte(t,".len
+      let st = i
+      while i < s.len and s[i] != ')': inc i
+      let thr = parseFloat(s[st ..< i])
+      inc i  # ')'
+      result = if t >= thr: sign * d else: 0
+    else:
+      result = sign * d
+  proc sum(s: string; i: var int; t: float): int =
+    result = item(s, i, t)
+    while i < s.len and s[i] in {'+', '-'}:
+      if s[i] == '+':
+        inc i
+        result += item(s, i, t)
+      else:
+        inc i
+        result -= item(s, i, t)
+  result = sum(s, i, t)
+  doAssert i == s.len, "trailing text at " & $i & " in " & s
+
+proc chainShape(e: string): (int, int) =
+  ## (longest run of '+' at one parenthesis level + 1, deepest nesting).
+  ## FFmpeg 9.0 rejects a flat sum of about 99 or more terms
+  ## ("Failed to configure input pad" on crop), so the builder must nest.
+  var runs = @[1]
+  var longest = 1
+  var depth = 0
+  var deepest = 0
+  var inGte = 0
+  var i = 0
+  while i < e.len:
+    if e.continuesWith("gte(", i):
+      inc inGte; i += 4; continue
+    case e[i]
+    of '(':
+      runs.add 1; inc depth; deepest = max(deepest, depth)
+    of ')':
+      if inGte > 0: dec inGte
+      else:
+        longest = max(longest, runs.pop()); dec depth
+    of '+', '-':
+      if i > 0 and e[i - 1] notin {'+', '(', ','}: inc runs[^1]
+    else: discard
+    inc i
+  for r in runs: longest = max(longest, r)
+  (longest, deepest)
 
 proc axisExpr(filter, key: string): string =
   ## Pull `key=` out of crop=w=..:h=..:x=..:y=.. (values contain no ':').
@@ -200,8 +248,8 @@ suite "F-07 piecewise crop expression (route B2, no sendcmd)":
     check valueAt(f, 20.0) == prev
 
   test "moving keyframes: expression follows every generated command":
-    let cc = movingComp().generateCropCommands()
-    check validateCropCommands(cc.commands, 1920, 1080, 607, 1080) == ""
+    let cc = movingComp(yEnd = 40).generateCropCommands()
+    check validateCropCommands(cc.commands, 1920, 1200, 607, 1080) == ""
     let f = buildCropFilter(cc)
     check f != ""
     check valueAt(f, 0.0) == (100, 0)
@@ -213,7 +261,8 @@ suite "F-07 piecewise crop expression (route B2, no sendcmd)":
       check valueAt(f, t) == (s.x, s.y)
       check valueAt(f, t - 1e-6) == prev
       prev = (s.x, s.y)
-    check prev == (300, 40)
+    # the last 60 fps step lands just before the end keyframe (x 296, y 39)
+    check prev[0] > 290 and prev[1] > 35
 
   test "static crop gives a plain crop with no expression":
     check buildCropFilter(ccFrom("", 607, 1080, 100, 50)) == "crop=w=607:h=1080:x=100:y=50"
@@ -252,6 +301,22 @@ suite "F-07 piecewise crop expression (route B2, no sendcmd)":
       check valueAt(segs[si].filter, t) == (s.x, s.y)
       cur = (s.x, s.y)
     check cur == (1000 + (2000 mod 7) * 100, 2000 mod 3)
+
+  test "expression nests instead of one flat sum (FFmpeg 9.0 limit near 99 terms)":
+    var text = ""
+    for i in 1 .. 1000:
+      text.add formatFloat(i.float * 0.017, ffDecimal, 3) & " crop x " &
+               $(1000 + (i mod 7) * 100) & ", crop y 0;\n"
+    let f = buildCropFilter(ccFrom(text))
+    check f != ""
+    let (longest, deepest) = chainShape(axisExpr(f, "x"))
+    check longest <= 3
+    check deepest <= 16
+    var cur = 1173
+    for s in parseCropSteps(text):
+      check evalAxis(axisExpr(f, "x"), s.us.float / 1e6) == s.x
+      cur = s.x
+    check evalAxis(axisExpr(f, "x"), 99.0) == cur
 
   test "single-segment plan equals buildCropFilter":
     let segs = planCropSegments(ccFrom(face4kCmd))

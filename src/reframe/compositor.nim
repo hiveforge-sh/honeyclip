@@ -213,14 +213,16 @@ proc generateCropFilter*(comp: Compositor, fps: float = 30.0): string =
 
 type
   CropCommands* = object
-    ## Static crop plus time-stamped x/y updates for FFmpeg's sendcmd filter.
-    ## crop has no timeline (enable=) support, but it accepts x and y as
-    ## runtime commands, so a moving crop is one crop filter fed by sendcmd.
+    ## Static crop plus time-stamped x/y steps, in the sendcmd line format.
+    ## Since 31-14 (F-07, DEC-8) reframe no longer runs sendcmd: the steps are
+    ## validated and turned into a piecewise crop expression of t
+    ## (planCropSegments), which selects the same frames sendcmd did.
     width*, height*, x*, y*: int
-    commands*: string  ## sendcmd file text; "" when the crop never moves
+    commands*: string  ## "T crop x X, crop y Y;" lines; "" when the crop never moves
+                       ## (validated, then turned into a crop expression)
 
 proc generateCropCommands*(comp: Compositor): CropCommands =
-  ## Build the static crop geometry and sendcmd command lines for the
+  ## Build the static crop geometry and the x/y step lines for the
   ## compositor's keyframes (60 fps interpolation, same as generateCropFilter).
   ##
   ## Width/height are fixed to the first keyframe's size (a target aspect gives
@@ -261,20 +263,173 @@ type
     startUs*, endUs*: int64  ## -1 = open (clip start / clip end)
     filter*: string
 
+proc isDecimal(s: string): bool =
+  ## Non-negative decimal: digits, optionally "." and more digits.
+  let parts = s.split('.')
+  if parts.len > 2 or parts[0].len == 0 or not parts[0].allCharsInSet(Digits):
+    return false
+  if parts.len == 2 and (parts[1].len == 0 or not parts[1].allCharsInSet(Digits)):
+    return false
+  true
+
+proc decimalToUs(s: string): int64 =
+  ## "2.015" -> 2_015_000 (microseconds, the resolution sendcmd parses with).
+  let parts = s.split('.')
+  result = parseBiggestInt(parts[0]).int64 * 1_000_000
+  if parts.len == 2:
+    var frac = parts[1]
+    if frac.len > 6: frac = frac[0 ..< 6]
+    while frac.len < 6: frac.add '0'
+    result += parseBiggestInt(frac).int64
+
+proc parseCoord(s: string; hi: int; v: var int): bool =
+  if s.len == 0 or s.len > 9 or not s.allCharsInSet(Digits):
+    return false
+  v = parseInt(s)
+  v >= 0 and v <= hi
+
 proc validateCropCommands*(text: string; srcW, srcH, w, h: int): string =
-  ""  # RED stub
+  ## Check crop command text line by line before honeyclip uses it (F-07).
+  ## Every non-empty line must be `T crop x X, crop y Y;` with T a
+  ## non-negative decimal (strictly increasing), X an integer in 0..srcW-w and
+  ## Y an integer in 0..srcH-h. Returns "" when valid, else a message naming
+  ## the first bad line (1-based) and its content.
+  if w <= 0 or h <= 0 or w > srcW or h > srcH:
+    return &"crop size {w}x{h} does not fit the {srcW}x{srcH} source"
+  var lastUs = -1'i64
+  var n = 0
+  for line in text.split('\n'):
+    inc n
+    if line.len == 0: continue
+    let bad = &"line {n}: [{line}]"
+    if not line.endsWith(";"):
+      return bad & " does not end with ';'"
+    let cmds = line[0 ..< ^1].split(", ")
+    if cmds.len != 2:
+      return bad & " needs exactly `crop x X, crop y Y`"
+    let a = cmds[0].split(' ')
+    let b = cmds[1].split(' ')
+    if a.len != 4 or b.len != 3 or a[1] != "crop" or a[2] != "x" or
+       b[0] != "crop" or b[1] != "y":
+      return bad & " needs exactly `T crop x X, crop y Y`"
+    if not isDecimal(a[0]):
+      return bad & " has a bad timestamp"
+    let us = decimalToUs(a[0])
+    if us <= lastUs:
+      return bad & " timestamp does not increase"
+    lastUs = us
+    var x, y: int
+    if not parseCoord(a[3], srcW - w, x):
+      return bad & &" x must be an integer in 0..{srcW - w}"
+    if not parseCoord(b[2], srcH - h, y):
+      return bad & &" y must be an integer in 0..{srcH - h}"
+  ""
 
 proc parseCropSteps*(text: string): seq[CropStep] =
-  discard  # RED stub
+  ## Steps of command text that passed validateCropCommands.
+  for line in text.split('\n'):
+    if line.len == 0: continue
+    let cmds = line[0 ..< ^1].split(", ")
+    let a = cmds[0].split(' ')
+    let b = cmds[1].split(' ')
+    result.add CropStep(us: decimalToUs(a[0]), x: parseInt(a[3]), y: parseInt(b[2]))
 
 proc thresholdStr*(us: int64): string =
-  ""  # RED stub
+  ## Seconds string for us - 0.5 microseconds, e.g. 2_015_000 -> "2.0149995".
+  ## sendcmd fired a command on the first frame whose pts, rounded to the
+  ## nearest microsecond, is >= the command time; gte(t, us - 0.5 us) selects
+  ## exactly those frames, so the expression switches on the same frame.
+  let tenths = us * 10 - 5        # in units of 0.1 microsecond
+  doAssert tenths >= 0
+  result = $(tenths div 10_000_000) & "." &
+           align($(tenths mod 10_000_000), 7, '0')
+
+proc balancedSum(leaves: openArray[string]; lo, hi: int; res: var string) =
+  ## (a+b) nesting of leaves[lo ..< hi] as a balanced binary tree.
+  if hi - lo == 1:
+    res.add leaves[lo]
+    return
+  let mid = (lo + hi) div 2
+  res.add '('
+  balancedSum(leaves, lo, mid, res)
+  res.add '+'
+  balancedSum(leaves, mid, hi, res)
+  res.add ')'
+
+proc axisExpr(base: int; deltas: openArray[(int64, int)]): string =
+  ## base+(d1*gte(t,T1)+d2*gte(t,T2))... ; quoted when it has terms so the
+  ## commas inside gte() do not split the filter graph. The terms are nested
+  ## as a balanced tree, not one flat sum: FFmpeg 9.0 rejects a flat sum of
+  ## about 99 or more terms, and a balanced tree keeps the depth at log2(n).
+  ## A negative delta is a leaf like `-3*gte(t,T)` (parsed as unary minus).
+  result = $base
+  if deltas.len == 0: return
+  var leaves = newSeqOfCap[string](deltas.len)
+  for (us, d) in deltas:
+    leaves.add $d & "*gte(t," & thresholdStr(us) & ")"
+  result.add '+'
+  balancedSum(leaves, 0, leaves.len, result)
+  result = "'" & result & "'"
+
+proc segmentFilter(w, h, x0, y0: int; steps: openArray[CropStep]): string =
+  var dx, dy: seq[(int64, int)]
+  var bx = x0
+  var by = y0
+  var cx = x0
+  var cy = y0
+  for s in steps:
+    if s.us == 0:
+      # a command at t=0 applies from the first frame: fold into the base
+      bx = s.x; by = s.y
+    else:
+      if s.x != cx: dx.add((s.us, s.x - cx))
+      if s.y != cy: dy.add((s.us, s.y - cy))
+    cx = s.x; cy = s.y
+  &"crop=w={w}:h={h}:x={axisExpr(bx, dx)}:y={axisExpr(by, dy)}"
 
 proc planCropSegments*(cc: CropCommands; cap = MaxCropFilterLen): seq[CropSegment] =
-  discard  # RED stub
+  ## Route B2 (F-07, DEC-8): the crop motion as piecewise expressions of t
+  ## given at launch, no sendcmd. One segment when the whole clip's crop filter
+  ## stays within `cap` characters (the Windows command line is 32,767);
+  ## otherwise the clip is split at command times into segments that each fit,
+  ## to be rendered separately and concatenated. Segment k covers frames with
+  ## startUs <= t < endUs (microsecond-rounded, as sendcmd did); -1 = open.
+  ## Expects command text that passed validateCropCommands. Returns @[] only
+  ## when a single command cannot fit (cap far too small).
+  let steps = parseCropSteps(cc.commands)
+  template filterOf(lo, hi: int): string =
+    segmentFilter(cc.width, cc.height, x0, y0, steps.toOpenArray(lo, hi - 1))
+  var i = 0                  # first step after this segment's base
+  var startUs = -1'i64
+  var x0 = cc.x
+  var y0 = cc.y
+  while true:
+    var hi = steps.len       # exclusive end of this segment's steps
+    if filterOf(i, hi).len > cap:
+      # largest hi whose filter fits; filter length grows with hi
+      var lo = i
+      var top = steps.len - 1
+      while lo < top:
+        let mid = (lo + top + 1) div 2
+        if filterOf(i, mid).len <= cap: lo = mid else: top = mid - 1
+      hi = lo
+    let f = filterOf(i, hi)
+    if f.len > cap:
+      return @[]             # not even the static base fits
+    let endUs = if hi >= steps.len: -1'i64 else: steps[hi].us
+    result.add CropSegment(startUs: startUs, endUs: endUs, filter: f)
+    if hi >= steps.len: break
+    # the next segment starts at steps[hi], whose value becomes its base
+    startUs = steps[hi].us
+    x0 = steps[hi].x
+    y0 = steps[hi].y
+    i = hi + 1
 
 proc buildCropFilter*(cc: CropCommands; cap = MaxCropFilterLen): string =
-  ""  # RED stub
+  ## The whole clip's crop as one filter (no sendcmd), or "" when it would
+  ## pass `cap` characters (then planCropSegments splits it).
+  let segs = planCropSegments(cc, cap)
+  if segs.len == 1: segs[0].filter else: ""
 
 proc renderReframe*(inputPath, outputPath: string, comp: Compositor,
                    width, height: int): bool =

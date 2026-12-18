@@ -445,57 +445,107 @@ Examples:
     echo "Video may not be suitable for speaker tracking reframing"
     echo ""
 
-  # Generate FFmpeg crop: static geometry plus sendcmd x/y updates for motion
-  # (crop has no timeline/enable support, and a per-step filter chain would
-  # exceed the Windows command-line limit).
-  let cropCmds = comp.generateCropCommands()
+  # Generate the FFmpeg crop (F-07 fix, route B2, DEC-8): static geometry plus
+  # the x/y motion as one piecewise expression of t given at launch. There is
+  # no sendcmd any more: FFmpeg 6.1.1 segfaulted when the runtime crop command
+  # text it parsed came out empty (31-13), and crop has no timeline support.
+  var cropCmds = comp.generateCropCommands()
   if cropCmds.width <= 0 or cropCmds.height <= 0:
     error "Failed to generate crop filter"
+  if cropCmds.width > sourceWidth or cropCmds.height > sourceHeight:
+    error &"internal error: crop {cropCmds.width}x{cropCmds.height} is larger than the {sourceWidth}x{sourceHeight} source; please report this"
+  cropCmds.x = clamp(cropCmds.x, 0, sourceWidth - cropCmds.width)
+  cropCmds.y = clamp(cropCmds.y, 0, sourceHeight - cropCmds.height)
+  let cmdErr = validateCropCommands(cropCmds.commands, sourceWidth, sourceHeight,
+                                    cropCmds.width, cropCmds.height)
+  if cmdErr != "":
+    error &"internal error: generated crop commands are invalid ({cmdErr}); please report this"
 
-  # The commands file lives in a fresh temp dir that becomes ffmpeg's working
-  # directory, so the filter refers to it by bare name (no drive-letter colon
-  # escaping in the filter graph). createTempDir picks a random name and
-  # creates it exclusively, so a pre-created directory or a planted crop.cmd
-  # symlink on a shared temp dir is never used.
-  let cmdFileName = "crop.cmd"
-  var cropExpr = &"crop=w={cropCmds.width}:h={cropCmds.height}:x={cropCmds.x}:y={cropCmds.y}"
+  # The whole -vf string stays under MaxCropFilterLen (24,000 characters, the
+  # Windows command line is 32,767). A clip whose crop motion does not fit is
+  # rendered in segments that each fit, then joined (planCropSegments).
+  # HONEYCLIP_REFRAME_FILTER_CAP can only lower the cap (tests the segment path).
+  let scaleFilter = &",scale={targetWidth}:{targetHeight}"
+  const segmentExtra = 160  # trim + select + setpts around a segment's crop
+  var cap = MaxCropFilterLen - segmentExtra - scaleFilter.len
+  let capEnv = getEnv("HONEYCLIP_REFRAME_FILTER_CAP")
+  if capEnv != "":
+    try: cap = clamp(parseInt(capEnv), 200, cap)
+    except ValueError: discard
+  let segs = planCropSegments(cropCmds, cap)
+  if segs.len == 0:
+    error "internal error: the crop filter does not fit the FFmpeg command line; please report this"
 
   # Find ffmpeg: honeyclip's own build first, then PATH (never the CWD)
   let ffmpegPath = ffmpegBin()
   if ffmpegPath == "":
     error "Could not find ffmpeg executable (set HONEYCLIP_FFMPEG or add ffmpeg to PATH)"
 
-  var workDir = ""
+  proc shortFilter(f: string): string =
+    if f.len <= 300: f else: f[0 ..< 300] & &"... ({f.len} characters)"
+
+  proc runFfmpeg(args: seq[string]; workDir = ""): int =
+    # -nostdin: the child inherits honeyclip's streams, and FFmpeg would
+    # otherwise read keyboard commands from them (31-07, 31-13).
+    let process = startProcess(ffmpegPath, workingDir = workDir,
+                               args = @["-nostdin"] & args,
+                               options = {poUsePath, poParentStreams})
+    defer: process.close()
+    process.waitForExit()
+
+  let absIn = absolutePath(inputPath)
+  let absOut = absolutePath(outputPath)
   var exitCode = -1
-  try:
-    if cropCmds.commands.len > 0:
-      workDir = createTempDir("honeyclip_reframe_", "")
-      writeFile(workDir / cmdFileName, cropCmds.commands)
-      cropExpr = &"sendcmd=f={cmdFileName},{cropExpr}"
-
-    # Build complete filter chain
-    let filterChain = &"{cropExpr},scale={targetWidth}:{targetHeight}"
-
-    # Execute FFmpeg command
-    let args = @[
+  if segs.len == 1:
+    let filterChain = segs[0].filter & scaleFilter
+    echo "Running FFmpeg..."
+    echo &"  Filter: {shortFilter(filterChain)}"
+    exitCode = runFfmpeg(@[
       "-y",
-      "-i", absolutePath(inputPath),
+      "-i", absIn,
       "-vf", filterChain,
       "-c:v", "libx264",
       "-preset", "fast",
       "-crf", "23",
       "-c:a", "copy",
-      absolutePath(outputPath)
-    ]
-
-    echo "Running FFmpeg..."
-    echo &"  Filter: {filterChain}"
-    let process = startProcess(ffmpegPath, workingDir = workDir, args = args,
-                               options = {poUsePath, poParentStreams})
-    defer: process.close()
-    exitCode = process.waitForExit()
-  finally:
-    if workDir != "":
+      absOut
+    ])
+  else:
+    # Segment k keeps the frames with startUs <= t < endUs (rounded to the
+    # microsecond, the same frames the one-expression render would give that
+    # crop); trim ends decoding shortly after the segment. Segments are video
+    # only and are joined with the concat demuxer, audio is copied from the
+    # input. createTempDir makes a fresh, exclusive directory.
+    echo &"Crop motion is too long for one FFmpeg command line; rendering {segs.len} segments and joining them"
+    let workDir = createTempDir("honeyclip_reframe_", "")
+    try:
+      var list = ""
+      exitCode = 0
+      for k, sg in segs:
+        var sel: seq[string]
+        if sg.startUs >= 0: sel.add "gte(t," & thresholdStr(sg.startUs) & ")"
+        if sg.endUs >= 0: sel.add "lt(t," & thresholdStr(sg.endUs) & ")"
+        var chain = ""
+        if sg.endUs >= 0:
+          chain.add &"trim=end={sg.endUs div 1_000_000 + 2},"
+        chain.add "select='" & sel.join("*") & "',"
+        chain.add sg.filter & scaleFilter & ",setpts=PTS-STARTPTS"
+        let name = &"seg{k:04}.mp4"
+        echo &"Running FFmpeg (segment {k + 1} of {segs.len})..."
+        echo &"  Filter: {shortFilter(chain)}"
+        exitCode = runFfmpeg(@["-y", "-i", absIn, "-vf", chain, "-an",
+                               "-c:v", "libx264", "-preset", "fast",
+                               "-crf", "23", name], workDir)
+        if exitCode != 0: break
+        list.add &"file '{name}'\n"
+      if exitCode == 0:
+        writeFile(workDir / "segments.txt", list)
+        echo "Joining segments..."
+        exitCode = runFfmpeg(@["-y", "-f", "concat", "-safe", "0",
+                               "-i", "segments.txt", "-i", absIn,
+                               "-map", "0:v", "-map", "1:a:0?", "-c", "copy",
+                               absOut], workDir)
+    finally:
       try: removeDir(workDir)
       except OSError: discard
   if exitCode != 0:
