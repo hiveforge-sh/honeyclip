@@ -74,7 +74,7 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 22-2 | F22-2 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | d | deferred | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | ElevenLabs Voice Isolator and cost prompt; pair with 23-3; deferred: DEC-2 not run (no spend) |
 | 22-3 | F22-3 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | b | pass | 2026-12-18 | evidence/22-3-enhance-precheck.log; 31-UAT.md#22-3 | 82e9f18 | verified by user 2026-12-18 (run-visual-audio.cmd, exit 0): A/B listen, original vs ffmpeg vs neural, passes. Pre-check 2026-12-17: ENHANCE-PRECHECK PASS: gap 23.0 -> 29.1 (ffmpeg) / 40.5 dB (neural), -16.1 / -16.0 LUFS; measured not listened; user listens, and tests a recording over 1 h; -30 dB threshold is known |
 | 23-1 | F23-1 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | pass | 2026-12-18 | evidence/23-1-piper-precheck.log; 31-UAT.md#23-1 | 82e9f18 | verified by user 2026-12-18 (run-visual-audio.cmd, exit 0): Piper narration 38.57 s, 24 kHz, acceptable. Pre-check 2026-12-17: VOICE-PRECHECK PASS: voice reused from 24-12 (md5 matches, no second download), WAV 24 kHz mono 38.6 s; user listens |
-| 23-2 | F23-2 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | pass | 2026-12-18 | evidence/23-2-ducking-precheck.log; 31-UAT.md#23-2 | 82e9f18 | verified by user 2026-12-18 (run-visual-audio.cmd, exit 0): ducking audible; audio-ends-early not rated here, stays F-10 (open: gap closure). Pre-check 2026-12-17: VOICE-PRECHECK PASS: 440 Hz bed dips about 11 dB under narration and recovers between cues; F-10: audio ends at 7.9 s, video at 10 s; user listens |
+| 23-2 | F23-2 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | pass | 2026-12-18 | evidence/23-2-ducking-precheck.log; evidence/23-2-f10-fix.log; 31-UAT.md#23-2 | 82e9f18 | verified by user 2026-12-18 (run-visual-audio.cmd, exit 0): ducking audible; audio-ends-early not rated here, F-10 fixed in 31-11 (audio 10.0 s, evidence/23-2-f10-fix.log). Pre-check 2026-12-17: VOICE-PRECHECK PASS: 440 Hz bed dips about 11 dB under narration and recovers between cues; F-10: audio ends at 7.9 s, video at 10 s; user listens |
 | 23-3 | F23-3 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | d | deferred | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | ElevenLabs live TTS; wait at cost prompt before y (WR-01); one-sentence script; deferred: DEC-2 not run (no spend) |
 | 24-1 | F24-1 | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | user-package/handoff-live.cmd | 82e9f18 | YouTube login with own client id/secret; test channel; not yet run by user (2026-12-18) |
 | 24-2 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | handed-off | 2026-12-17 | evidence/24-2-dry-run.log; user-package/handoff-live.cmd | 82e9f18 | dry run PASS 2026-12-17, evidence/24-2-dry-run.log (title, description, tags a/b, privacy private; 0 requests to loopback mocks); real private upload handed off; not yet run by user (2026-12-18) |
@@ -145,10 +145,10 @@ Notes: Verified by user 2026-12-18 (run-visual-audio.cmd, exit 0): Piper voice n
 ### 23-2
 
 Command: .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix duck -o build\uat31\user-package\23-2-duck.mp4  (same Piper variables as 23-1; duck_base.mp4 is a 10 s clip with a steady 440 Hz tone as the original audio)
-Look for: the tone drops clearly while the narrator speaks (cues at 0-2.5, 3-5 and 6-8 s) and comes back up between lines. Known and already recorded as F-10, so do not rate it here: the audio track ends when the narration ends (about 7.9 s) while the picture runs to 10 s.
+Look for: the tone drops clearly while the narrator speaks (cues at 0-2.5, 3-5 and 6-8 s) and comes back up between lines. Known and recorded as F-10, fixed in 31-11, so do not rate it here: before the fix the audio track ended when the narration ended (about 7.9 s) while the picture ran to 10 s.
 Pre-check: PASS (2026-12-17), 440 Hz band: original 17.3 dB below full scale, output in the gaps -17.3 dB (no dip), inside cue 2 -28.4 dB and cue 3 -27.5 dB (dip about 11 dB); output audio 7.858 s vs video 10.000 s (F-10); evidence/23-2-ducking-precheck.log
 Result: pass
-Notes: Verified by user 2026-12-18 (run-visual-audio.cmd, exit 0): ducking audible, tone dips under narration and recovers. The audio-ends-early issue is not rated here; it stays finding F-10 (open: gap closure).
+Notes: Verified by user 2026-12-18 (run-visual-audio.cmd, exit 0): ducking audible, tone dips under narration and recovers. The audio-ends-early issue is not rated here; it is F-10, fixed in 31-11 (audio now 10.0 s, evidence/23-2-f10-fix.log).
 
 ## 4. Hand-off sheet (class c and d, and a-WSL if handed off)
 
@@ -284,7 +284,7 @@ Severity: blocker | cosmetic. Disposition: `fixed in 31-NN`, `deferred: <reason>
 
 | Finding | Item | Severity | Disposition | Notes |
 |---------|------|----------|-------------|-------|
-| F-10 | 23-2 | blocker | open: gap closure | `honeyclip voiceover --video clip.mp4 --mix duck` cuts the original audio when the narration ends: on a 10 s clip with a 10 s audio track and cues ending at 8 s, the output audio stream is 7.858 s while the video is 10.000 s (ffprobe), so the rest of the original sound vanishes instead of recovering. Cause by inspection: the duck graph in src/voice/mix.nim `duckFilterGraph` feeds `sidechaincompress`, which ends at its shorter input (the narration), before `amix duration=first`. Ducking itself works (about 11 dB dip, full recovery between cues: evidence/23-2-ducking-precheck.log). Not yet checked for `--mix track` or `replace` |
+| F-10 | 23-2 | blocker | fixed in 31-11 | `honeyclip voiceover --video clip.mp4 --mix duck` cuts the original audio when the narration ends: on a 10 s clip with a 10 s audio track and cues ending at 8 s, the output audio stream is 7.858 s while the video is 10.000 s (ffprobe), so the rest of the original sound vanishes instead of recovering. Cause by inspection: the duck graph in src/voice/mix.nim `duckFilterGraph` feeds `sidechaincompress`, which ends at its shorter input (the narration), before `amix duration=first`. Ducking itself works (about 11 dB dip, full recovery between cues: evidence/23-2-ducking-precheck.log). Not yet checked for `--mix track` or `replace`. Fixed in 31-11: narration padded to the video length in every mode; duck/replace/track audio now 10.0 s on the 10 s clip, bed recovers after the last cue (evidence/23-2-f10-fix.log); --mix track and replace had the same truncation and are fixed too |
 | F-09 | 24-13, 26-3 | cosmetic | deferred: environment gap, add libpcre3 to bootstrap.sh and README Linux notes with the next docs pass | `./honeyclip` on a fresh Ubuntu 24.04 prints `could not load: libpcre.so(.3\|.1\|)` until `apt install libpcre3`; bootstrap.sh's apt list does not include it. Installed in the Ubuntu-24.04 test distro to continue |
 | F-08 | 26-3 | blocker | open: gap closure | `nimble make` fails to link on Linux (Ubuntu 24.04, GCC 13.3, Nim 2.2.6): `undefined reference to svt_av1_enc_*` and `svt_metadata_*` from libavcodec.a(libsvtav1.o). `build/lib/libSvtAv1Enc.a` from `nimble makeff` holds LTO objects with no svt_* entries in its archive index, so ld never extracts them. Workaround used, no code changed: `gcc-ranlib build/lib/libSvtAv1Enc.a`, then `nimble make` succeeded. A fresh Linux build with SVT-AV1 (the default) therefore fails; fix in honeyclip.nimble's SVT-AV1 install step (run ranlib with the LTO plugin, or build without LTO). Evidence: evidence/wsl-build.log |
 | F-07 | 26-3 | blocker | open: gap closure | Intermittent crash of `honeyclip reframe --gpu cuda` on Linux (WSL2, RTX 3090 Ti, 4K clip face4k_20s): `[Parsed_crop_1] Undefined constant or missing '(' in ''` then `Error! FFmpeg failed with exit code 139` (segfault). Seen twice: once in the first `tests/ml/peakmem_4k.sh` run (reframe face4k_20s, PEAKMEM: FAIL) and once in a 20-run stress (1 of 20); 0 of 20 with `--gpu cpu`; six later full peakmem runs passed. The crop expression is empty, which points to a race around the crop/sendcmd data when the GPU backend is used. Windows CUDA was not stress-tested. Evidence: evidence/26-3-linux.log |
@@ -311,7 +311,7 @@ Cosmetic findings, each deferred with a target. None blocks the phase goal.
 
 ## 6. Summary
 
-Round of 2026-12-18 (build 82e9f18). Status `partial`: items remain handed off to the user, and three blockers are open and routed to gap closure.
+Round of 2026-12-18 (build 82e9f18). Status `partial`: items remain handed off to the user, and three blockers were found and routed to gap closure (F-10 since fixed in 31-11; F-07 and F-08 still open).
 
 Results (from `check_uat.py --write-totals`): pass 22, fail 0, blocked 1, handed-off 11, deferred 3, n/a 0, pending 0. Reconciliation: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 
@@ -320,7 +320,9 @@ User-verified this round (2026-12-18, run-visual-audio.cmd in a real terminal, e
 Open blockers (route: /gsd:plan-phase 31 --gaps):
 - F-07 (26-3): intermittent `reframe --gpu cuda` crash on Linux 4K, FFmpeg exit 139
 - F-08 (26-3): Linux `nimble make` link failure on the SVT-AV1 LTO archive (needs gcc-ranlib)
-- F-10 (23-2): `voiceover --mix duck` output audio ends with the narration instead of running to the end of the video
+
+Fixed in gap closure:
+- F-10 (23-2): fixed in 31-11; narration is padded to the video length, so duck/replace/track audio runs the full 10.0 s (evidence/23-2-f10-fix.log)
 
 Still handed off, not yet run by user:
 - 24-1, 24-2 (real upload; dry run passed), 24-3, 24-4, 24-5, 24-6, 24-7, 24-8, 24-14 (handoff-live.cmd)

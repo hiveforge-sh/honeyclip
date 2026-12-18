@@ -1,0 +1,54 @@
+# item: 23-2
+# date: 2026-12-18
+# build: c97dc236
+# host: Windows
+# command: .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix duck -o build\uat31\f10\23-2-duck.mp4 ; .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix replace -o build\uat31\f10\23-2-replace.mp4 ; .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix track -o build\uat31\f10\23-2-track.mkv  (HONEYCLIP_PIPER=%USERPROFILE%\honeyclip-uat31\piper-venv\Scripts\piper.exe, HONEYCLIP_VOICES_DIR=build\uat31\voices)
+purpose: F-10 re-run after 31-11 fix (narration padded to the video length in every mix mode)
+
+$ .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix duck -o build\uat31\f10\23-2-duck.mp4
+  Info: voiceover: backend local (Piper), 3 units
+  Info: voiceover: synthesizing 1/3
+  Info: voiceover: synthesizing 2/3
+  Info: voiceover: synthesizing 3/3
+  Info: Voice-over output: build\uat31\f10\23-2-duck.mp4
+  exit 0
+$ ffprobe -v error -show_entries stream=index,codec_type,duration -of csv=p=0 build\uat31\f10\23-2-duck.mp4
+  0,video,10.000000
+  1,audio,10.000000
+  duck: audio stream a:0 (index 1) 10.000 s via ffprobe duration; video 10.000 s; diff 0.000 s -> ok
+
+$ .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix replace -o build\uat31\f10\23-2-replace.mp4
+  Info: voiceover: backend local (Piper), 3 units
+  Info: voiceover: synthesizing 1/3
+  Info: voiceover: synthesizing 2/3
+  Info: voiceover: synthesizing 3/3
+  Info: Voice-over output: build\uat31\f10\23-2-replace.mp4
+  exit 0
+$ ffprobe -v error -show_entries stream=index,codec_type,duration -of csv=p=0 build\uat31\f10\23-2-replace.mp4
+  0,video,10.000000
+  1,audio,10.000000
+  replace: audio stream a:0 (index 1) 10.000 s via ffprobe duration; video 10.000 s; diff 0.000 s -> ok
+
+$ .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix track -o build\uat31\f10\23-2-track.mkv
+  Info: voiceover: backend local (Piper), 3 units
+  Info: voiceover: synthesizing 1/3
+  Info: voiceover: synthesizing 2/3
+  Info: voiceover: synthesizing 3/3
+  Info: Voice-over output: build\uat31\f10\23-2-track.mkv
+  exit 0
+$ ffprobe -v error -show_entries stream=index,codec_type,duration -of csv=p=0 build\uat31\f10\23-2-track.mkv
+  0,video,N/A
+  1,audio,N/A
+  2,audio,N/A
+  video stream has no duration field (mkv); container duration (ffprobe format=duration) 10.043 s used as the video length
+  track: audio stream a:0 (index 1) 10.000 s via decoded (-map 0:a:0 -f null, last time=); video 10.043 s; diff 0.043 s -> ok
+  track: audio stream a:1 (index 2) 10.020 s via decoded (-map 0:a:1 -f null, last time=); video 10.043 s; diff 0.023 s -> ok
+
+440 Hz narrow band (bandpass f=440, width_type=h, w=10, volumedetect), mean volume:
+  tail 8.3-9.7 s: original duck_base.mp4 -17.1 dB, duck output -17.1 dB
+  tail recovery: |-17.1 - -17.1| = 0.0 dB <= 1.5 dB -> ok (before the fix this window had no audio)
+  duck output gap 5.1-5.9 s -17.3 dB, cue 2 3.2-4.4 s -27.6 dB
+  dip: 10.3 dB >= 6 dB -> ducking still works
+
+F10-FIX: PASS
+# exit: 0
