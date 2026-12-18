@@ -1,0 +1,10 @@
+# item: 20-2
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: 3x ./honeyclip.exe preview build/uat31/media/face4k_60s.mp4 -o build/uat31/20-2/p.mp4 -q
+run 1 exit=0 elapsed=8.04
+run 2 exit=0 elapsed=7.30
+run 3 exit=0 elapsed=7.53
+median=7.53s speed=8.0x realtime (60/median) encoder=libx264 (CPU) target>=2.0 -> PASS
+# exit: 0

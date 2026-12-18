@@ -1,0 +1,7 @@
+# item: 20-6
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: preview testsrc.mp4 -o build/uat31/20-6/p.mp4 -q >out.txt 2>err.txt
+exit=0 stdout_bytes=0 stderr_bytes=0 file_exists=yes
+# exit: 0

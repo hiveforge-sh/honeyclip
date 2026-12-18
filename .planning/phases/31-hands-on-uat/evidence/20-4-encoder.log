@@ -1,0 +1,13 @@
+# item: 20-4
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: ffprobe / strings on proxy; HONEYCLIP env check
+# source: src/ml/gpu_runtime.nim windows detectGpu() always returns backend CPU; selectProxyEncoder(CPU) -> libx264 ultrafast
+0
+codec_name=h264
+TAG:encoder=Lavc63.1.100 libx264
+strings x264 SEI:
+Lavc63.1.100 libx264
+log line: [gpu] Using backend: cpu (CPU) (see 20-1-proxy.log)
+# exit: 0

@@ -227,3 +227,7 @@ Status: human_needed - All automated checks passed, awaiting execution testing.
 
 Verified: 2026-02-15T13:16:41Z
 Verifier: Claude (gsd-verifier)
+
+## Re-measured in Phase 31 (2026-12-17, build 82e9f18)
+
+PREV-02 re-measured on the final Windows build: `honeyclip preview face4k_60s.mp4 -o p.mp4 -q` (60 s 4K to 720p), three runs: 8.04 s, 7.30 s, 7.53 s. Median 7.53 s, so 60 / 7.53 = 8.0x realtime (target 2-3x). Encoder: libx264 ultrafast (CPU; Windows `detectGpu()` always reports CPU). Evidence: `.planning/phases/31-hands-on-uat/evidence/20-2-speed.log`.

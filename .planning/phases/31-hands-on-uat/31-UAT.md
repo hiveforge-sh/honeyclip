@@ -14,13 +14,13 @@ class_totals:
   c: 2
   d: 12
 result_totals:
-  pass: 0
+  pass: 5
   fail: 0
   blocked: 0
   handed-off: 0
   deferred: 0
   n/a: 0
-  pending: 37
+  pending: 32
 ---
 
 # Phase 31: Hands-On UAT Report
@@ -44,7 +44,7 @@ Derived: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 | 26 | 2 | 3 | 3 | 0 |
 | Total | 11 | 20 | 37 | 17 |
 
-Results: pass 0, fail 0, blocked 0, handed-off 0, deferred 0, n/a 0, pending 37
+Results: pass 5, fail 0, blocked 0, handed-off 0, deferred 0, n/a 0, pending 32
 
 ## 2. Results
 
@@ -55,12 +55,12 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 19-1 | F19-1 | 19-VERIFICATION.md | b | pending | - | - | - | Superseded in part: brand steps run in-process or ffmpeg-hc (Phase 30); re-run with no ffmpeg on PATH |
 | 19-2 | F19-2 | 19-VERIFICATION.md | a | pending | - | - | - | Order checked by frame colour; duration = sum; run without ffmpeg on PATH |
 | 19-3 | F19-3 | 19-VERIFICATION.md | b | pending | - | - | - | 150 px bottom margin is known, not a finding |
-| 20-1 | F20-1 | 20-VERIFICATION.md | a | pending | - | - | - | Proxy 1280x720 at <name>_proxy.mp4, smaller than input |
-| 20-2 | F20-2 | 20-VERIFICATION.md | a | pending | - | - | - | Measured 8.5x CPU on 2026-12-15; re-measure on final build; tick PREV-02 |
+| 20-1 | F20-1 | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-1-proxy.log | 82e9f18 | 4K 3840x2160 13,891,108 B -> proxy 1280x720 1,123,908 B at face4k_20s_proxy.mp4 beside input; 8.2x realtime |
+| 20-2 | F20-2 | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-2-speed.log | 82e9f18 | 3 runs 8.04/7.30/7.53 s, median 7.53 s, 60 s 4K -> 8.0x realtime (target 2-3x); encoder libx264 CPU; PREV-02 not in v2.1 REQUIREMENTS.md so nothing to tick there; recorded in 20-VERIFICATION.md and v2.0-REQUIREMENTS.md |
 | 20-3 | F20-3 | 20-VERIFICATION.md | b | pending | - | - | - | Needs a real TTY; Claude shell has none |
-| 20-4 | extra | 20-VERIFICATION.md | a | pending | - | - | - | Record real behaviour (NVENC on CUDA backend, libx264 on CPU); split: Mac part handed off with 26-1 |
-| 20-5 | extra | 20-VERIFICATION.md | a | pending | - | - | - | Custom -o path; also a missing parent dir |
-| 20-6 | extra | 20-VERIFICATION.md | a | pending | - | - | - | -q quiet: stdout empty |
+| 20-4 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-4-encoder.log | 82e9f18 | Windows detectGpu() always returns CPU, so libx264 ultrafast ran (ffprobe encoder tag Lavc libx264); matches 20-VERIFICATION line 153 (Windows uses libx264). NVENC proxy path is Linux CUDA only, not reachable on this machine; CPU path is the only one here. Cosmetic F-01: stale comment in gpu_runtime.nim and expectation wording. Mac (VideoToolbox) part handed off with 26-1 |
+| 20-5 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-5-output-path.log | 82e9f18 | Existing parent: file written, exit 0. Missing parent dirs: exit 1, no file, no stray proxy, no crash, but message is only "FFmpeg exited with code -2" (cosmetic F-02) |
+| 20-6 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-6-quiet.log | 82e9f18 | -q: exit 0, stdout 0 bytes, stderr 0 bytes, file exists |
 | 21-0 | F21-1 | 21-VERIFICATION.md | a | pending | - | - | - | No backend exits non-zero naming ComfyUI / GEMINI_API_KEY |
 | 21-1 | F21-4 | 21-VERIFICATION.md | a | pending | - | - | - | help now also lists --allow-insecure-comfy, --gpu, --no-faces; original 7 flags are a subset |
 | 21-2 | extra | 21-VERIFICATION.md | a | pending | - | - | - | python tests/test_broll.py (3 OK, 1 skipped) |
@@ -266,6 +266,8 @@ Severity: blocker | cosmetic. Disposition: `fixed in 31-NN`, `deferred: <reason>
 
 | Finding | Item | Severity | Disposition | Notes |
 |---------|------|----------|-------------|-------|
+| F-02 | 20-5 | cosmetic | deferred: error wording, fix with next polish pass | preview -o into a nonexistent directory exits 1 with only "Error! FFmpeg exited with code -2"; it neither creates the folder nor names the missing directory |
+| F-01 | 20-4 | cosmetic | deferred: doc wording, fix with next docs pass | src/ml/gpu_runtime.nim Windows detectGpu() comment says it "chooses NVENC for the proxy encoder" but it returns CPU, so Windows always encodes the proxy with libx264 even with an NVIDIA GPU. Behaviour matches 20-VERIFICATION ("Windows: libx264"); comment and the 31 row wording (NVENC on CUDA backend) are stale |
 
 ### Deferred (cosmetic)
 

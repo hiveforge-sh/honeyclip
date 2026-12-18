@@ -1,0 +1,11 @@
+# item: 20-1
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: ./honeyclip.exe preview build/uat31/media/face4k_20s.mp4
+[gpu] Using backend: cpu (CPU)
+  Encoding proxy: 13.7% (speed: 5.4x)                                            Encoding proxy: 38.0% (speed: 7.5x)                                            Encoding proxy: 62.5% (speed: 8.1x)                                            Encoding proxy: 86.0% (speed: 8.4x)                                            Encoding proxy: 86.0% (speed: 8.4x)                                            Encoding proxy: 86.0% (speed: 8.4x)                                            Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                           Encoding proxy: 100.0% (speed: 8.7x)                                                                                                                        
+Proxy created: build\uat31\media\face4k_20s_proxy.mp4 (8.2x realtime)
+# exit: 0
+ffprobe build/uat31/media/face4k_20s.mp4: h264,3840,2160, bytes=13891108
+ffprobe build/uat31/media/face4k_20s_proxy.mp4: h264,1280,720, bytes=1123908

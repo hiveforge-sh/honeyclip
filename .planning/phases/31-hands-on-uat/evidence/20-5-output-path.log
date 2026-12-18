@@ -1,0 +1,13 @@
+# item: 20-5
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: preview -o existing-parent, then -o missing parents
+case A (parent exists) exit=0 exists=yes
+[gpu] Using backend: cpu (CPU)
+                                                                               
+                                                                               
+Error! FFmpeg exited with code -2
+case B (no parent) exit=1 exists=no
+stray proxy beside input: 0
+# exit: 0
