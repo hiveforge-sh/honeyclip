@@ -1,0 +1,47 @@
+# item: 26-3
+# date: 2026-12-18
+# build: 11a2fdbe
+# host: WSL Ubuntu-24.04
+# command: f07_stress.sh run cuda 60 / run cpu 20, unwrapped
+purpose: 31-15 stress of the F-07 fix on the product path (no --wrap: honeyclip drives /usr/bin/ffmpeg exactly as a user would).
+
+ffmpeg: ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers
+gpu: NVIDIA GeForce RTX 3090 Ti, driver 621.47
+checkout: /home/uat/honeyclip at 11a2fdbe (31-14 fix commit); master HEAD 08eaecf3 differs only in .planning docs (git diff --stat 11a2fdbe HEAD -- src tests honeyclip.nimble: empty), so no pull or rebuild
+binary: ./honeyclip mtime 1797614524 > src/reframe/compositor.nim mtime 1797614183 (built in 31-14)
+fix under test (31-14-SUMMARY.md): Branch B, route B2 (DEC-8): no sendcmd; the crop motion is one piecewise expression of t given at launch (balanced sum of d*gte(t,T-0.5us)); segmented render above the 24,000-char cap; validateCropCommands; -nostdin. No retry code: `grep -rn renderWithRetry src` is empty.
+
+Step script /home/uat/f07/s15.sh (run with stdin from /dev/null), outdir /home/uat/f07/fix1:
+$ bash .planning/phases/31-hands-on-uat/f07_stress.sh run cuda 60 /home/uat/f07/fix1 < /dev/null
+$ bash .planning/phases/31-hands-on-uat/f07_stress.sh run cpu 20 /home/uat/f07/fix1 < /dev/null
+start: 2026-12-18T17:31:04Z  end: 2026-12-18T17:50:14Z  elapsed: cuda 880 s, cpu 269 s
+
+STRESS cuda: 60 runs, 0 failed
+FAILED: none
+STRESS cpu: 20 runs, 0 failed
+FAILED: none
+
+Classification per run (clean = exit 0 and no "FFmpeg crashed" line; retried = exit 0 with a "FFmpeg crashed" line; failed = non-zero exit, missing out.mp4 or a crash that ended the run):
+CLASSIFY cuda: 60 clean, 0 retried, 0 failed; backend line '[gpu] backend: cuda' in 60/60 logs (e.g. "Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)")
+CLASSIFY cpu: 20 clean, 0 retried, 0 failed; backend line '[gpu] backend: cpu' in 20/20 logs (e.g. "Info: [gpu] backend: cpu (requested)")
+rc.txt over all 80 run dirs: 80 x 0
+grep over all 80 logs: Parsed_crop 0, 'exit code 139' 0, 'FFmpeg crashed' 0, sendcmd 0, crop.cmd 0
+out.mp4 left behind (kept only for failed runs): 0
+
+F07-SPLIT: cuda 60 clean, 0 retried, 0 failed; cpu 20 clean, 0 retried, 0 failed
+
+Crop / 139 lines: none.
+
+Rate table (Linux, face4k_20s, FFmpeg 6.1.1):
+| Run | Build | Path | cuda failed | cpu failed |
+|-----|-------|------|-------------|------------|
+| 31-07 (finding F-07) | 22ecbd7 | sendcmd | 2/27 combined (1 peakmem + 1 of 20 stress), about 7% | 0/20 |
+| 31-13 F07-BASELINE | 0e51e012 | sendcmd | 0/80 wrapped + 0/40 unwrapped = 0/120 | 0/20 |
+| 31-14 post-fix | 11a2fdbe | B2, no sendcmd | 0/20 (20 clean, 0 retried) | not run |
+| 31-15 (this log) | 11a2fdbe | B2, no sendcmd | 0/60 (60 clean, 0 retried) | 0/20 (20 clean, 0 retried) |
+
+Confidence: 0 failures in 60 runs puts the true per-run failure rate below about 5% at 95% confidence (rule of three, 3/60). The baseline was about 7% (2/27), so this rules out the old rate only roughly. Pooled with the 31-14 post-fix runs (0/80) the bound is about 3.75% (3/80).
+Honesty note: F-07 was never reproduced after 31-07 (0/120 cuda in 31-13 on the old sendcmd build), so a clean stress cannot by itself show the fix works. The evidence for the fix is that B2 removes the runtime command-parsing path (sendcmd -> vf_crop process_command) that the two 31-07 core dumps show failing; no sendcmd or crop.cmd appears in any of these 80 logs.
+
+F07-STRESS: PASS
+# exit: 0
