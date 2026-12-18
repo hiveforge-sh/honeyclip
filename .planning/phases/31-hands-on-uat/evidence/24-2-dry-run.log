@@ -1,0 +1,18 @@
+# item: 24-2
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: python uat_social.py dryrun (post <clip> --to youtube ... --dry-run)
+Dry run: nothing will be uploaded.
+
+YouTube [account: env]
+  title:    UAT 31
+  description: uat
+  tags:     a, b
+  privacy:  private
+  when:     now
+  warning:  not a Short (needs square/vertical and 3 min or less) (use `honeyclip reframe` for vertical video or `honeyclip clips` for shorter clips)
+
+exit 0
+mock requests seen: 0
+DRYRUN: PASS

@@ -1,0 +1,65 @@
+# item: 24-9
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: python uat_social.py queue; python -m unittest social_e2e.test_e2e_queue -v
+Post plan:
+
+TikTok [account: env]
+  title:    uat
+  caption:  uat
+  privacy:  private
+  when:     2026-12-17 19:31 -07:00 (2026-12-18T02:31:00Z) (queued locally)
+  warning:  TikTok: title is empty; using the video title
+
+Summary:
+  TikTok: queued - queued for 2026-12-17 19:31 -07:00 (id e2b2333e)
+
+STEP at: PASS exit=0 tiktok_requests=0
+Posted
+  (none)
+Queue
+  e2b2333e  2026-12-17 19:31 -07:00  TikTok  env  queued  uat.mp4
+
+STEP list: PASS id=e2b2333e
+Error! scheduled time 2026-12-18T01:29:00Z is in the past
+
+STEP past: PASS exit=2 queue_len=1
+Cancelled 2855face
+
+STEP cancel: PASS id=2855face state=['cancelled']
+no posts are due
+
+STEP run-early: PASS inits=0
+waiting 125s for the entry to become due
+TikTok e2b2333e: posting late, it was due 2026-12-17 19:31 -07:00 (late by 1m)
+TikTok e2b2333e: posted https://www.tiktok.com/video/7777
+queue run done: 1 posted, 0 failed
+
+Posted
+  2026-12-18T02:32:15Z  TikTok  env  https://www.tiktok.com/video/7777  uat.mp4  [posted, 66e4a496]
+Queue
+  e2b2333e  2026-12-17 19:31 -07:00  TikTok  env  posted  uat.mp4
+  2855face  2026-12-18 19:29 -07:00  TikTok  env  cancelled  uat2.mp4
+
+STEP run-due: PASS inits=1 state=posted
+no posts are due
+
+STEP run-again: PASS inits=1
+STEP no-secrets: PASS leaked=[]
+QUEUE: PASS
+
+=== python -m unittest social_e2e.test_e2e_queue -v ===
+test_a_at_queues_without_network (social_e2e.test_e2e_queue.QueueE2ETests.test_a_at_queues_without_network) ... ok
+test_b_queue_run_nothing_due (social_e2e.test_e2e_queue.QueueE2ETests.test_b_queue_run_nothing_due) ... ok
+test_c_due_entry_posts_late (social_e2e.test_e2e_queue.QueueE2ETests.test_c_due_entry_posts_late) ... ok
+test_d_cancel (social_e2e.test_e2e_queue.QueueE2ETests.test_d_cancel) ... ok
+test_e_changed_clip_is_never_uploaded (social_e2e.test_e2e_queue.QueueE2ETests.test_e_changed_clip_is_never_uploaded) ... ok
+test_f_lock_blocks_second_run (social_e2e.test_e2e_queue.QueueE2ETests.test_f_lock_blocks_second_run) ... ok
+test_g_lock_of_crashed_run_is_broken (social_e2e.test_e2e_queue.QueueE2ETests.test_g_lock_of_crashed_run_is_broken) ... ok
+test_h_second_at_for_same_clip_is_not_queued_twice (social_e2e.test_e2e_queue.QueueE2ETests.test_h_second_at_for_same_clip_is_not_queued_twice) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 4.718s
+
+OK

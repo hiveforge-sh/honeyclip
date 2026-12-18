@@ -1,0 +1,46 @@
+# item: 24-10
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: uat_social.py serve + schtasks /Create honeyclip-uat31-queue (queue-run.cmd, every 5 min) + schtasks /Delete
+24-10 scheduler (DEC-6 yes), task honeyclip-uat31-queue, current user, no elevation
+serve pid 40644 (mock server), queue entry 40a9dd10 due 19:35 local
+--- schtasks /Create
+SUCCESS: The scheduled task "honeyclip-uat31-queue" has successfully been created.
+--- schtasks /Query
+
+Folder: \
+HostName:      SHADOWSONG
+TaskName:      \honeyclip-uat31-queue
+Next Run Time: 12/17/2026 7:38:00 PM
+Status:        Ready
+Logon Mode:    Interactive only
+
+--- attempt 1 result: task ran at 19:38:02 but the wrapper failed: 'post failed: Access is denied. Additional info: build\'.
+--- cause: uat_social.py serve wrote RELATIVE paths into env.cmd; Task Scheduler runs with another cwd. Harness bug, not a honeyclip bug. Deleting the task, fixing the harness (resolve()), restarting.
+Thu 12/17/2026 19:38:02.46 queue run start
+Error! post failed: Access is denied. Additional info: build\
+Thu 12/17/2026 19:38:02.53 queue run exit 
+--- delete task
+SUCCESS: The scheduled task "honeyclip-uat31-queue" was successfully deleted.
+
+=== attempt 2 (absolute paths): task created 19:42, entry f3eb0e3b due 19:44, mock serve pid 50968
+--- task.log
+Thu 12/17/2026 19:47:01.48 queue run start
+TikTok f3eb0e3b: posting late, it was due 2026-12-17 19:44 -07:00 (late by 3m)
+TikTok f3eb0e3b: posted https://www.tiktok.com/video/7777
+queue run done: 1 posted, 0 failed
+Thu 12/17/2026 19:52:01.46 queue run start
+no posts are due
+(the wrapper's 'exit %ERRORLEVEL%' echo lines are missing: 'exit 0>>file' is parsed by cmd as a handle redirect; wrapper cosmetic only)
+--- requests.json
+{"tiktok_inits": 1, "tiktok_requests": 5, "youtube_initiates": 0, "youtube_requests": 0, "oauth_requests": 0}
+--- queue file state
+[('f3eb0e3b', 'posted')]
+--- schtasks /Delete
+SUCCESS: The scheduled task "honeyclip-uat31-queue" was successfully deleted.
+--- schtasks /Query (must fail)
+ERROR: The system cannot find the file specified.
+query rc=1
+--- serve pid 50968 stopped by stop file:
+INFO: No tasks are running which match the specified criteria.

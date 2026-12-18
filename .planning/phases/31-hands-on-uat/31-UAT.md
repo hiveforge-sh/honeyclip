@@ -14,13 +14,13 @@ class_totals:
   c: 2
   d: 12
 result_totals:
-  pass: 10
+  pass: 14
   fail: 0
   blocked: 1
   handed-off: 0
   deferred: 0
   n/a: 0
-  pending: 26
+  pending: 22
 ---
 
 # Phase 31: Hands-On UAT Report
@@ -44,7 +44,7 @@ Derived: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 | 26 | 2 | 3 | 3 | 0 |
 | Total | 11 | 20 | 37 | 17 |
 
-Results: pass 10, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 26
+Results: pass 14, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 22
 
 ## 2. Results
 
@@ -73,17 +73,17 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 23-2 | F23-2 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | pending | - | - | - | Audible ducking; Claude pre-checks the dip with volumedetect |
 | 23-3 | F23-3 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | d | pending | - | - | - | ElevenLabs live TTS; wait at cost prompt before y (WR-01); one-sentence script |
 | 24-1 | F24-1 | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | YouTube login with own client id/secret; test channel |
-| 24-2 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Dry run runs here with no network; real upload private, delete after |
+| 24-2 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | 2026-12-17 | evidence/24-2-dry-run.log | 82e9f18 | dry run PASS 2026-12-17, evidence/24-2-dry-run.log (title, description, tags a/b, privacy private; 0 requests to loopback mocks); real private upload handed off |
 | 24-3 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Scheduled publish --at and time zone; throwaway channel; delete |
 | 24-4 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | TikTok login (ASSUMED endpoints); record exact errors |
 | 24-5 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | TikTok Direct Post and link format (ASSUMED); unaudited app is self-only |
 | 24-6 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | TikTok unknown-status message; optional, hard to force |
 | 24-7 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Instagram login and /me/accounts (ASSUMED); Business/Creator plus Page |
 | 24-8 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Instagram publish rules and permalink; no private Reels via API, it publishes |
-| 24-9 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pending | - | - | - | Queue --at, post list, queue run idempotent, cancel, past time rejected; mock endpoints |
-| 24-10 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pending | - | - | - | Task Scheduler every 5 min and late-run report; real task against mock, delete after |
-| 24-11 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pending | - | - | - | Clean-folder HTTPS: exe, DLLs, cacert.pem, Git/Nim off PATH; rename cacert.pem shows hint |
-| 24-12 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pending | - | - | - | Phase 21-23 HTTPS features; 401/403 auth error counts as pass, TLS/DLL error is a blocker |
+| 24-9 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-9-queue.log | 82e9f18 | real exe vs loopback mocks: at (queued, 0 requests), list, past time rejected (exit 2, "scheduled time ... is in the past"), cancel, run-early ("no posts are due"), run-due (1 upload, "posting late ... late by 1m", posted), run-again (no 2nd upload); unittest test_e2e_queue 8/8 OK. Used the TikTok mock because --at queueing is for platforms without native scheduling (YouTube --at needs --privacy public and schedules via publishAt at YouTube). Live confirmation optional |
+| 24-10 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-10-scheduler.log | 82e9f18 | DEC-6 yes: task honeyclip-uat31-queue (current user, every 5 min, loopback mocks) ran queue run at 19:47: "posting late, it was due 19:44 (late by 3m)", 1 upload (mock saw tiktok_inits=1); 19:52 run: "no posts are due"; task deleted, schtasks /Query now fails. Attempt 1 failed on a harness bug (relative paths in env.cmd), task deleted and rerun |
+| 24-11 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-11-clean-folder.log | 82e9f18 | clean folder (exe, 8 DLLs incl. pcre64, cacert.pem; PATH=System32;Windows): --version 29.5.0, post list ok, login reached consent URL (no TLS/DLL error; waited for callback until timeout); cacert.pem renamed: post --to youtube gives "CA certificate bundle not found: put cacert.pem beside honeyclip.exe (nimble make copies one); see README ..." and post list still works. Login alone makes no HTTPS call before the browser callback, so the hint was shown via a post to a closed loopback port. F-06 logged |
+| 24-12 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/24-12-https.log | 82e9f18 | clean folder, cacert.pem present: ElevenLabs --list-voices with fake key reached api.elevenlabs.io over HTTPS, "ElevenLabs returned HTTP 401" (no TLS/DLL error). Gemini: no key-only call exists (flash/veo only call generateContent after the 21-4 cost gate), covered by 21-4 hand-off. Piper voice: files already present from plan 03 (md5 2fc642b535197b6305c7c8f92dc8b24f, 1 copy), download not re-run |
 | 24-13 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | a-WSL | pending | - | - | - | POSIX token mode 600 and test_social POSIX test; needs a Linux build on ext4 |
 | 24-14 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Logout and revoke at Google; follows 24-1 |
 | 26-1 | F26-1 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | pending | - | - | - | CoreML on Apple Silicon, 5 steps; hand off |
@@ -266,6 +266,7 @@ Severity: blocker | cosmetic. Disposition: `fixed in 31-NN`, `deferred: <reason>
 
 | Finding | Item | Severity | Disposition | Notes |
 |---------|------|----------|-------------|-------|
+| F-06 | 24-11 | cosmetic | deferred: error wording, fix with next polish pass | `honeyclip voiceover --list-voices --backend=elevenlabs` without cacert.pem prints a raw Nim exception ("net.nim(731) newContext / Error: unhandled exception: No SSL/TLS CA certificates found. [IOError]") instead of the friendly "CA certificate bundle not found" hint that `post` shows; social friendlyError is not applied to voiceover/broll HTTPS paths |
 | F-05 | 26-3 | cosmetic | deferred: doc wording, fix with next docs pass | 26-HUMAN-UAT step 5 `HONEYCLIP_ORT_DIR=/nonexistent honeyclip reframe` does not produce the libfacedetection notice on Windows, because onnxruntime.dll sits beside honeyclip.exe and getAppDir() is searched after the env dir. The fallback only shows on an exe copy without the ORT DLLs (verified, Windows CUDA stand-in). Windows CUDA also showed no speedup over CPU here (0.79x at 720p, 1.03x at 4K 20 s) |
 | F-04 | 26-3 | cosmetic | deferred: environment gap, no product change | `--gpu cuda` failed with Error 127 only in the agent shell: Pieces OS (CUDA 12.4 cudart/cublas, PATH entry 37) precedes CUDA 12.9 and CUDA_PATH was empty in that process, so honeyclip's own CUDA_PATH prepend could not act. With the Pieces entry removed, HONEYCLIP_CUDA_DIR set, CUDA_PATH set, or a fresh environment, CUDA works. Windows CUDA is supported and works; README already documents the Pieces OS case. Nothing to install |
 | F-03 | 21-3, 21-4 | cosmetic | deferred: needs real recorded speech with pauses; user hand-off for 21-3 | broll cannot detect pauses in synthetic speech: whisper base.en emits [BLANK_AUDIO] segments (and collapsed timestamps for short gaps) that fill silent gaps, and broll does not filter non-speech markers the way brandsteps.isNonSpeechOnly does, so measured pause stays under 1 s and score stays below 50. Unproven on real speech; if real clips show the same, this becomes a blocker for PROV broll detection |
