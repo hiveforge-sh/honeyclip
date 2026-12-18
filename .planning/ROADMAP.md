@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 10/10 | Complete   | 2026-12-18 |
+| 31. Hands-On UAT | 11/15 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
