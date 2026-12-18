@@ -216,7 +216,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 31-03-PLAN.md — (wave 2) Blocking package-legitimacy check, then install only the approved tools outside the repo (UAT-01, UAT-02)
+- [x] 31-03-PLAN.md — (wave 2) Blocking package-legitimacy check, then install only the approved tools outside the repo (UAT-01, UAT-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 2/10 | In Progress|  |
+| 31. Hands-On UAT | 3/10 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
