@@ -1,6 +1,6 @@
 ---
 phase: 31-hands-on-uat
-status: partial
+status: gaps
 build_commit: 82e9f18febc1df812f4d52dad1cd2d10105eb057
 build_exe_mtime: 2026-12-17 18:25:35 -0700
 honeyclip_version: 29.5.0

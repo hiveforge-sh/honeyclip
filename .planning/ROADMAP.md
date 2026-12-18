@@ -73,7 +73,7 @@ honeyclip transforms long-form video into engagement-analyzed content with trans
 - [x] **Phase 30: Brand Steps Off External ffmpeg** - branded batches run with no ffmpeg on PATH
  (completed 2026-12-17)
 
-- [ ] **Phase 31: Hands-On UAT** - run, record and close out every v2.0 UAT item, with a gap-closure slot
+- [x] **Phase 31: Hands-On UAT** - run, record and close out every v2.0 UAT item, with a gap-closure slot (completed 2026-12-18)
 
 ## Phase Details
 
@@ -244,7 +244,7 @@ Plans:
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
-- [ ] 31-10-PLAN.md — (wave 9) Record user results, triage findings (open blockers route to /gsd:plan-phase 31 --gaps), mirror into source UAT files with secret scan, final reconciled counts (UAT-02, UAT-03, UAT-04)
+- [x] 31-10-PLAN.md — (wave 9) Record user results, triage findings (open blockers route to /gsd:plan-phase 31 --gaps), mirror into source UAT files with secret scan, final reconciled counts (UAT-02, UAT-03, UAT-04)
 
 ## Progress
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 9/10 | In Progress|  |
+| 31. Hands-On UAT | 10/10 | Complete   | 2026-12-18 |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
