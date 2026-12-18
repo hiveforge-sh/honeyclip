@@ -1,0 +1,103 @@
+# item: 26-3
+# date: 2026-12-18
+# build: 0e51e012 (honeyclip binary in the distro; master a4d8e602 adds only the f07_stress.sh driver; no src change since 31-07's 22ecbd79 touches reframe: `git diff --stat 22ecbd79 HEAD -- src` lists only src/voice/mix.nim)
+# host: WSL Ubuntu-24.04 (RTX 3090 Ti, CUDA 12.8.2), plus Windows 11 for step 4
+# command: bash /home/uat/f07/f07_stress.sh run cuda 40 /home/uat/f07/rc1 --wrap; run cpu 20 /home/uat/f07/rc1 --wrap; run cuda 40 /home/uat/f07/rc1/batch2 --wrap; replay/check (see sections); core analysis of the two 31-07 crash dumps with a stdlib Python ELF-core reader (no gdb)
+purpose: root-cause F-07 (intermittent `[Parsed_crop_1] [Eval] Undefined constant or missing '(' in ''` then `FFmpeg failed with exit code 139` in `honeyclip reframe --gpu cuda` on face4k_20s, Linux).
+
+== 1 Which ffmpeg reframe runs
+ffmpegBin() (src/util/exe.nim:36-42): HONEYCLIP_FFMPEG, then `ffmpeg` beside honeyclip, then PATH. Only ffmpeg-hc sits beside the Linux honeyclip, so reframe runs /usr/bin/ffmpeg.
+$ /usr/bin/ffmpeg -version | head -1
+ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers
+(dpkg: ffmpeg, libavfilter9, libavutil58 all 7:6.1.1-3ubuntu5)
+Captured argument list (ffargs.txt, identical in all 100 wrapped runs apart from the run directory):
+-y -i RD/in.mp4 -vf sendcmd=f=crop.cmd,crop=w=1214:h=2160:x=1173:y=0,scale=1214:2160 -c:v libx264 -preset fast -crf 23 -c:a copy RD/out.mp4
+Working dir: a fresh /tmp/honeyclip_reframe_XXXXXXXX (createTempDir, src/cmds/reframe.nim:472), crop.cmd written at :473, ffmpeg started at :493-494 with {poUsePath, poParentStreams} (stdin inherited, no -nostdin).
+
+== 2 Stress runs (Ubuntu-24.04, fresh 4K copy per run, wrapper saves crop.cmd + args, then execs /usr/bin/ffmpeg)
+dry gate: run cuda 1 /home/uat/f07/dry --wrap -> crop.cmd 530 bytes, ffargs.txt contains -vf and sendcmd=f=crop.cmd: PASS
+2026-12-18T15:50:22Z STRESS cuda: 40 runs, 0 failed / FAILED: none
+2026-12-18T15:56:53Z STRESS cpu: 20 runs, 0 failed / FAILED: none
+2026-12-18T16:00:15Z STRESS cuda: 40 runs, 0 failed / FAILED: none   (batch2, 80 wrapped cuda runs in total)
+extra, unwrapped (product path untouched, as 31-15 will run it):
+2026-12-18T16:19:30Z STRESS cuda: 40 runs, 0 failed / FAILED: none
+Total in this plan: 120 cuda + 20 cpu reframe runs, 0 failures.
+
+== 3 check / diff of crop.cmd
+All 100 wrapped crop.cmd files (80 cuda, 20 cpu) are byte-identical: md5 9d3e30adde56c6a9967f745f604cdec9, 18 lines, 530 bytes.
+=> cuda and cpu produce the same crop.cmd and the same ffmpeg arguments; the backend cannot influence the ffmpeg step for this clip.
+check (strict grammar ^[0-9]+\.[0-9]{3} crop x -?[0-9]+, crop y -?[0-9]+;$ and range 0..3840-W / 0..2160-H), 6 cuda + 5 cpu samples:
+CHECK rc1/cuda-1: lines=18 malformed=0 dup_ts=0 out_of_range=0 x=1171..1174 y=0..0 crop=1214x2160 bytes=530
+CHECK rc1/cuda-2, cuda-17, cuda-40, batch2/cuda-1, batch2/cuda-40, cpu-1, cpu-5, cpu-10, cpu-15, cpu-20: identical result
+No failing run was captured in this plan, so there is no failing crop.cmd from it to diff. The two 31-07 failures are covered by their crash dumps (section 5).
+
+== 4 Replays with ffmpeg alone (identical crop.cmd from rc1/cuda-1, identical arguments)
+Ubuntu 6.1.1:                   REPLAY rc1/cuda-1: 30 runs, 0 failed (exit codes: 0x30)
+Ubuntu 6.1.1 -filter_threads 1: REPLAY rc1/cuda-1: 30 runs, 0 failed (exit codes: 0x30)   (-threads 1 variant not run: the first variant did not fail)
+Ubuntu 6.1.1, exact 31-07 argv and paths (/tmp/tmp.CGS8OdIOI0/in.mp4 recovered from core 559, cwd /tmp/honeyclip_reframe_XXXXXXXX): REPLAY exact-31-07: 30 runs, 0 failed
+ffmpeg-hc 8.0.1: `./ffmpeg-hc -hide_banner -filters` lists crop and scale but not sendcmd.
+  ffmpeg-hc cannot replay: missing filters sendcmd; enabling them would need an FFmpeg rebuild on every platform
+Windows (host Windows 11), PATH ffmpeg `ffmpeg version 9.0-full_build-www.gyan.dev`, cwd build\uat31\f07, same crop.cmd (md5 9d3e30ad...), input build\uat31\media\face4k_20s.mp4:
+  REPLAY windows-9.0: 20 runs, 0 failed (codes: 0 x20)
+No replay of the identical valid crop.cmd crashed on any build.
+
+== 5 The two 31-07 crashes, from their core dumps
+WSL's core_pattern (|/wsl-capture-crash) had saved both 31-07 segfaults on the Windows side, in %TEMP%\wsl-crashes:
+  wsl-crash-1797564461-2619-_usr_bin_ffmpeg-11.dmp  2026-12-17 20:27 (peakmem_4k.sh run 1)
+  wsl-crash-1797564887-559-_usr_bin_ffmpeg-11.dmp   2026-12-17 20:34 (stress.sh, cuda run 2; the log printed Parsed_crop_1 @ 0x5664f7a53800)
+Both are ELF cores of /usr/bin/ffmpeg 6.1.1 started by honeyclip reframe. argv recovered from the core stack (both):
+  /usr/bin/ffmpeg -y -i /tmp/tmp.v1SIB3a2xR/tmp.6dFbbxokfs/in.mp4 -vf sendcmd=f=crop.cmd,crop=w=1214:h=2160:x=1173:y=0,scale=1214:2160 -c:v libx264 -preset fast -crf 23 -c:a copy /tmp/tmp.v1SIB3a2xR/tmp.6dFbbxokfs/out.mp4
+  /usr/bin/ffmpeg -y -i /tmp/tmp.CGS8OdIOI0/in.mp4 -vf sendcmd=f=crop.cmd,crop=w=1214:h=2160:x=1173:y=0,scale=1214:2160 -c:v libx264 -preset fast -crf 23 -c:a copy /tmp/tmp.CGS8OdIOI0/out.mp4
+  (same filter and options as today's runs; core 559's honeyclip ran with stdin </dev/null)
+Fault (both cores identical): main thread, SIGSEGV si_code=1 addr=0x38, rip = libavutil.so.58.29.100 av_expr_eval+0x26, rax=0 (NULL AVExpr*), 43 threads (x264 and h264 frame threads busy elsewhere).
+r14 = the crop AVFilterContext (core 559: 0x5664f7a53800, the exact Parsed_crop_1 address in the 31-07 log), name 'Parsed_crop_1'. Its CropContext:
+  x_expr='1173'  y_expr=''  w_expr='1214'  h_expr='2160'  x_pexpr=non-NULL  y_pexpr=NULL
+  var_values: n=61, t=2.03333, x=1173, y=nan  (first frame after the 2.015 s command)
+Upstream filter 'Parsed_sendcmd_0' (filename crop.cmd) holds only 4 intervals:
+  0.017 crop x 1172 / crop y 0;  0.716 crop x 1171 / crop y 0;  1.715 crop x 1172 / crop y 0;  2.015 crop x 1173 / crop y ''   <- empty argument
+Its commands_str (FFmpeg's private malloc copy of crop.cmd, f_sendcmd.c init) is the FULL 530-byte file (malloc chunk 0x220, terminating NUL at 530, lines 5-18 intact up to `17.002 crop x 1173, crop y 0;\n`), except that two 8-byte words were zeroed:
+  bytes 112..119 (` 0;\n5.71`) and 128..135 (` 1174, c`) are 00, so the C string ends at byte 112: `2.015 crop x 1173, crop y`
+Both cores show the same two zeroed words at the same offsets. In core 2619 the chunk is at 0x5958711b2380, in core 559 at 0x5664f78404c0.
+Pointer scan of both cores: only the sendcmd context references the buffer, and no thread register or heap word points at buf+0x70/+0x80, so the writer can't be named without symbols.
+=> honeyclip wrote a complete, valid crop.cmd. FFmpeg read all of it. Its in-memory copy was then corrupted inside the ffmpeg process before sendcmd parsed it.
+
+== 6 Source reading (FFmpeg 8.0.1 tree at /home/uat/honeyclip/ffmpeg_sources/ffmpeg; the 6.1.1 source was not fetched)
+libavfilter/f_sendcmd.c
+  :431-444 init(): av_file_map(crop.cmd) -> av_malloc(size+1) -> memcpy -> buf[size]=0 -> av_file_unmap; :448 parse_intervals(commands_str) runs right after on the same thread. The zeroed words must have been written between that memcpy and the parse, by another thread (a write before the memcpy would have been overwritten by it).
+  :153-233 parse_command(): :227 cmd->arg = av_get_token(buf, COMMAND_DELIMS) returns "" at a NUL, and there is no check that the argument is non-empty (target and command are checked at :208-213 and :218-223).
+  :567 filter_frame(): avfilter_graph_send_command(graph, "crop", "y", "") at the first frame with ts >= 2.015 s.
+libavfilter/vf_crop.c
+  :317-351 process_command(): :335 av_opt_set(s, "y", "") then config_input(); on failure it restores x/y/w/h but not the parsed expressions.
+  :190-197 config_input(): av_expr_free(x_pexpr/y_pexpr) and set both NULL BEFORE re-parsing; av_expr_parse("") fails -> y_pexpr stays NULL, returns EINVAL.
+  :250-264 filter_frame(): av_expr_eval(s->y_pexpr, ...) with y_pexpr NULL -> NULL deref at offset 0x38 = the observed segfault.
+libavutil/eval.c:410: `Undefined constant or missing '(' in '%s'` prints the primary's start s0; '' = empty expression.
+So any empty x/y crop command segfaults FFmpeg (a robustness bug in crop: a failed runtime command leaves a NULL expression).
+honeyclip side (no defect found for this clip):
+  src/reframe/compositor.nim:222-252 generateCropCommands: line format `{t:.3f} crop x {c.x}, crop y {c.y};` with Nim ints, so an argument can never be empty; returns early for <2 keyframes or duration <= 0 (:240).
+  src/reframe/compositor.nim:69-121 getCropAtTime: zero-length span returns startKf.crop (:115), so there is no division by zero.
+  src/reframe/crop.nim:175-178 interpolateCrop: int(lerp(...)) is unchecked under -d:danger (honeyclip.nimble:336/341), so a NaN would print as a huge integer, never as an empty string. Not seen: every captured x is in 1171..1174, y=0.
+  src/cmds/reframe.nim:435-436 the final keyframe is added at `duration` only when lastTimestamp < duration, so there are no duplicate timestamps (dup_ts=0).
+
+== 7 Deterministic reproducer of the crash mechanism (not of the corruption)
+The string sendcmd parsed in core 559 (4 lines, last line missing its y argument, 112 bytes):
+  0.017 crop x 1172, crop y 0;
+  0.716 crop x 1171, crop y 0;
+  1.715 crop x 1172, crop y 0;
+  2.015 crop x 1173, crop y
+check flags it: `malformed line 4: [2.015 crop x 1173, crop y]` (CHECK core559: lines=4 malformed=1 bytes=112)
+REPLAY /home/uat/f07/core559 (same args, /usr/bin/ffmpeg 6.1.1): 3 runs, 3 failed (exit codes: 139x3)
+  [replay run 1] rc=139: [Parsed_crop_1 @ 0x5b76f95f78c0] [Eval @ 0x7ffefeae35a0] Undefined constant or missing '(' in ''
+  The core of that run shows the same signature as the 31-07 cores: av_expr_eval+0x26, y_expr='', y_pexpr=NULL, n=61, t=2.03333. Its 3 dumps were deleted afterwards (about 5.4 GB); the two 31-07 dumps were kept.
+Unit-test form for 31-14: validateCropCommands must reject the line "2.015 crop x 1173, crop y" (and "0.017 crop x , crop y 0;"). This guards honeyclip's own output only. The F-07 corruption happens inside ffmpeg after a valid file is read, so a pre-write validator cannot catch it.
+
+== 8 Hypotheses
+- A (honeyclip writes a bad command): refuted. The on-disk crop.cmd was complete and valid in both failing runs (FFmpeg's copy holds all 530 bytes, lines 5-18 intact), and it is byte-identical on cuda and cpu.
+- stdin keyboard commands (ffmpeg inherits honeyclip's stdin, and the CLI 'c' key sends filter commands): not the cause. Core 559's honeyclip had stdin </dev/null, and a keyboard command would not zero bytes inside sendcmd's buffer. Still a real hardening gap: 31-07's "honeyclip consumed the script's stdin" was this ffmpeg child reading stdin. 31-14 could add -nostdin.
+- Fits: intermittent memory corruption inside the /usr/bin/ffmpeg 6.1.1 process (two zeroed qwords in a freshly malloc'd 0x220 chunk). It truncates sendcmd's command text, which yields an empty `crop y` argument, which crop turns into a NULL expression and a segfault. GPU vs CPU is not a factor: the ffmpeg input is identical. 31-07 saw 2 of 27 GPU runs, this plan 0 of 120 cuda + 0 of 20 cpu + 0 of 90 Linux replays + 0 of 20 Windows replays.
+- Not shown: FFmpeg alone crashing on the identical valid crop.cmd (0 of 90 replays), so classification B's proof requirement is not met.
+- Proposal needing user approval (not fetched): gdb (Ubuntu archive, about 4 MB) plus the ffmpeg/libav* dbgsym packages could name the thread and code that writes the zeros, using the two kept 31-07 cores. The classification does not need them.
+
+F07-BASELINE: cuda 0/80, cpu 0/20 (wrapped); also cuda 0/40 unwrapped; 31-07 reference cuda 2/27, cpu 0/20
+F07-CAUSE: C crop.cmd was valid and FFmpeg read it whole, but in both 31-07 crash dumps FFmpeg 6.1.1's own heap copy of it had two zeroed words that truncated the last parsed command to an empty `crop y`, which vf_crop turns into a NULL expression and a segfault; FFmpeg-side corruption shown by the cores but not reproduced by replay (0/90 on 6.1.1, 0/20 on Windows 9.0), so it fits neither A nor the replay-proven B
+F07-REPRO: none 0 failures in 120 cuda + 20 cpu reframe runs and 110 ffmpeg-only replays on 2026-12-18; only the crash mechanism is deterministic (a crop.cmd whose last command has an empty argument segfaults 6.1.1 3/3, section 7)
+# exit: 0
