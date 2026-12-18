@@ -251,6 +251,31 @@ proc generateCropCommands*(comp: Compositor): CropCommands =
       lastX = c.x
       lastY = c.y
 
+const MaxCropFilterLen* = 24_000
+
+type
+  CropStep* = object
+    us*: int64   ## command time in microseconds (sendcmd's resolution)
+    x*, y*: int
+  CropSegment* = object
+    startUs*, endUs*: int64  ## -1 = open (clip start / clip end)
+    filter*: string
+
+proc validateCropCommands*(text: string; srcW, srcH, w, h: int): string =
+  ""  # RED stub
+
+proc parseCropSteps*(text: string): seq[CropStep] =
+  discard  # RED stub
+
+proc thresholdStr*(us: int64): string =
+  ""  # RED stub
+
+proc planCropSegments*(cc: CropCommands; cap = MaxCropFilterLen): seq[CropSegment] =
+  discard  # RED stub
+
+proc buildCropFilter*(cc: CropCommands; cap = MaxCropFilterLen): string =
+  ""  # RED stub
+
 proc renderReframe*(inputPath, outputPath: string, comp: Compositor,
                    width, height: int): bool =
   ## Render reframed video using FFmpeg
