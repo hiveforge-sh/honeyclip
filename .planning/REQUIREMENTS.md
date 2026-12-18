@@ -41,10 +41,10 @@ Milestone goal: close every debt item carried from v2.0 and the outstanding hand
 
 ### Hands-On UAT
 
-- [ ] **UAT-01**: Every v2.0 UAT check that can run on this Windows + WSL machine (RTX 3090 Ti) is run and its result recorded
-- [ ] **UAT-02**: Visual and audio checks have prepared commands and a results sheet, and the user's results are recorded
-- [ ] **UAT-03**: Mac and live-account checks are recorded as handed to the user with exact commands; any live post uses private, unlisted or test accounts, and paid API runs have a spend cap
-- [ ] **UAT-04**: Blockers found during UAT are fixed within the milestone; cosmetic findings are deferred; UAT is tracked at the granular item level and reports both counts (audit tool's 20 and the file-level items)
+- [x] **UAT-01**: Every v2.0 UAT check that can run on this Windows + WSL machine (RTX 3090 Ti) is run and its result recorded
+- [x] **UAT-02**: Visual and audio checks have prepared commands and a results sheet, and the user's results are recorded
+- [x] **UAT-03**: Mac and live-account checks are recorded as handed to the user with exact commands; any live post uses private, unlisted or test accounts, and paid API runs have a spend cap
+- [x] **UAT-04**: Blockers found during UAT are fixed within the milestone; cosmetic findings are deferred; UAT is tracked at the granular item level and reports both counts (audit tool's 20 and the file-level items)
 
 ## Future Requirements
 
@@ -90,10 +90,10 @@ Deferred. Tracked but not in this roadmap.
 | BRAND-07 | Phase 30 | Complete |
 | BRAND-08 | Phase 30 | Complete |
 | BRAND-09 | Phase 30 | Complete |
-| UAT-01 | Phase 31 | Pending |
-| UAT-02 | Phase 31 | Pending |
-| UAT-03 | Phase 31 | Pending |
-| UAT-04 | Phase 31 | Pending |
+| UAT-01 | Phase 31 | Complete |
+| UAT-02 | Phase 31 | Complete |
+| UAT-03 | Phase 31 | Complete |
+| UAT-04 | Phase 31 | Complete |
 
 **Coverage:**
 - v2.1 requirements: 24 total
