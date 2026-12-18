@@ -211,8 +211,8 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 31-01-PLAN.md — (wave 1) Fresh nimble make + build stamp; 31-UAT.md with all 37 rows; check_uat.py (20/37/11 reconciliation, per-class checks, secret scan); evidence convention (UAT-01, UAT-04)
-- [ ] 31-02-PLAN.md — (wave 1) Facts sheet and six user decisions DEC-1..DEC-6: accounts, spend cap, ComfyUI, Piper/DeepFilterNet, WSL Linux build, Task Scheduler (UAT-01, UAT-03)
+- [x] 31-01-PLAN.md — (wave 1) Fresh nimble make + build stamp; 31-UAT.md with all 37 rows; check_uat.py (20/37/11 reconciliation, per-class checks, secret scan); evidence convention (UAT-01, UAT-04)
+- [x] 31-02-PLAN.md — (wave 1) Facts sheet and six user decisions DEC-1..DEC-6: accounts, spend cap, ComfyUI, Piper/DeepFilterNet, WSL Linux build, Task Scheduler (UAT-01, UAT-03)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 0/TBD | Not started | - |
+| 31. Hands-On UAT | 2/10 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
