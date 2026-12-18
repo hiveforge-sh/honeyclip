@@ -1,0 +1,29 @@
+# item: 23-1
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: python .planning/phases/31-hands-on-uat/uat_brand.py voice (HONEYCLIP_PIPER=%USERPROFILE%\honeyclip-uat31\piper-venv\Scripts\piper.exe, HONEYCLIP_VOICES_DIR=build/uat31/voices)
+voice present, not downloaded again: 63201294 bytes, md5 2fc642b535197b6305c7c8f92dc8b24f (24-12 log: expected 2fc642b535197b6305c7c8f92dc8b24f)
+list-voices exit 0 | lessac line: ['  en_US-lessac-medium  medium  60.3 MiB  [installed]']
+23-1 voiceover exit 0  Info: voiceover: backend local (Piper), 3 units
+Info: voiceover: synthesizing 1/3
+Info: voiceover: synthesizing 2/3
+Info: voiceover: synthesizing 3/3
+Info: Voice-over output: %USERPROFILE%\git\honeyclip\build\uat31\user-package\23-1-voice.wav
+23-1 WAV size 1851574 ffprobe sample_rate,channels,duration: 24000,1,38.572833
+23-2 voiceover exit 0  Info: voiceover: backend local (Piper), 3 units
+Info: voiceover: synthesizing 1/3
+Info: voiceover: synthesizing 2/3
+Info: voiceover: synthesizing 3/3
+Info: Voice-over output: %USERPROFILE%\git\honeyclip\build\uat31\user-package\23-2-duck.mp4
+23-2 output: video 10.000 s, audio 7.858 s (bed audio is 10 s, cues 0-2.5, 3-5, 6-8 s)
+440 Hz bed, narrow band mean volume, original track alone 5.1-5.9 s: -17.3 dB
+  output cue 1 (0.3-2.2 s): -19.2 dB
+  output gap after cue 1 (2.6-2.9 s): -17.8 dB
+  output cue 2 (3.2-4.4 s): -28.4 dB
+  output gap after cue 2 (5.1-5.9 s): -17.3 dB
+  output cue 3 (6.2-7.5 s): -27.5 dB
+dip: bed in gap -17.3 dB vs bed inside cue 2 -28.4 dB -> 11.1 dB; gap vs original 0.0 dB
+NOTE (finding F-10): output audio ends at 7.858 s, video runs 10.000 s; the original audio stops when the narration ends instead of recovering to the end
+VOICE-PRECHECK: PASS
+# exit: 0

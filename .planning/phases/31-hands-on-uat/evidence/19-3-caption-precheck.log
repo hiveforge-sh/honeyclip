@@ -1,0 +1,17 @@
+# item: 19-3
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: python .planning/phases/31-hands-on-uat/uat_brand.py caption (caption burn, no ffmpeg on PATH)
+transcript: 11 words, speech 0.00-4.94 s, nothing after; clip 8.0 s 1280x720 blue
+PATH during run: %USERPROFILE%\git\honeyclip\build\uat31\19-3\tripwire;C:\WINDOWS\System32;C:\WINDOWS
+--- stdout ---
+  Burning captions into %USERPROFILE%\git\honeyclip\build\uat31\19-3\19-3-caption.mp4...
+                                                                               
+Created: %USERPROFILE%\git\honeyclip\build\uat31\19-3\19-3-caption.mp4
+--- stderr ---
+
+exit: 0
+white pixels in lower third: t=1.0 s (words on screen) 12083; t=6.5 s (after last word) 0
+CAPTION-PRECHECK: PASS
+# exit: 0

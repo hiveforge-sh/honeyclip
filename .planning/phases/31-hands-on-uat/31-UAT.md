@@ -17,10 +17,10 @@ result_totals:
   pass: 16
   fail: 0
   blocked: 1
-  handed-off: 0
+  handed-off: 6
   deferred: 0
   n/a: 0
-  pending: 20
+  pending: 14
 ---
 
 # Phase 31: Hands-On UAT Report
@@ -44,7 +44,7 @@ Derived: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 | 26 | 2 | 3 | 3 | 0 |
 | Total | 11 | 20 | 37 | 17 |
 
-Results: pass 16, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 20
+Results: pass 16, fail 0, blocked 1, handed-off 6, deferred 0, n/a 0, pending 14
 
 ## 2. Results
 
@@ -52,12 +52,12 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 
 | ID | Audit | Source | Class | Status | Date | Evidence | Build | Notes |
 |----|-------|--------|-------|--------|------|----------|-------|-------|
-| 19-1 | F19-1 | 19-VERIFICATION.md | b | pending | - | - | - | Superseded in part: brand steps run in-process or ffmpeg-hc (Phase 30); re-run with no ffmpeg on PATH |
+| 19-1 | F19-1 | 19-VERIFICATION.md | b | handed-off | 2026-12-17 | evidence/19-1-watermark-precheck.log | 82e9f18 | WATERMARK-PRECHECK PASS (no ffmpeg on PATH; logo colour at bottom-right, top-left plain); user judges position, scale, opacity |
 | 19-2 | F19-2 | 19-VERIFICATION.md | a | pass | 2026-12-17 | evidence/19-2-order.log | 82e9f18 | no ffmpeg on PATH (tripwire never called; ffmpeg-hc beside app); frames red at 1.0 s (253,0,0), testsrc grey at 3.01 s, blue at 5.06 s (0,0,254); duration 6.060 s vs sum 6.020 s; user visual glance optional |
-| 19-3 | F19-3 | 19-VERIFICATION.md | b | pending | - | - | - | 150 px bottom margin is known, not a finding |
+| 19-3 | F19-3 | 19-VERIFICATION.md | b | handed-off | 2026-12-17 | evidence/19-3-caption-precheck.log | 82e9f18 | CAPTION-PRECHECK PASS (caption-colour pixels at 1.0 s, none at 6.5 s); 150 px bottom margin is known, not a finding; user judges look |
 | 20-1 | F20-1 | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-1-proxy.log | 82e9f18 | 4K 3840x2160 13,891,108 B -> proxy 1280x720 1,123,908 B at face4k_20s_proxy.mp4 beside input; 8.2x realtime |
 | 20-2 | F20-2 | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-2-speed.log | 82e9f18 | 3 runs 8.04/7.30/7.53 s, median 7.53 s, 60 s 4K -> 8.0x realtime (target 2-3x); encoder libx264 CPU; PREV-02 not in v2.1 REQUIREMENTS.md so nothing to tick there; recorded in 20-VERIFICATION.md and v2.0-REQUIREMENTS.md |
-| 20-3 | F20-3 | 20-VERIFICATION.md | b | pending | - | - | - | Needs a real TTY; Claude shell has none |
+| 20-3 | F20-3 | 20-VERIFICATION.md | b | handed-off | 2026-12-17 | user-package/README.md | 82e9f18 | Needs a real TTY; Claude shell has none; user runs it in run-visual-audio.cmd and watches for one in-place progress line |
 | 20-4 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-4-encoder.log | 82e9f18 | Windows detectGpu() always returns CPU, so libx264 ultrafast ran (ffprobe encoder tag Lavc libx264); matches 20-VERIFICATION line 153 (Windows uses libx264). NVENC proxy path is Linux CUDA only, not reachable on this machine; CPU path is the only one here. Cosmetic F-01: stale comment in gpu_runtime.nim and expectation wording. Mac (VideoToolbox) part handed off with 26-1 |
 | 20-5 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-5-output-path.log | 82e9f18 | Existing parent: file written, exit 0. Missing parent dirs: exit 1, no file, no stray proxy, no crash, but message is only "FFmpeg exited with code -2" (cosmetic F-02) |
 | 20-6 | extra | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-6-quiet.log | 82e9f18 | -q: exit 0, stdout 0 bytes, stderr 0 bytes, file exists |
@@ -68,9 +68,9 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 21-4 | F21-3 | 21-VERIFICATION.md | d | pending | 2026-12-17 | evidence/21-4-cost-gate.log | 82e9f18 | free cost-gate check: not reached, run ended "No B-roll insertion points detected" (no speech clip yields insertions, see F-03), no network call, fake key grep 0; non-TTY path refuses without prompting (static read of veo.nim). Class d paid run stays for plan 08 |
 | 22-1 | F22-1 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/22-1-local-dfn.log | 82e9f18 | re-run on dfn-venv (DEC-4c): speech-to-noise gap input 23.0 -> local 40.5 dB (FFmpeg-only 29.1), -16.0 LUFS, mono and duration kept; measured not listened; earlier pass 2026-10-28 |
 | 22-2 | F22-2 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | d | pending | - | - | - | ElevenLabs Voice Isolator and cost prompt; pair with 23-3 |
-| 22-3 | F22-3 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | b | pending | - | - | - | Neural listen needs DeepFilterNet venv (decision); -30 dB silence threshold is known |
-| 23-1 | F23-1 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | pending | - | - | - | Piper install and voice download need approval; Claude checks WAV, duration, md5; user listens |
-| 23-2 | F23-2 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | pending | - | - | - | Audible ducking; Claude pre-checks the dip with volumedetect |
+| 22-3 | F22-3 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | b | handed-off | 2026-12-17 | evidence/22-3-enhance-precheck.log | 82e9f18 | ENHANCE-PRECHECK PASS: gap 23.0 -> 29.1 (ffmpeg) / 40.5 dB (neural), -16.1 / -16.0 LUFS; measured not listened; user listens, and tests a recording over 1 h; -30 dB threshold is known |
+| 23-1 | F23-1 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | handed-off | 2026-12-17 | evidence/23-1-piper-precheck.log | 82e9f18 | VOICE-PRECHECK PASS: voice reused from 24-12 (md5 matches, no second download), WAV 24 kHz mono 38.6 s; user listens |
+| 23-2 | F23-2 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | handed-off | 2026-12-17 | evidence/23-2-ducking-precheck.log | 82e9f18 | VOICE-PRECHECK PASS: 440 Hz bed dips about 11 dB under narration and recovers between cues; F-10: audio ends at 7.9 s, video at 10 s; user listens |
 | 23-3 | F23-3 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | d | pending | - | - | - | ElevenLabs live TTS; wait at cost prompt before y (WR-01); one-sentence script |
 | 24-1 | F24-1 | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | YouTube login with own client id/secret; test channel |
 | 24-2 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | 2026-12-17 | evidence/24-2-dry-run.log | 82e9f18 | dry run PASS 2026-12-17, evidence/24-2-dry-run.log (title, description, tags a/b, privacy private; 0 requests to loopback mocks); real private upload handed off |
@@ -92,45 +92,57 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 
 ## 3. User results sheet (class b)
 
+Run `.planning\phases\31-hands-on-uat\user-package\run-visual-audio.cmd` (double-click, or run from any folder in a real terminal). It opens each prepared output in turn and prints what to look or listen for. Record each result here (`Result: pass` or `Result: fail`, plus notes) or just reply with `ID: pass|fail, notes`. Prepared 2026-12-17 on build 82e9f18; outputs sit in `build\uat31\user-package\` (gitignored). The Command lines below are the exact commands that made each output, from the repo root. The pre-checks are objective measurements by Claude, not judgements: they say the output exists and is measurably right, not that it looks or sounds good.
+
+Optional extra, not one of the six class-b items: 21-3 (ComfyUI b-roll, class a, row stays `blocked`) needs a real talking clip with multi-second pauses, which this machine lacks. If you have one, run `.planning\phases\31-hands-on-uat\user-package\run-21-3-broll.cmd "<path to your talking clip>"`. It starts ComfyUI from `%USERPROFILE%\honeyclip-uat31\ComfyUI\ComfyUI_windows_portable`, runs the render with the local SDXL workflow, checks that audio is kept, the `_broll.json` sidecar is written and `-q` keeps face detection, then stops ComfyUI. Record the 21-3 result on the line below; the row in Section 2 only changes when you report back.
+
+- 21-3 optional extra, Result: ____ (script prints `OVERALL: PASS` or `FAIL`, plus AUDIO-KEPT, SIDECAR and QUIET-FACES lines; Notes: ____)
+
 ### 19-1
 
-Command: TBD by 31-08
-Look for:
+Command: python .planning/phases/31-hands-on-uat/uat_brand.py watermark  (batch with a template: edit "none", [brand.watermark] imagePath logo.png, position bottom-right, scale 0.2, opacity 0.8; run with no ffmpeg on PATH)
+Look for: a red square logo in the bottom-right corner of the 640x360 blue clip, 20 percent of the width (128 px), slightly transparent (opacity 0.8, so it reads as red with a little blue showing through), about 10 px from the edges, present for the whole 4 s, and no logo in any other corner. Open `build\uat31\user-package\19-1-watermark.mp4`.
+Pre-check: PASS (2026-12-17), logo colour found at the bottom-right centre (201,0,49), top-left stays plain blue (0,0,252), output 640x360; evidence/19-1-watermark-precheck.log
 Result: ____
 Notes: ____
 
 ### 19-3
 
-Command: TBD by 31-08
-Look for:
+Command: python .planning/phases/31-hands-on-uat/uat_brand.py caption  (honeyclip caption burn -i <1280x720 blue clip> -t <11-word transcript> -o 19-3-caption.mp4; run with no ffmpeg on PATH, default style traditional)
+Look for: white words with a dark outline near the bottom, font Liberation Sans Bold at 60 px, words appearing in time over the first 4.9 s and gone after the last word, text readable and not clipped. The fixed 150 px bottom margin is known, not a finding. Open `build\uat31\user-package\19-3-caption.mp4`.
+Pre-check: PASS (2026-12-17), 12083 near-white pixels in the lower third at 1.0 s (words on screen), 0 at 6.5 s (after the last word); evidence/19-3-caption-precheck.log
 Result: ____
 Notes: ____
 
 ### 20-3
 
-Command: TBD by 31-08
-Look for:
+Command: .\honeyclip.exe preview build\uat31\media\face4k_60s.mp4 -o build\uat31\user-package\20-3.mp4  (run in a real terminal; run-visual-audio.cmd runs it for you)
+Look for: ONE progress line that updates in place (percent and time changing on the same line). It fails if every update scrolls onto a new line.
+Pre-check: none possible, Claude's shell has no TTY (the non-TTY quiet and file checks are 20-1, 20-2, 20-6); user-package/README.md
 Result: ____
 Notes: ____
 
 ### 22-3
 
-Command: TBD by 31-08
-Look for:
+Command: .\honeyclip.exe enhance build\uat31\user-package\22-3-noisy-original.mp4 --backend=ffmpeg -o build\uat31\user-package\22-3-enhanced-ffmpeg.mp4  (neural copy: put %USERPROFILE%\honeyclip-uat31\dfn-venv\Scripts first on PATH and use --backend=local -o ...22-3-enhanced-neural.mp4). For your own recording longer than 1 hour: .\honeyclip.exe enhance "<your recording longer than 1 hour>" --backend=ffmpeg -o enhanced.mp4
+Look for: play original, then ffmpeg, then neural (8.5 s each, same Piper speech over pink noise). The two enhanced clips should have less hiss with clear speech and no watery or robotic artifacts; hiss that never fully goes away on the ffmpeg one is expected. On the long recording: no audible seam at each 10 minute chunk boundary and picture and sound still in sync at the end. Known, not findings: the fixed -30 dB silence threshold for chunking, and the old -17.4 vs -16 LUFS gap (fixed by G-1).
+Pre-check: PASS (2026-12-17), durations unchanged (8.548 s); speech-to-noise gap original 23.0 dB, ffmpeg 29.1 dB, neural 40.5 dB; integrated loudness -16.3, -16.1, -16.0 LUFS; measured, not listened to; the real over-1-hour file is yours; evidence/22-3-enhance-precheck.log
 Result: ____
 Notes: ____
 
 ### 23-1
 
-Command: TBD by 31-08
-Look for:
+Command: .\honeyclip.exe voiceover tests\fixtures\voice_sample.txt -o build\uat31\user-package\23-1-voice.wav  (HONEYCLIP_PIPER=%USERPROFILE%\honeyclip-uat31\piper-venv\Scripts\piper.exe and HONEYCLIP_VOICES_DIR=build\uat31\voices)
+Look for: clear English narration of the sample script (about 38 s), no clipping, no long dead air, words not swallowed, voice acceptable for narration.
+Pre-check: PASS (2026-12-17), voice en_US-lessac-medium already present from plan 03, not downloaded again (63,201,294 bytes, md5 2fc642b535197b6305c7c8f92dc8b24f, same as evidence/24-12-https.log), listed as [installed], WAV 24000 Hz mono 38.6 s; evidence/23-1-piper-precheck.log
 Result: ____
 Notes: ____
 
 ### 23-2
 
-Command: TBD by 31-08
-Look for:
+Command: .\honeyclip.exe voiceover tests\fixtures\voice_sample.srt --video build\uat31\media\duck_base.mp4 --mix duck -o build\uat31\user-package\23-2-duck.mp4  (same Piper variables as 23-1; duck_base.mp4 is a 10 s clip with a steady 440 Hz tone as the original audio)
+Look for: the tone drops clearly while the narrator speaks (cues at 0-2.5, 3-5 and 6-8 s) and comes back up between lines. Known and already recorded as F-10, so do not rate it here: the audio track ends when the narration ends (about 7.9 s) while the picture runs to 10 s.
+Pre-check: PASS (2026-12-17), 440 Hz band: original 17.3 dB below full scale, output in the gaps -17.3 dB (no dip), inside cue 2 -28.4 dB and cue 3 -27.5 dB (dip about 11 dB); output audio 7.858 s vs video 10.000 s (F-10); evidence/23-2-ducking-precheck.log
 Result: ____
 Notes: ____
 
@@ -266,6 +278,7 @@ Severity: blocker | cosmetic. Disposition: `fixed in 31-NN`, `deferred: <reason>
 
 | Finding | Item | Severity | Disposition | Notes |
 |---------|------|----------|-------------|-------|
+| F-10 | 23-2 | blocker | open: gap closure | `honeyclip voiceover --video clip.mp4 --mix duck` cuts the original audio when the narration ends: on a 10 s clip with a 10 s audio track and cues ending at 8 s, the output audio stream is 7.858 s while the video is 10.000 s (ffprobe), so the rest of the original sound vanishes instead of recovering. Cause by inspection: the duck graph in src/voice/mix.nim `duckFilterGraph` feeds `sidechaincompress`, which ends at its shorter input (the narration), before `amix duration=first`. Ducking itself works (about 11 dB dip, full recovery between cues: evidence/23-2-ducking-precheck.log). Not yet checked for `--mix track` or `replace` |
 | F-09 | 24-13, 26-3 | cosmetic | deferred: environment gap, add libpcre3 to bootstrap.sh and README Linux notes with the next docs pass | `./honeyclip` on a fresh Ubuntu 24.04 prints `could not load: libpcre.so(.3\|.1\|)` until `apt install libpcre3`; bootstrap.sh's apt list does not include it. Installed in the Ubuntu-24.04 test distro to continue |
 | F-08 | 26-3 | blocker | open: gap closure | `nimble make` fails to link on Linux (Ubuntu 24.04, GCC 13.3, Nim 2.2.6): `undefined reference to svt_av1_enc_*` and `svt_metadata_*` from libavcodec.a(libsvtav1.o). `build/lib/libSvtAv1Enc.a` from `nimble makeff` holds LTO objects with no svt_* entries in its archive index, so ld never extracts them. Workaround used, no code changed: `gcc-ranlib build/lib/libSvtAv1Enc.a`, then `nimble make` succeeded. A fresh Linux build with SVT-AV1 (the default) therefore fails; fix in honeyclip.nimble's SVT-AV1 install step (run ranlib with the LTO plugin, or build without LTO). Evidence: evidence/wsl-build.log |
 | F-07 | 26-3 | blocker | open: gap closure | Intermittent crash of `honeyclip reframe --gpu cuda` on Linux (WSL2, RTX 3090 Ti, 4K clip face4k_20s): `[Parsed_crop_1] Undefined constant or missing '(' in ''` then `Error! FFmpeg failed with exit code 139` (segfault). Seen twice: once in the first `tests/ml/peakmem_4k.sh` run (reframe face4k_20s, PEAKMEM: FAIL) and once in a 20-run stress (1 of 20); 0 of 20 with `--gpu cpu`; six later full peakmem runs passed. The crop expression is empty, which points to a race around the crop/sendcmd data when the GPU backend is used. Windows CUDA was not stress-tested. Evidence: evidence/26-3-linux.log |

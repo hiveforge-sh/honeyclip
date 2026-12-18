@@ -1,0 +1,21 @@
+# item: 23-2
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: same run as 23-1-piper-precheck.log; honeyclip voiceover tests/fixtures/voice_sample.srt --video build/uat31/media/duck_base.mp4 --mix duck
+23-2 voiceover exit 0  Info: voiceover: backend local (Piper), 3 units
+Info: voiceover: synthesizing 1/3
+Info: voiceover: synthesizing 2/3
+Info: voiceover: synthesizing 3/3
+Info: Voice-over output: %USERPROFILE%\git\honeyclip\build\uat31\user-package\23-2-duck.mp4
+23-2 output: video 10.000 s, audio 7.858 s (bed audio is 10 s, cues 0-2.5, 3-5, 6-8 s)
+440 Hz bed, narrow band mean volume, original track alone 5.1-5.9 s: -17.3 dB
+  output cue 1 (0.3-2.2 s): -19.2 dB
+  output gap after cue 1 (2.6-2.9 s): -17.8 dB
+  output cue 2 (3.2-4.4 s): -28.4 dB
+  output gap after cue 2 (5.1-5.9 s): -17.3 dB
+  output cue 3 (6.2-7.5 s): -27.5 dB
+dip: bed in gap -17.3 dB vs bed inside cue 2 -28.4 dB -> 11.1 dB; gap vs original 0.0 dB
+NOTE (finding F-10): output audio ends at 7.858 s, video runs 10.000 s; the original audio stops when the narration ends instead of recovering to the end
+VOICE-PRECHECK: PASS
+# exit: 0

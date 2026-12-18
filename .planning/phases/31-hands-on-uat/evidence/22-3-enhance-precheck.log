@@ -1,0 +1,16 @@
+# item: 22-3
+# date: 2026-12-17
+# build: 82e9f18
+# host: Windows
+# command: python .planning/phases/31-hands-on-uat/uat_brand.py enhance (honeyclip enhance --backend=ffmpeg and --backend=local)
+command: .\honeyclip.exe enhance .\build\uat31\user-package\22-3-noisy-original.mp4 --backend=ffmpeg -o .\build\uat31\user-package\22-3-enhanced-ffmpeg.mp4
+ Info: Enhanced output: %USERPROFILE%\git\honeyclip\build\uat31\user-package\22-3-enhanced-ffmpeg.mp4
+exit: 0
+command: .\honeyclip.exe enhance .\build\uat31\user-package\22-3-noisy-original.mp4 --backend=local -o .\build\uat31\user-package\22-3-enhanced-neural.mp4
+ Info: Enhanced output: %USERPROFILE%\git\honeyclip\build\uat31\user-package\22-3-enhanced-neural.mp4
+exit: 0
+22-3-noisy-original.mp4: duration 8.548 s; speech mean -15.8 dB; noise-only tail mean -38.8 dB; gap 23.0 dB; I:         -16.3 LUFS
+22-3-enhanced-ffmpeg.mp4: duration 8.548 s; speech mean -15.4 dB; noise-only tail mean -44.5 dB; gap 29.1 dB; I:         -16.1 LUFS
+22-3-enhanced-neural.mp4: duration 8.548 s; speech mean -15.4 dB; noise-only tail mean -55.9 dB; gap 40.5 dB; I:         -16.0 LUFS
+ENHANCE-PRECHECK: PASS
+# exit: 0
