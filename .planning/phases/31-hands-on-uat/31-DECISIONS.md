@@ -141,6 +141,10 @@ Choice: (2026-12-17) `new distro Ubuntu-24.04` (`wsl --install -d Ubuntu-24.04`)
 Options: yes (create `honeyclip-uat31-queue` for about 15 minutes, deleted at the end of plan 06) / no (24-10 runs the wrapper by hand and is recorded `deferred: no real Task Scheduler entry (DEC-6)`).
 Choice: (2026-12-17) yes. Plan 06 may create the current-user task `honeyclip-uat31-queue` (every 5 minutes, loopback mocks only) and must delete it with `schtasks /Delete /TN honeyclip-uat31-queue /F` at the end of plan 06.
 
+### DEC-7 Does a mitigated F-07 close the blocker?
+
+Answer (user, 2026-12-18): Yes. If 31-15 passes with retries, or F-07 is never reproduced, F-07 counts as closed under the qualified wording `fixed in 31-14 (with bounded retry)` or `mitigated in 31-14 (not reproduced)`, and check_uat.py accepts exactly those two forms. Any failed run in the 31-15 stress still leaves F-07 `open: gap closure`.
+
 ## Installed
 
 Legitimacy confirmed by user 2026-12-17: A, B, C, D, E, F (as listed)
