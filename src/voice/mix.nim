@@ -71,6 +71,12 @@ proc buildTrimCmd*(inWav, outWav: string; durSec: float): string =
   quoteShell(ffmpegBin()) & " -hide_banner -loglevel error -y -i " &
     quoteShell(inWav) & &" -t {durSec:.3f} " & quoteShell(outWav)
 
+proc buildPadCmd*(inWav, outWav: string; durSec: float): string =
+  ## Pad the narration with trailing silence up to the whole video duration
+  ## (F-10), so sidechaincompress/amix and the narration track run to the end.
+  quoteShell(ffmpegBin()) & " -hide_banner -loglevel error -y -i " &
+    quoteShell(inWav) & &" -af apad=whole_dur={durSec:.3f} " & quoteShell(outWav)
+
 proc normalizeNarration*(inWav, outWav: string): bool =
   ## D-12: Phase 22 step, one linear gain to -16 LUFS plus the -2 dB limiter.
   runLoudnormTwoPassSubprocess(inWav, outWav)
@@ -90,6 +96,10 @@ proc runMix(cmdFor: proc (keepExtra: bool): string; outPath: string;
 
 proc mixNarration*(video, narrationWav, outPath: string;
                    mode: MixMode): tuple[ok: bool, err: string] =
+  ## Mix the narration into `video`. Narration longer than the video is
+  ## trimmed to it; narration shorter than the video is padded with silence
+  ## to the video duration so every mode's audio covers the whole video
+  ## (F-10). Narration stays anchored at timeline zero (no itsoffset).
   if not fileExists(video):
     return (false, "could not read video: " & video)
   let pv = probeAudio(video)
@@ -99,15 +109,22 @@ proc mixNarration*(video, narrationWav, outPath: string;
     if "Duration:" notin o:
       return (false, "could not read video: " & video)
   var narr = narrationWav
-  var trimmed = ""
+  var temp = ""  # the trim or pad temp file, whichever was created
   defer:
-    if trimmed.len > 0 and fileExists(trimmed): discard tryRemoveFile(trimmed)
+    if temp.len > 0 and fileExists(temp): discard tryRemoveFile(temp)
   let pn = probeAudio(narrationWav)
   if pv.durationSec > 0 and pn.durationSec > pv.durationSec + 0.05:
-    trimmed = narrationWav.changeFileExt("") & "_trim.wav"
-    let (_, code) = execCmdEx(buildTrimCmd(narrationWav, trimmed, pv.durationSec))
-    if code == 0 and fileExists(trimmed): narr = trimmed
-    else: trimmed = ""
+    temp = narrationWav.changeFileExt("") & "_trim.wav"
+    let (_, code) = execCmdEx(buildTrimCmd(narrationWav, temp, pv.durationSec))
+    if code == 0 and fileExists(temp): narr = temp
+  elif pv.durationSec > 0 and pn.durationSec > 0 and
+       pn.durationSec < pv.durationSec - 0.05:
+    temp = narrationWav.changeFileExt("") & "_pad.wav"
+    let (o, code) = execCmdEx(buildPadCmd(narrationWav, temp, pv.durationSec))
+    if code != 0 or not fileExists(temp):
+      let tail = if o.len > 400: o[o.len - 400 .. ^1] else: o
+      return (false, "could not pad narration to the video length: " & tail.strip)
+    narr = temp
   var eff = mode
   if pv.audioTracks == 0 and mode in {mmDuck, mmTrack}:
     warning "voiceover: " & video &

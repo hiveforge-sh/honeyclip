@@ -41,6 +41,12 @@ suite "mix commands":
     check " -map 0:a " notin z
   test "trim cmd":
     check " -t 12.500 " in buildTrimCmd("n.wav", "t.wav", 12.5)
+  test "pad cmd":
+    let c = buildPadCmd("n.wav", "p.wav", 3.0)
+    check " -af apad=whole_dur=3.000 " in c
+    check quoteShell("n.wav") in c
+    check quoteShell("p.wav") in c
+    check "itsoffset" notin c
 
 proc ff(args: string): bool =
   execCmdEx(quoteShell(ffmpegBin()) & " -hide_banner -loglevel error -y " & args).exitCode == 0
