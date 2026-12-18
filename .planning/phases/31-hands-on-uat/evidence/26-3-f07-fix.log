@@ -1,0 +1,82 @@
+# item: 26-3
+# date: 2026-12-18
+# build: 11a2fdbe
+# host: Windows 11 (FFmpeg 9.0 gyan.dev, RTX 3090 Ti) and WSL Ubuntu-24.04 (FFmpeg 6.1.1-3ubuntu5, CUDA)
+# command: framemd5 equivalence (eq.sh, below); honeyclip.exe reframe face4k_20s --gpu cuda; Linux step script (pull, nimble make, t_reframe_cropcmd, smoke, forced-segment smoke, f07_stress.sh run cuda 20 /home/uat/f07/fix0/stress)
+purpose: 31-14 F-07 fix, Branch B route B2 (DEC-8): reframe gives the crop motion as one piecewise expression of t at launch, no sendcmd. Hard gate: framemd5 of the old sendcmd render equals the new expression render.
+
+== 1 Equivalence gate (hard gate, DEC-8)
+Inputs: face4k = the 31-13 crop.cmd (18 lines, 530 bytes, md5 9d3e30ad..., crop 1214x2160 at x=1173 y=0);
+synthx = big x motion from a compositor (6 keyframes over 20 s, 1214x2160, 1200 commands, x 0..2626);
+synthxy = x and y motion (3 keyframes over 6 s, 1214x1500, 360 commands).
+old chain: sendcmd=f=crop.cmd,crop=w=W:h=H:x=X0:y=Y0,scale=W:H
+new chain: crop=w=W:h=H:x='X0+(balanced sum of d*gte(t,T-0.5us))':y=...,scale=W:H (built by buildCropFilter)
+segmented: planCropSegments at a small cap, each segment trim=end=..,select='gte(t,..)*lt(t,..)',<crop>,scale; frame hashes concatenated
+per-frame: ffmpeg -nostdin -i face4k_20s.mp4 -vf <chain> -an -f framemd5
+Expression value at each command timestamp (helper evaluator, also in tests/ml/t_reframe_cropcmd.nim):
+  face4k: 18 commands, filter 424 chars, mismatches 0 (at T and 1 us before T)
+  synthx: 1200 commands, filter 26700 chars (built with cap 30000 for this test only), mismatches 0; 4 segments, mismatches 0
+  synthxy: 360 commands, filter 15703 chars, mismatches 0; 4 segments, mismatches 0
+Windows, ffmpeg 9.0-full_build-www.gyan.dev:
+FRAMEMD5 face4k: old 600 frames, new 600 frames, IDENTICAL (a4832464963b vs a4832464963b); distinct frame hashes in old: 600
+SEGMENTED face4k: 2 segments, 600 frames, frame hashes vs old: IDENTICAL
+FRAMEMD5 synthx: old 600 frames, new 600 frames, IDENTICAL (89aae618e339 vs 89aae618e339); distinct frame hashes in old: 600
+SEGMENTED synthx: 4 segments, 600 frames, frame hashes vs old: IDENTICAL
+FRAMEMD5 synthxy: old 600 frames, new 600 frames, IDENTICAL (cb44d264c692 vs cb44d264c692); distinct frame hashes in old: 600
+SEGMENTED synthxy: 4 segments, 600 frames, frame hashes vs old: IDENTICAL
+Ubuntu-24.04, /usr/bin/ffmpeg 6.1.1-3ubuntu5:
+FRAMEMD5 face4k: old 600 frames, new 600 frames, IDENTICAL (dd7ccb3717f0 vs dd7ccb3717f0); distinct frame hashes in old: 600
+SEGMENTED face4k: 2 segments, 600 frames, frame hashes vs old: IDENTICAL
+FRAMEMD5 synthx: old 600 frames, new 600 frames, IDENTICAL (ec6c4626b702 vs ec6c4626b702); distinct frame hashes in old: 600
+SEGMENTED synthx: 4 segments, 600 frames, frame hashes vs old: IDENTICAL
+FRAMEMD5 synthxy: old 600 frames, new 600 frames, IDENTICAL (c7120f254e7e vs c7120f254e7e); distinct frame hashes in old: 600
+SEGMENTED synthxy: 4 segments, 600 frames, frame hashes vs old: IDENTICAL
+GATE: PASS (6/6 single-expression and 6/6 segmented comparisons identical)
+
+== 2 Found while running the gate: FFmpeg 9.0 rejects a flat sum of 99+ terms
+First builder emitted one flat sum X0+d1*gte(..)+d2*gte(..)+... face4k (18 terms) passed; the synthetic clips failed on 9.0:
+[Parsed_crop_0 @ ...] Failed to configure input pad on Parsed_crop_0   (exit 127, no crash)
+Probe on 9.0: x='0+1*gte(t,1)+...' works with 98 terms, fails with 99; plain '0+1+1+...' (200) also fails;
+balanced parenthesised sum of 200 and 1000 terms works; 200 groups of 5 fails (the limit is the length of one +-chain).
+FFmpeg 8.0.1's eval.c (read in the distro tree) has no such limit, so it is newer than 8.0.1.
+Fix: terms nested as a balanced binary tree (depth log2 n); regression test "expression nests instead of one flat sum" (RED: longest chain 1001, GREEN: <= 3).
+
+== 3 Windows build and smoke
+nimble --verbose make: honeyclip.exe 2026-12-18 10:15:20 (was 08:39:25), newer than src/reframe/compositor.nim (10:12:24)
+$ CUDA_PATH=".../CUDA/v12.9" ./honeyclip.exe reframe build/uat31/media/face4k_20s.mp4 --strategy largest-face --gpu cuda -o build/uat31/f07/win-smoke.mp4 < /dev/null
+rc=0
+Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+  Filter: crop=w=1214:h=2160:x='1173+((((-1*gte(t,0.0169995)+-1*gte(t,0.7159995))+(1*gte(t,1.7149995)+1*gte(t,2.0149995)))+...
+stream|codec_type=video|duration=20.000000|nb_read_frames=600|
+stream|codec_type=audio|duration=20.000000|nb_read_frames=938
+$ HONEYCLIP_REFRAME_FILTER_CAP=200 ./honeyclip.exe reframe ... -o build/uat31/f07/win-seg.mp4
+rc=0
+Crop motion is too long for one FFmpeg command line; rendering 3 segments and joining them
+Running FFmpeg (segment 1 of 3)... / (segment 2 of 3)... / (segment 3 of 3)... / Joining segments...
+stream|codec_type=video|duration=20.000000|nb_read_frames=600|
+stream|codec_type=audio|duration=20.000000|nb_read_frames=938
+
+== 4 Linux (Ubuntu-24.04, uat, /home/uat/honeyclip)
+Note: a first step-script run had no nimble on PATH (non-login shell, make rc=127), so its smoke and stress ran the old 31-12 binary; those results were discarded. The rerun below exports PATH=$HOME/.nimble/bin:... first.
+git pull --ff-only origin master -> 11a2fdbe
+nimble make: rc=0, honeyclip mtime 1797608793 -> 1797614524 (newer), ranlib mentions in make log: 0 (F-08 stays fixed)
+bash tests/run_nim_test.sh tests/ml/t_reframe_cropcmd.nim -> RUN_NIM_TEST: rc=0 ok=24 failed=0
+$ ./honeyclip reframe build/test-media/face4k_20s.mp4 --strategy largest-face --gpu cuda -o /tmp/f07-smoke.mp4 < /dev/null
+rc=0
+[gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+  Filter: crop=w=1214:h=2160:x='1173+((((-1*gte(t,0.0169995)+-1*gte(t,0.7159995))+...
+stream|codec_type=video|duration=20.000000|nb_read_frames=600|
+stream|codec_type=audio|duration=20.000000|nb_read_frames=938
+$ HONEYCLIP_REFRAME_FILTER_CAP=200 ./honeyclip reframe ... -o /tmp/f07-seg.mp4
+rc=0, 3 segments joined, video 600 frames, audio 938 frames, [gpu] backend: cuda
+
+== 5 Post-fix stress (unwrapped product path, 31-13 driver)
+$ bash .planning/phases/31-hands-on-uat/f07_stress.sh run cuda 20 /home/uat/f07/fix0/stress < /dev/null
+STRESS cuda: 20 runs, 0 failed
+FAILED: none
+rc.txt: 0 x20; "[gpu] backend: cuda" in 20/20 logs; sendcmd in run logs: 0; crop.cmd mentions: 0; retry lines: 0
+=> 20 clean, 0 retried, 0 failed
+
+F07-FIX: B2 (no sendcmd; piecewise crop expression of t, balanced; segmented render above the 24,000-character cap; validator; -nostdin; no retry)
+F07-POSTFIX: cuda 20 clean, 0 retried, 0 failed (Linux 6.1.1); baseline 31-07 cuda 2/27, 31-13 cuda 0/120
+# exit: 0
