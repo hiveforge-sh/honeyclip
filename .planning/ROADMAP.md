@@ -228,7 +228,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 31-06-PLAN.md — (wave 5) Social on loopback mocks: 24-2 dry run, 24-9 queue, 24-10 Task Scheduler per DEC-6, 24-11 clean-folder HTTPS, 24-12 (UAT-01)
+- [x] 31-06-PLAN.md — (wave 5) Social on loopback mocks: 24-2 dry run, 24-9 queue, 24-10 Task Scheduler per DEC-6, 24-11 clean-folder HTTPS, 24-12 (UAT-01)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 5/10 | In Progress|  |
+| 31. Hands-On UAT | 6/10 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
