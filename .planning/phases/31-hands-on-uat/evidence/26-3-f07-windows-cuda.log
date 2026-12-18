@@ -1,0 +1,36 @@
+# item: 26-3
+# date: 2026-12-18
+# build: 11a2fdbe (honeyclip.exe mtime 2026-12-18 10:15:20 -0700, built in 31-14 from 11a2fdbe; master 08eaecf3 has no src change since)
+# host: Windows
+# command: 10 x honeyclip.exe reframe build/uat31/f07/in-<i>.mp4 --strategy largest-face --gpu cuda -o build/uat31/f07/win-out-<i>.mp4 < /dev/null (Git Bash)
+purpose: 31-15 Windows CUDA repeat runs of the F-07 fix (B2, no sendcmd) on face4k_20s (3840x2160, 20 s). Device: NVIDIA GeForce RTX 3090 Ti, driver 621.47.
+
+PATH ffmpeg: ffmpeg version 9.0-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers
+Environment: CUDA_PATH=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.9 (F-04 environment gap).
+Input copied fresh from build/uat31/media/face4k_20s.mp4 to in-<i>.mp4 before each run; input and output deleted after each passing run. video-frames = ffprobe -count_frames nb_read_frames of the output.
+
+== Attempt 1 (discarded, environment only; not F-07)
+PATH had CUDA v12.9\bin but not the cuDNN bin dir. All 10 runs exited 1 after 1-2 s, before FFmpeg was started:
+  Error! [gpu-failure] --gpu cuda face detection failed mid-run: ONNX Runtime error: ... cuDNN is unavailable or disabled for CUDA Execution Provider: LoadLibrary failed for cudnn64_9.dll with error 2
+No Parsed_crop, crash or exit-code lines; no FFmpeg process ran. This is the same agent-shell environment gap recorded in evidence/26-3-windows-cuda.log (cudnn64_9.dll not on PATH; the 31-07 stand-in put CUDNN\v9.29\bin\12.9\x64 first). The product reported the missing dependency clearly; nothing about the crop path was exercised. Logs kept in build/uat31/f07/attempt1-nocudnn/ (git-ignored).
+
+== Attempt 2 (counted)
+PATH head: /c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.9/bin;/c/Program Files/NVIDIA/CUDNN/v9.29/bin/12.9/x64; (environment only, same as the 31-07 Windows stand-in)
+cudnn64_9.dll: /c/Program Files/NVIDIA/CUDNN/v9.29/bin/12.9/x64/cudnn64_9.dll
+start: 2026-12-18T17:51:20Z  end: 2026-12-18T17:54:24Z
+run 1: rc=0 15s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 2: rc=0 13s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 3: rc=0 21s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 4: rc=0 15s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 5: rc=0 14s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 6: rc=0 15s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 7: rc=0 15s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 8: rc=0 15s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 9: rc=0 15s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+run 10: rc=0 15s backend-cuda-lines=1 Parsed_crop=0 crash/retry/exit-code-lines=0 video-frames=600 -> clean
+backend line (each run): Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+filter line (each run): crop=w=1214:h=2160:x='1173+((((-1*gte(t,0.0169995)+... (piecewise expression, no sendcmd)
+
+F07-SPLIT: cuda 10 clean, 0 retried, 0 failed
+F07-WINDOWS: PASS
+# exit: 0
