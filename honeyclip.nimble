@@ -512,7 +512,12 @@ let svtav1 = Package(
   sourceUrl: "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v3.1.0/SVT-AV1-v3.1.0.tar.bz2",
   sha256: "8231b63ea6c50bae46a019908786ebfa2696e5743487270538f3c25fddfa215a",
   buildSystem: "cmake",
-  buildArguments: @["-DBUILD_APPS=OFF", "-DBUILD_DEC=OFF", "-DBUILD_ENC=ON", "-DENABLE_NASM=ON"],
+  # F-08: SVT-AV1 enables LTO by default for GCC >= 9. On Ubuntu 24.04 / GCC 13.3
+  # the installed libSvtAv1Enc.a then has an archive index without the svt_*
+  # symbols, so libavcodec's libsvtav1.o cannot link. Linux-only: the Windows
+  # MinGW build links as is and macOS AppleClang already defaults the option OFF.
+  buildArguments: @["-DBUILD_APPS=OFF", "-DBUILD_DEC=OFF", "-DBUILD_ENC=ON", "-DENABLE_NASM=ON"] &
+    (when defined(linux): @["-DSVT_AV1_LTO=OFF"] else: newSeq[string]()),
   ffFlag: "--enable-libsvtav1",
 )
 let whisper = Package(
