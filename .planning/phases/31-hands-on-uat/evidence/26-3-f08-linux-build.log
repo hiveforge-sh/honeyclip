@@ -1,0 +1,89 @@
+# item: 26-3
+# date: 2026-12-18
+# build: 0e51e012
+# host: WSL Ubuntu-24.04
+# command: bash /home/uat/f08-steps.sh < /dev/null  (as uat in /home/uat/honeyclip; steps: git pull --ff-only origin master; rm -rf ffmpeg_sources/libsvtav1; rm -f build/lib/libSvtAv1Enc.a; nimble makeff; nimble make; ./honeyclip --version; ./honeyclip build/test-media/face720_10s.mp4 --edit none -c:v libsvtav1 -o /tmp/f08_av1.mkv; ffprobe)
+purpose: F-08 fix check after 31-12 (honeyclip.nimble passes -DSVT_AV1_LTO=OFF to SVT-AV1 on Linux). Fresh SVT-AV1 build, then nimble make with no gcc-ranlib.
+Full log in the distro: /home/uat/build-f08.log (makeff: /home/uat/f08-makeff.log, make: /home/uat/f08-make.log). Trimmed below: git pull file list, makeff/make bulk output and the encode progress bar removed.
+Download guard: a curl shim that exits 97 was first on PATH for the whole run; makeff printed 0 "BLOCKED DOWNLOAD" lines (all tarballs cached).
+
+=== 1 git pull (2026-12-18T15:43:41Z)
+$ git pull --ff-only origin master
+   22ecbd79..0e51e012  master     -> origin/master
+Fast-forward
+$ git log --oneline -1
+0e51e012 fix(31-12): build SVT-AV1 without LTO on Linux so libSvtAv1Enc.a links (F-08)
+nim: Nim Compiler Version 2.2.6 [Linux: amd64]
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+
+=== 1b cached tarball sha256 (pinned in honeyclip.nimble)
+$ sha256sum ffmpeg_sources/SVT-AV1-v3.1.0.tar.bz2
+8231b63ea6c50bae46a019908786ebfa2696e5743487270538f3c25fddfa215a  ffmpeg_sources/SVT-AV1-v3.1.0.tar.bz2   (matches the pinned sha256)
+
+=== 2 before: archive index of the original broken archive (from 31-07)
+$ nm --print-armap /home/uat/libSvtAv1Enc.a.orig | sed -n '/^Archive index:/,/^$/p' | grep -c 'svt_av1_enc_init in'
+BEFORE_ARMAP_COUNT=0 (expected 0)
+
+=== 3 force fresh SVT-AV1 build (2026-12-18T15:43:42Z)
+$ rm -rf ffmpeg_sources/libsvtav1; rm -f build/lib/libSvtAv1Enc.a
+T0=1797608622
+
+=== 4 nimble makeff (2026-12-18T15:43:43Z)
+$ nimble makeff < /dev/null
+SVT-AV1 configure line from the makeff log:
+RUN: cmake -DCMAKE_INSTALL_PREFIX=/home/uat/honeyclip/build -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DBUILD_APPS=OFF -DBUILD_DEC=OFF -DBUILD_ENC=ON -DENABLE_NASM=ON -DSVT_AV1_LTO=OFF ..
+(tail) INSTALL	libavutil/libavutil.pc
+MAKEFF_EXIT=0   (about 2 min: the other packages' build trees were still in place, so only SVT-AV1 built from scratch; FFmpeg reconfigured and reinstalled)
+
+=== 5 hard gates (2026-12-18T15:45:36Z)
+(a) rebuild happened
+ffmpeg_sources/libsvtav1 exists again; SVT-AV1 RUN: cmake line present (above)
+ARCHIVE_MTIME=1797608702 T0=1797608622   (stat -c %Y build/lib/libSvtAv1Enc.a, newer than T0)
+GATE a: PASS
+(b) CMakeCache
+$ grep '^SVT_AV1_LTO' ffmpeg_sources/libsvtav1/build_cmake/CMakeCache.txt
+SVT_AV1_LTO:BOOL=OFF
+GATE b: PASS
+(c) archive index after rebuild
+$ nm --print-armap build/lib/libSvtAv1Enc.a | sed -n '/^Archive index:/,/^$/p' | grep 'svt_av1_enc_init in'
+svt_av1_enc_init in enc_handle.c.o
+AFTER_ARMAP_COUNT=1 (expected >= 1)
+AFTER_ARMAP_SVT_ENTRIES=4353   (index lines starting with svt_)
+GATE c: PASS
+(d) LTO objects
+$ nm -A build/lib/libSvtAv1Enc.a | grep -c '__gnu_lto_'
+AFTER_LTO_OBJECTS=0 (expected 0)
+GATE d: PASS
+note: the same nm count is also 0 on the original archive (nm's LTO plugin hides the marker symbols), so the section check below is the discriminating one:
+$ readelf -S --wide <archive> | grep -c '\.gnu\.lto_'
+ORIG_LTO_SECTIONS=10268   ORIG_MEMBERS_WITH_LTO=233 of 247
+AFTER_LTO_SECTIONS=0      AFTER_MEMBERS_WITH_LTO=0 of 247
+
+=== 6 nimble make, no gcc-ranlib (2026-12-18T15:45:37Z)
+$ nimble make < /dev/null
+(tail)
+Hint: mm: orc; threads: on; opt: speed; options: -d:danger
+143997 lines; 54.262s; 424.328MiB peakmem; proj: /home/uat/honeyclip/src/main.nim; out: /home/uat/honeyclip/honeyclip [SuccessX]
+Copied ONNX Runtime libraries from build/lib/ort next to honeyclip
+Copied LiberationSans-Bold.ttf and its OFL license next to honeyclip
+Copied ffmpeg-hc next to honeyclip
+MAKE_EXIT=0
+ranlib mentions in make log: 0   (no gcc-ranlib run anywhere in this script)
+HONEYCLIP_MTIME=1797608793 T0=1797608622
+$ ./honeyclip --version
+29.5.0
+GATE 6: PASS
+
+=== 7 AV1 smoke (2026-12-18T15:46:33Z)
+$ ./honeyclip build/test-media/face720_10s.mp4 --edit none -c:v libsvtav1 -o /tmp/f08_av1.mkv < /dev/null
+Svt[info]: SVT [config]: AQ mode / Variance Boost 					: 2 / 0
+Svt[info]: -------------------------------------------
+Finished. took 1.42 seconds (0:00:01)
+sh: 1: xdg-open: Permission denied   (honeyclip tries to open the output; no desktop in the distro, harmless)
+ENCODE_EXIT=0
+$ ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 /tmp/f08_av1.mkv
+av1
+GATE 7: PASS
+
+F08-FIX: PASS
+# exit: 0
