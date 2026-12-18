@@ -224,7 +224,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 31-05-PLAN.md — (wave 4) 19-2 brand order with no ffmpeg on PATH, 22-1, 26-3 Windows CUDA stand-in (UAT-01)
+- [x] 31-05-PLAN.md — (wave 4) 19-2 brand order with no ffmpeg on PATH, 22-1, 26-3 Windows CUDA stand-in (UAT-01)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 4/10 | In Progress|  |
+| 31. Hands-On UAT | 5/10 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
