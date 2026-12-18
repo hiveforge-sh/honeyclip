@@ -1,0 +1,26 @@
+# item: 19-2
+# date: 2026-12-17
+# build: 82e9f18f
+# host: Windows
+# command: python .planning/phases/31-hands-on-uat/uat_brand.py order
+main duration 2.020s size 640x360
+ffmpeg-hc beside app copy: True
+PATH during run: %USERPROFILE%\git\honeyclip\build\uat31\19-2\tripwire;C:\WINDOWS\System32;C:\WINDOWS
+--- batch stdout ---
+[batch] Template: %USERPROFILE%\git\honeyclip\build\uat31\19-2\tpl\t.toml
+[batch] Found 1 video file(s)
+[batch] Steps: edit -> intro/outro join
+[batch] Processing 1 files with 1 worker(s)
+[batch] OK   main.mp4 (0.6s)
+[batch] 1/1 100% elapsed 0:00 ETA 0:00
+[batch] Done: 1 succeeded, 0 failed of 1
+--- batch stderr ---
+
+batch exit: 0
+brand-step tool: no external ffmpeg/ffprobe call (tripwire marker absent); brand step used ffmpeg-hc/in-process
+t=1.0 intro  rgb=(253, 0, 0)
+t=3.01 main   rgb=(120, 126, 128)
+t=5.06 outro  rgb=(0, 0, 254)
+duration out=6.060 want=6.020 diff=0.040
+ORDER: PASS
+# exit: 0

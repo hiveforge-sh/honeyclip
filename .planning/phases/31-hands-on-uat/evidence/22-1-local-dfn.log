@@ -1,0 +1,19 @@
+# item: 22-1
+# date: 2026-12-17
+# build: 82e9f18f
+# host: Windows
+# command: PATH=%USERPROFILE%\honeyclip-uat31\dfn-venv\Scripts;$PATH honeyclip enhance noisy.mp4 --backend=local -o out_local.mp4 (re-run, DEC-4c approved; also --backend=ffmpeg for comparison)
+re-run: DeepFilterNet 0.5.6 venv (Python 3.11, torch 2.2.2 CPU) installed by plan 31-03.
+input: Piper en_US-lessac-medium speech (6.55 s) + 2 s noise-only tail, mixed with pink noise (anoisesrc amplitude 0.06), muxed to mp4 with a testsrc video.
+speech-to-noise gap = mean volume 0.3-5.8 s (speech) minus mean volume 6.9-8.3 s (noise only tail), by volumedetect.
+noisy speech_mean=-15.8 dB noise_mean=-38.8 dB gap=23.0 dB  I: -16.3 LUFS
+video,8.520000 audio,1,8.548042 
+out_ff speech_mean=-15.4 dB noise_mean=-44.5 dB gap=29.1 dB  I: -16.1 LUFS
+video,8.520000 audio,1,8.548042 
+out_local speech_mean=-15.4 dB noise_mean=-55.9 dB gap=40.5 dB  I: -16.0 LUFS
+video,8.520000 audio,1,8.548042 
+honeyclip stdout (local): Info: Enhanced output: build/uat31/22-1/out_local.mp4
+local exit 0; ffmpeg exit 0; durations unchanged (audio 8.548 s in and out), mono stayed mono
+2026-10-28 reference (22-HUMAN-UAT test 1): local raised the gap 21.8 -> 30.8 dB (35.2 after the later loudness fix), FFmpeg-only 25.9 (30.1 after). This run: input 23.0, FFmpeg-only 29.1, local 40.5 dB. Same ordering, local best, loudness -16.0 LUFS.
+Note: measured, not listened to.
+# exit: 0

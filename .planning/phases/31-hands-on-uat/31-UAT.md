@@ -14,13 +14,13 @@ class_totals:
   c: 2
   d: 12
 result_totals:
-  pass: 8
+  pass: 10
   fail: 0
   blocked: 1
   handed-off: 0
   deferred: 0
   n/a: 0
-  pending: 28
+  pending: 26
 ---
 
 # Phase 31: Hands-On UAT Report
@@ -44,7 +44,7 @@ Derived: 20 audit-tool items + 17 extra = 37 granular items in 11 files.
 | 26 | 2 | 3 | 3 | 0 |
 | Total | 11 | 20 | 37 | 17 |
 
-Results: pass 8, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 28
+Results: pass 10, fail 0, blocked 1, handed-off 0, deferred 0, n/a 0, pending 26
 
 ## 2. Results
 
@@ -53,7 +53,7 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | ID | Audit | Source | Class | Status | Date | Evidence | Build | Notes |
 |----|-------|--------|-------|--------|------|----------|-------|-------|
 | 19-1 | F19-1 | 19-VERIFICATION.md | b | pending | - | - | - | Superseded in part: brand steps run in-process or ffmpeg-hc (Phase 30); re-run with no ffmpeg on PATH |
-| 19-2 | F19-2 | 19-VERIFICATION.md | a | pending | - | - | - | Order checked by frame colour; duration = sum; run without ffmpeg on PATH |
+| 19-2 | F19-2 | 19-VERIFICATION.md | a | pass | 2026-12-17 | evidence/19-2-order.log | 82e9f18 | no ffmpeg on PATH (tripwire never called; ffmpeg-hc beside app); frames red at 1.0 s (253,0,0), testsrc grey at 3.01 s, blue at 5.06 s (0,0,254); duration 6.060 s vs sum 6.020 s; user visual glance optional |
 | 19-3 | F19-3 | 19-VERIFICATION.md | b | pending | - | - | - | 150 px bottom margin is known, not a finding |
 | 20-1 | F20-1 | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-1-proxy.log | 82e9f18 | 4K 3840x2160 13,891,108 B -> proxy 1280x720 1,123,908 B at face4k_20s_proxy.mp4 beside input; 8.2x realtime |
 | 20-2 | F20-2 | 20-VERIFICATION.md | a | pass | 2026-12-17 | evidence/20-2-speed.log | 82e9f18 | 3 runs 8.04/7.30/7.53 s, median 7.53 s, 60 s 4K -> 8.0x realtime (target 2-3x); encoder libx264 CPU; PREV-02 not in v2.1 REQUIREMENTS.md so nothing to tick there; recorded in 20-VERIFICATION.md and v2.0-REQUIREMENTS.md |
@@ -66,7 +66,7 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 21-2 | extra | 21-VERIFICATION.md | a | pass | 2026-12-17 | evidence/21-2-test-broll.log | 82e9f18 | python tests/test_broll.py -v: Ran 12, OK, 1 skipped (live render, HONEYCLIP_E2E_LIVE); original expectation was 3 OK + 1 skipped, count differs but no failures |
 | 21-3 | F21-2 | 21-VERIFICATION.md | a | blocked | 2026-12-17 | evidence/21-3-render.log | 82e9f18 | DEC-3 install done, but honeyclip finds no B-roll insertion point in any available clip: testsrc/face clips have no speech, and Piper speech with 2-6 s gaps gives [BLANK_AUDIO] segments or collapsed timestamps (see F-03). ComfyUI never started. Client accepts "images" outputs by static read. Needs a real talking clip with natural pauses: hand off to user |
 | 21-4 | F21-3 | 21-VERIFICATION.md | d | pending | 2026-12-17 | evidence/21-4-cost-gate.log | 82e9f18 | free cost-gate check: not reached, run ended "No B-roll insertion points detected" (no speech clip yields insertions, see F-03), no network call, fake key grep 0; non-TTY path refuses without prompting (static read of veo.nim). Class d paid run stays for plan 08 |
-| 22-1 | F22-1 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | a | pending | - | - | - | carried: passed 2026-10-28; re-run only if the venv is rebuilt |
+| 22-1 | F22-1 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | a | pass | 2026-12-17 | evidence/22-1-local-dfn.log | 82e9f18 | re-run on dfn-venv (DEC-4c): speech-to-noise gap input 23.0 -> local 40.5 dB (FFmpeg-only 29.1), -16.0 LUFS, mono and duration kept; measured not listened; earlier pass 2026-10-28 |
 | 22-2 | F22-2 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | d | pending | - | - | - | ElevenLabs Voice Isolator and cost prompt; pair with 23-3 |
 | 22-3 | F22-3 | 22-VERIFICATION.md; 22-HUMAN-UAT.md | b | pending | - | - | - | Neural listen needs DeepFilterNet venv (decision); -30 dB silence threshold is known |
 | 23-1 | F23-1 | 23-VERIFICATION.md; 23-HUMAN-UAT.md | b | pending | - | - | - | Piper install and voice download need approval; Claude checks WAV, duration, md5; user listens |
