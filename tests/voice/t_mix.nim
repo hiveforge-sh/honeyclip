@@ -45,6 +45,25 @@ suite "mix commands":
 proc ff(args: string): bool =
   execCmdEx(quoteShell(ffmpegBin()) & " -hide_banner -loglevel error -y " & args).exitCode == 0
 
+proc audioStreamSec(path: string; idx = 0): float =
+  ## Duration of one AUDIO STREAM (not the container): decode it and read the
+  ## last time= value. -1.0 when ffmpeg reports none (F-10 regression guard).
+  let (o, _) = execCmdEx(quoteShell(ffmpegBin()) & " -nostdin -hide_banner -i " &
+    quoteShell(path) & " -map 0:a:" & $idx & " -f null -")
+  let at = o.rfind("time=")
+  if at < 0: return -1.0
+  var t = ""
+  var i = at + 5
+  while i < o.len and o[i] in {'0'..'9', ':', '.'}:
+    t.add o[i]
+    inc i
+  let parts = t.split(':')
+  if parts.len != 3: return -1.0
+  try:
+    result = parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2])
+  except ValueError:
+    result = -1.0
+
 suite "mix runner":
   if ffmpegBin() == "":
     echo "skipping: no ffmpeg"
@@ -66,14 +85,18 @@ suite "mix runner":
       let p = probeAudio(o)
       check p.audioTracks == 1
       check abs(p.durationSec - 3.0) < 0.2
+      check abs(audioStreamSec(o, 0) - 3.0) < 0.1
     test "replace":
       let o = d / "rep.mp4"
       check mixNarration(vid, nar, o, mmReplace).ok
       check probeAudio(o).audioTracks == 1
+      check abs(audioStreamSec(o, 0) - 3.0) < 0.1
     test "track":
       let o = d / "trk.mkv"
       check mixNarration(vid, nar, o, mmTrack).ok
       check probeAudio(o).audioTracks == 2
+      check abs(audioStreamSec(o, 0) - 3.0) < 0.1
+      check abs(audioStreamSec(o, 1) - 3.0) < 0.1
     test "no-audio video":
       let o1 = d / "na_duck.mp4"
       let o2 = d / "na_trk.mp4"
@@ -81,10 +104,12 @@ suite "mix runner":
       check mixNarration(vidNoA, nar, o2, mmTrack).ok
       check probeAudio(o1).audioTracks == 1
       check probeAudio(o2).audioTracks == 1
+      check abs(audioStreamSec(o1, 0) - 3.0) < 0.1
     test "overlong narration trimmed":
       let o = d / "long.mp4"
       check mixNarration(vid, nar5, o, mmDuck).ok
       check abs(probeAudio(o).durationSec - 3.0) < 0.2
+      check abs(audioStreamSec(o, 0) - 3.0) < 0.1
     test "missing video":
       let r = mixNarration(d / "nope.mp4", nar, d / "x.mp4", mmDuck)
       check not r.ok
