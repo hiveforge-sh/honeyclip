@@ -232,7 +232,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 31-07-PLAN.md — (wave 6) 24-13 and 26-3 on a Linux WSL build per DEC-5, or hand-off (UAT-01, UAT-03)
+- [x] 31-07-PLAN.md — (wave 6) 24-13 and 26-3 on a Linux WSL build per DEC-5, or hand-off (UAT-01, UAT-03)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
@@ -263,7 +263,7 @@ Plans:
 | 28. Batch GPU Control | 5/5 | Complete    | 2026-12-16 |
 | 29. ArcFace Re-ID Wiring | 8/8 | Complete    | 2026-12-16 |
 | 30. Brand Steps Off External ffmpeg | 14/14 | Complete    | 2026-12-17 |
-| 31. Hands-On UAT | 6/10 | In Progress|  |
+| 31. Hands-On UAT | 7/10 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-12-15 — v2.1 Hardening phases 27-31 added*
