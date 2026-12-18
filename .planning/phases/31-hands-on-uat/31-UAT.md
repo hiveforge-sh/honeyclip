@@ -88,7 +88,7 @@ Status values: pending, pass, fail, blocked, handed-off, deferred, n/a.
 | 24-14 | extra | 24-VERIFICATION.md; 24-HUMAN-UAT.md | d | pending | - | - | - | Logout and revoke at Google; follows 24-1 |
 | 26-1 | F26-1 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | pending | - | - | - | CoreML on Apple Silicon, 5 steps; hand off |
 | 26-2 | F26-2 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | c | pending | - | - | - | Intel Mac notice, 3 steps; hand off |
-| 26-3 | F26-3 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | a-WSL | pending | - | - | - | Windows CUDA stand-in recorded separately from Linux; true Linux needs CUDA 12.8, cuDNN 9, a Linux build |
+| 26-3 | F26-3 | 26-VERIFICATION.md; 26-HUMAN-UAT.md | a-WSL | pending | - | - | - | Windows CUDA stand-in 2026-12-17: steps 2-5 all PASS on RTX 3090 Ti (reframe --gpu cuda, BACKENDS: PASS, PEAKMEM: PASS, engage, libfacedetection fallback on an exe copy without ORT), evidence/26-3-windows-cuda.log; step 2 first failed Error 127 in the stale agent shell (Pieces OS CUDA 12.4 ahead on PATH, CUDA_PATH not inherited), environment gap F-04; Linux result: see plan 07; true Linux needs CUDA 12.8, cuDNN 9, a Linux build |
 
 ## 3. User results sheet (class b)
 
@@ -266,6 +266,8 @@ Severity: blocker | cosmetic. Disposition: `fixed in 31-NN`, `deferred: <reason>
 
 | Finding | Item | Severity | Disposition | Notes |
 |---------|------|----------|-------------|-------|
+| F-05 | 26-3 | cosmetic | deferred: doc wording, fix with next docs pass | 26-HUMAN-UAT step 5 `HONEYCLIP_ORT_DIR=/nonexistent honeyclip reframe` does not produce the libfacedetection notice on Windows, because onnxruntime.dll sits beside honeyclip.exe and getAppDir() is searched after the env dir. The fallback only shows on an exe copy without the ORT DLLs (verified, Windows CUDA stand-in). Windows CUDA also showed no speedup over CPU here (0.79x at 720p, 1.03x at 4K 20 s) |
+| F-04 | 26-3 | cosmetic | deferred: environment gap, no product change | `--gpu cuda` failed with Error 127 only in the agent shell: Pieces OS (CUDA 12.4 cudart/cublas, PATH entry 37) precedes CUDA 12.9 and CUDA_PATH was empty in that process, so honeyclip's own CUDA_PATH prepend could not act. With the Pieces entry removed, HONEYCLIP_CUDA_DIR set, CUDA_PATH set, or a fresh environment, CUDA works. Windows CUDA is supported and works; README already documents the Pieces OS case. Nothing to install |
 | F-03 | 21-3, 21-4 | cosmetic | deferred: needs real recorded speech with pauses; user hand-off for 21-3 | broll cannot detect pauses in synthetic speech: whisper base.en emits [BLANK_AUDIO] segments (and collapsed timestamps for short gaps) that fill silent gaps, and broll does not filter non-speech markers the way brandsteps.isNonSpeechOnly does, so measured pause stays under 1 s and score stays below 50. Unproven on real speech; if real clips show the same, this becomes a blocker for PROV broll detection |
 | F-02 | 20-5 | cosmetic | deferred: error wording, fix with next polish pass | preview -o into a nonexistent directory exits 1 with only "Error! FFmpeg exited with code -2"; it neither creates the folder nor names the missing directory |
 | F-01 | 20-4 | cosmetic | deferred: doc wording, fix with next docs pass | src/ml/gpu_runtime.nim Windows detectGpu() comment says it "chooses NVENC for the proxy encoder" but it returns CPU, so Windows always encodes the proxy with libx264 even with an NVIDIA GPU. Behaviour matches 20-VERIFICATION ("Windows: libx264"); comment and the 31 row wording (NVENC on CUDA backend) are stale |

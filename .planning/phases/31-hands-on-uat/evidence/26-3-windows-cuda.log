@@ -1,0 +1,99 @@
+# item: 26-3
+# date: 2026-12-17
+# build: 82e9f18f
+# host: Windows
+# command: Windows CUDA stand-in for 26-HUMAN-UAT section 3 steps 1-5 (see steps below)
+Windows CUDA stand-in for 26-HUMAN-UAT section 3; not a Linux result. Device: NVIDIA GeForce RTX 3090 Ti, driver 621.47. Linux check stays with plan 07.
+
+## Step 1: build and provider DLL
+build: see evidence/00-build.log (82e9f18f, honeyclip 29.5.0, ORT 1.30.1 onnxruntime-win-x64-gpu_cuda12 per build/lib/ort/VERSION)
+beside honeyclip.exe: onnxruntime.dll, onnxruntime_providers_shared.dll, onnxruntime_providers_cuda.dll (352,465,208 B)
+RESULT step 1: PASS
+
+## Step 2, as the shell started (first attempt): FAIL in this shell
+$ ./honeyclip.exe reframe build/uat31/26-3/clip.mp4 --gpu cuda --strategy largest-face
+Error! [gpu-failure] --gpu cuda requested but CUDA is unavailable: ...provider_bridge_ort.cc:1988 onnxruntime::ProviderLibrary::Get [ONNXRuntimeError] : 1 : FAIL : Error loading "onnxruntime_providers_cuda.dll" But no dependency issue could be determined. (Error 127: "The specified procedure could not be found.")
+# exit: 1
+
+## CUDA Error 127 investigation
+imports of onnxruntime_providers_cuda.dll (own PE parse): cudart64_12.dll, cublas64_12.dll, cublasLt64_12.dll, onnxruntime_providers_shared.dll, MSVCP140, VCRUNTIME140(_1), UCRT. No cudnn import at load time (cuDNN is loaded lazily; not needed for YuNet).
+PATH of this shell, `where cudart64_12.dll` order:
+  1. C:\Program Files\Pieces OS\cudart64_12.dll        file version 6,14,11,12040  (cublas 6,14,11,1242, about CUDA 12.4)  <- PATH entry 37
+  2. ...\CUDA\v12.9\bin\cudart64_12.dll                 6,14,11,12090
+  3. ...\CUDA\v12.8\bin\cudart64_12.dll                 6,14,11,12080
+cudnn64_9.dll: not on PATH; installed at C:\Program Files\NVIDIA\CUDNN\v9.29\bin\12.9\x64\ and \13.5\x64\ (cuDNN 9.29, CUDA 12.9 build present).
+cudart64_13.dll: absent. CUDA_PATH: set in the Machine registry (CUDA\v12.9) but EMPTY in this shell's process environment (session predates it).
+Cause: the older Pieces OS cudart/cublas win the DLL search, lack procedures that the ORT 1.30.1 CUDA provider needs -> Error 127. honeyclip prepends HONEYCLIP_CUDA_DIR and %CUDA_PATH%\bin to PATH (src/ml/onnx.nim) but CUDA_PATH was empty here, so that mitigation could not act.
+Isolating checks (all `reframe ... --gpu cuda --strategy largest-face`, each exit 0 with `[gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)`):
+  - PATH without the Pieces OS entry only: PASS
+  - HONEYCLIP_CUDA_DIR=...\CUDA\v12.9\bin set: PASS
+  - CUDA_PATH=...\CUDA\v12.9 set: PASS
+  - fresh environment (Machine+User PATH and Machine CUDA_PATH from the registry, via powershell): PASS
+Classification: environment gap in this shell session (stale environment plus Pieces OS CUDA 12.4 ahead on PATH), not a product defect. Windows CUDA works on this machine. Needed to make it work without any env tweak: restart the shell/session so CUDA_PATH is inherited, or set HONEYCLIP_CUDA_DIR; nothing to install or download.
+For steps 2-5 below, PATH had the Pieces OS entry removed and CUDA v12.9\bin plus CUDNN\v9.29\bin\12.9\x64 put first (an environment change only).
+
+## Step 2 (CUDA on PATH-fixed shell)
+$ ./honeyclip.exe reframe build/uat31/26-3/clip.mp4 --gpu cuda --strategy largest-face -o build/uat31/26-3/out.mp4
+  Filter: sendcmd=f=crop.cmd,crop=w=606:h=1080:x=1011:y=0,scale=606:1080
+Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+Info: Face detection: queue bound 30 frames of 853x480 BGR (~35.1 MiB held at most)
+Info: Face detection: peak memory 932.2 MiB (queue bound 30 frames, 35.1 MiB pool, max 10 in flight)
+# exit: 0
+RESULT step 2: PASS
+
+## Step 3
+$ A=cpu B=cuda bash tests/ml/compare_backends.sh
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      == face720_10s: cpu vs cuda
+compare: frames=10 exact=7 within_tolerance=3 tolerated=0 mismatched=0
+timing: cpu 1131.0 ms vs cuda 1425.0 ms (speedup 0.79x)
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      == face4k_20s: cpu vs cuda
+compare: frames=20 exact=12 within_tolerance=8 tolerated=0 mismatched=0
+timing: cpu 6734.0 ms vs cuda 6527.0 ms (speedup 1.03x)
+BACKENDS: PASS
+# exit: 0
+RESULT step 3: PASS (BACKENDS: PASS). Note: cuda speedup 0.79x on 720p 10 s and 1.03x on 4K 20 s, i.e. no faster than CPU for this model and clip length.
+
+## Step 4
+$ GPU=cuda bash tests/ml/peakmem_4k.sh
+running engage face4k_20s ...
+running engage face4k_60s ...
+running reframe face4k_20s ...
+running reframe face4k_60s ...
+| command | clip | peak MiB | queue bound | pool MiB | max in flight | seconds |
+|---|---|---|---|---|---|---|
+| engage | face4k_20s | 1262.4 | 30 | 35.1 | 4 | 6 |
+| engage | face4k_60s | 1360.4 | 30 | 35.1 | 4 | 17 |
+| reframe | face4k_20s | 1262.5 | 30 | 35.1 | 3 | 11 |
+| reframe | face4k_60s | 1270.6 | 30 | 35.1 | 3 | 32 |
+PEAKMEM: PASS
+| command | clip | peak MiB | queue bound | pool MiB | max in flight | seconds |
+|---|---|---|---|---|---|---|
+| engage | face4k_20s | 1262.4 | 30 | 35.1 | 4 | 6 |
+| engage | face4k_60s | 1360.4 | 30 | 35.1 | 4 | 17 |
+| reframe | face4k_20s | 1262.5 | 30 | 35.1 | 3 | 11 |
+| reframe | face4k_60s | 1270.6 | 30 | 35.1 | 3 | 32 |
+# exit: 0
+RESULT step 4: PASS (PEAKMEM: PASS)
+
+## Step 5a: engage with whisper base.en, --gpu cuda
+$ ./honeyclip.exe engage clip.mp4 ggml-base.en.bin --gpu cuda -o engage.json
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   [whisper @ 000001f3648b0c00] Whisper filter initialized: model: %USERPROFILE%/.cache/whisper/ggml-base.en.bin lang: auto queue: 3000 ms
+Info: [gpu] backend: cuda (NVIDIA GeForce RTX 3090 Ti)
+engage.json written (930 B, keys: duration_ms, avg_score, hook_count, params, segments, analysis); clip audio is a silent test tone so transcript is [BLANK_AUDIO]-style
+# exit: 0
+RESULT step 5a: PASS
+
+## Step 5b: ORT unavailable -> libfacedetection
+$ HONEYCLIP_ORT_DIR=C:/nonexistent ./honeyclip.exe reframe clip.mp4 --strategy largest-face   (in place)
+In place the run still used ONNX Runtime: onnxruntime.dll sits beside honeyclip.exe and the loader falls back to the app dir, so no libfacedetection notice appears (face found, crop x=1011). On Windows the step's wording does not force the fallback.
+$ HONEYCLIP_ORT_DIR=C:/nonexistent build/uat31/26-3/noort/honeyclip.exe reframe clip.mp4 --strategy largest-face   (copy of exe without onnxruntime*.dll)
+  Filter: sendcmd=f=crop.cmd,crop=w=606:h=1080:x=83:y=0,scale=606:1080
+Info: [gpu] backend: libfacedetection (cpu; ONNX Runtime library not found (looked in: C:/nonexistent, %USERPROFILE%\git\honeyclip\build\uat31\26-3\noort))
+Info: ONNX face detector unavailable (ONNX Runtime library not found (looked in: C:/nonexistent, %USERPROFILE%\git\honeyclip\build\uat31\26-3\noort)); using libfacedetection (CPU)
+Info: Face detection: queue bound 30 frames of 853x480 BGR (~35.1 MiB held at most)
+Info: Face detection: peak memory 242.5 MiB (queue bound 30 frames, 35.1 MiB pool, max 7 in flight)
+# exit: 0
+RESULT step 5b: PASS on the isolated copy (notice logged, faces found in 10 frames). Different detector picks a different crop (x=83 vs x=1011); expected, not compared.
+
+## Summary (Windows CUDA)
+step1 PASS, step2 PASS (after PATH fix; FAIL in the shell as started, environment gap), step3 PASS, step4 PASS, step5a PASS, step5b PASS (isolated copy). Linux result: see plan 07.
